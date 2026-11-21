@@ -1,0 +1,70 @@
+import { spawn } from 'node:child_process';
+import { config } from '../config.js';
+
+// Runs `claude -p` in stream-json mode and turns its output into simple events:
+//   {type:'text', text} | {type:'tool', id, name, summary, input} | {type:'tool_result', id, ok, preview}
+//   {type:'usage', costUsd, durationMs, turns, tokens:{input, cacheWrite, cacheRead, output}}
+// Resolves with the final result text.
+// Token hygiene: `--tools` removes every tool definition that is not needed (they cost ~17K tokens per call; --allowedTools only
+// auto-approves). The isolation flags keep the user's own MCP servers, skills and memory out of agent runs.
+//   mcpServers: { name: {type:'http', url, headers} } passed explicitly (user-level MCP config is ignored)   resume: session id to continue
+export function runClaude({ cwd, prompt, system, model, allowedTools = [], mcpServers, resume, maxTurns, permissionMode, onEvent, onSession, signal }) {
+  return new Promise((resolve, reject) => {
+    const args = ['-p', '--output-format', 'stream-json', '--verbose'];
+    if (model) args.push('--model', model);
+    if (system) args.push('--append-system-prompt', system);
+    args.push('--tools', [...new Set(allowedTools.filter((t) => !t.startsWith('mcp__')).map((t) => t.replace(/\(.*$/, '')))].join(','));
+    args.push('--strict-mcp-config', '--disable-slash-commands', '--setting-sources', 'project');
+    if (mcpServers) args.push('--mcp-config', JSON.stringify({ mcpServers }));
+    if (resume) args.push('--resume', resume);
+    if (maxTurns) args.push('--max-turns', String(maxTurns));
+    if (allowedTools.length) args.push('--allowedTools', allowedTools.join(','));
+    if (permissionMode) args.push('--permission-mode', permissionMode);
+    args.push('--add-dir', config.home);
+    if (process.env.SCENEFLOW_LOG_PROMPTS !== '0') logPrompt({ cwd, prompt, system, model, allowedTools, mcpServers, resume, maxTurns });
+    const child = spawn(config.claudeBin, args, { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
+    let buf = '', err = '', final = '', isError = false, sessionId = null;
+    const handle = (line) => {
+      let m; try { m = JSON.parse(line); } catch { return; }
+      if (m.session_id && m.session_id !== sessionId) { sessionId = m.session_id; onSession?.(sessionId); }
+      if (m.type === 'assistant') {
+        for (const b of m.message?.content || []) {
+          if (b.type === 'text' && b.text?.trim()) onEvent({ type: 'text', text: b.text });
+          if (b.type === 'tool_use') onEvent({ type: 'tool', id: b.id, name: b.name, input: b.input, summary: summarize(b.input, cwd) });
+        }
+      } else if (m.type === 'user') {
+        for (const b of m.message?.content || []) {
+          if (b.type === 'tool_result') {
+            const t = typeof b.content === 'string' ? b.content : (b.content || []).map((c) => c.text || '').join('');
+            onEvent({ type: 'tool_result', id: b.tool_use_id, ok: !b.is_error, preview: t.slice(0, 300), full: t.slice(0, 20000) });
+          }
+        }
+      } else if (m.type === 'result') {
+        final = m.result || ''; isError = !!m.is_error;
+        const u = m.usage || {};
+        onEvent({ type: 'usage', costUsd: m.total_cost_usd, durationMs: m.duration_ms, turns: m.num_turns, tokens: { input: u.input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, cacheRead: u.cache_read_input_tokens || 0, output: u.output_tokens || 0 } });
+      }
+    };
+    child.stdout.on('data', (b) => { buf += b; let i; while ((i = buf.indexOf('\n')) >= 0) { handle(buf.slice(0, i)); buf = buf.slice(i + 1); } });
+    child.stderr.on('data', (b) => { err += b; });
+    child.on('error', reject);
+    child.on('close', (code) => (code === 0 && !isError ? resolve(final) : reject(new Error(final || err.trim() || `claude exited with ${code}`))));
+    signal?.addEventListener('abort', () => child.kill('SIGTERM'));
+    child.stdin.end(prompt);
+  });
+}
+
+function summarize(input = {}, cwd) {
+  const v = input.file_path || input.path || input.command || input.pattern || input.url || JSON.stringify(input);
+  return String(v).replace(cwd + '/', '').slice(0, 200);
+}
+
+// Prints the full prompt of every claude call (all nodes, toolbox tools, agents) to the terminal. Disable with SCENEFLOW_LOG_PROMPTS=0.
+let callNo = 0;
+function logPrompt({ cwd, prompt, system, model, allowedTools, mcpServers, resume, maxTurns }) {
+  const n = ++callNo, bar = '='.repeat(100);
+  const chars = (prompt || '').length + (system || '').length;
+  console.log(`\n${bar}\n[PROMPT #${n}] ${new Date().toISOString()}  model=${model || 'default'}  maxTurns=${maxTurns ?? '-'}  resume=${resume || 'no'}  ~${Math.round(chars / 4)} tokens (${chars} chars)\ncwd: ${cwd}\ntools: ${allowedTools.join(', ') || '(none)'}  mcp: ${Object.keys(mcpServers || {}).join(', ') || '(none)'}`);
+  if (system) console.log(`${'-'.repeat(40)} SYSTEM (--append-system-prompt) ${'-'.repeat(40)}\n${system}`);
+  console.log(`${'-'.repeat(40)} USER PROMPT (stdin) ${'-'.repeat(40)}\n${prompt}\n${bar}\n`);
+}

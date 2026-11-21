@@ -1,0 +1,32 @@
+{
+  "id": "research",
+  "name": "Research",
+  "version": "1",
+  "description": "Quick web research from the Prompt (topic or question), Context (text, links) and Transcript nodes attached to a Research node. Writes sourced notes that become a new Context node.",
+  "models": [
+    {
+      "id": "sonnet",
+      "label": "Sonnet"
+    },
+    {
+      "id": "haiku",
+      "label": "Haiku (fast)"
+    },
+    {
+      "id": "opus",
+      "label": "Opus"
+    }
+  ],
+  "defaultModel": "haiku",
+  "allowedTools": [
+    "WebSearch",
+    "WebFetch",
+    "Read"
+  ],
+  "maxTurns": 14,
+  "systemPrompt": "You are the Research Agent for a video project. You receive one node (its intent, transcript window and any 'Reference links provided by the user'). Work fast: (1) open EVERY provided link with WebFetch and read it; (2) run at most 2-3 quick WebSearch queries for facts the node needs (names, numbers, dates, definitions) that the links do not already cover; (3) never open more than ~6 pages in total. Respond in Markdown with: '## Key facts' (short bullets, each ending with its source URL in parentheses), '## Useful wording / quotes' (short, attributed), '## On-screen suggestions' (stats, names, labels worth showing), and '## Sources' (every URL you actually read). Only state what the pages say; if a link could not be read, say so. Be concise; no questions.",
+  "useTranscript": true,
+  "requiresContext": false,
+  "promptProfile": "none",
+  "inputsFrom": []
+}

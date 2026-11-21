@@ -1,0 +1,1105 @@
+{
+ "schemaVersion": 1,
+ "source": "https://github.com/shadcn-labs/sensory-ui",
+ "license": {
+  "code": "MIT",
+  "audio": "MIT (generated from Sensory UI synthesis code)"
+ },
+ "packs": [
+  {
+   "name": "soft",
+   "label": "Soft",
+   "description": "Warm, rounded, gentle — like felt mallets on pads.",
+   "bestFor": "Wellness, friendly products"
+  },
+  {
+   "name": "aero",
+   "label": "Aero",
+   "description": "Airy, breathy, ethereal — wind through chimes.",
+   "bestFor": "Light, open, modern"
+  },
+  {
+   "name": "arcade",
+   "label": "Arcade",
+   "description": "8-bit chiptune — square waves, punchy.",
+   "bestFor": "Games, playful explainers"
+  },
+  {
+   "name": "organic",
+   "label": "Organic",
+   "description": "Natural, warm, wooden — marimba and wood blocks.",
+   "bestFor": "Education, calm, human"
+  },
+  {
+   "name": "glass",
+   "label": "Glass",
+   "description": "Crystalline, bright, resonant — struck glass and bells.",
+   "bestFor": "Premium, finance, media"
+  },
+  {
+   "name": "industrial",
+   "label": "Industrial",
+   "description": "Metallic, harsh, mechanical — machines and metal.",
+   "bestFor": "Devtools, hardware, security"
+  },
+  {
+   "name": "minimal",
+   "label": "Minimal",
+   "description": "Clean, sparse, understated — pure tones only.",
+   "bestFor": "Productivity, subtle UI"
+  },
+  {
+   "name": "retro",
+   "label": "Retro",
+   "description": "Analog synth — warm square waves, vintage.",
+   "bestFor": "Nostalgic, synthwave"
+  },
+  {
+   "name": "crisp",
+   "label": "Crisp",
+   "description": "Sharp, defined, precise — hi-fi precision.",
+   "bestFor": "Tech, product demos, tutorials"
+  }
+ ],
+ "cues": [
+  {
+   "name": "tap",
+   "role": "interaction.tap",
+   "label": "Tap",
+   "category": "interaction",
+   "description": "A light tap on a control"
+  },
+  {
+   "name": "subtle",
+   "role": "interaction.subtle",
+   "label": "Subtle",
+   "category": "interaction",
+   "description": "A very quiet touch"
+  },
+  {
+   "name": "toggle",
+   "role": "interaction.toggle",
+   "label": "Toggle",
+   "category": "interaction",
+   "description": "A switch flips state"
+  },
+  {
+   "name": "confirm",
+   "role": "interaction.confirm",
+   "label": "Confirm",
+   "category": "interaction",
+   "description": "A choice is confirmed"
+  },
+  {
+   "name": "open",
+   "role": "overlay.open",
+   "label": "Open",
+   "category": "overlay",
+   "description": "A panel or dialog opens"
+  },
+  {
+   "name": "close",
+   "role": "overlay.close",
+   "label": "Close",
+   "category": "overlay",
+   "description": "A panel or dialog closes"
+  },
+  {
+   "name": "expand",
+   "role": "overlay.expand",
+   "label": "Expand",
+   "category": "overlay",
+   "description": "Content expands"
+  },
+  {
+   "name": "collapse",
+   "role": "overlay.collapse",
+   "label": "Collapse",
+   "category": "overlay",
+   "description": "Content collapses"
+  },
+  {
+   "name": "forward",
+   "role": "navigation.forward",
+   "label": "Forward",
+   "category": "navigation",
+   "description": "Move forward / next"
+  },
+  {
+   "name": "backward",
+   "role": "navigation.backward",
+   "label": "Backward",
+   "category": "navigation",
+   "description": "Move back / previous"
+  },
+  {
+   "name": "tab",
+   "role": "navigation.tab",
+   "label": "Tab",
+   "category": "navigation",
+   "description": "Switch tab or section"
+  },
+  {
+   "name": "info",
+   "role": "notification.info",
+   "label": "Info",
+   "category": "notification",
+   "description": "Neutral information"
+  },
+  {
+   "name": "success",
+   "role": "notification.success",
+   "label": "Success",
+   "category": "notification",
+   "description": "Something succeeded"
+  },
+  {
+   "name": "warning",
+   "role": "notification.warning",
+   "label": "Warning",
+   "category": "notification",
+   "description": "Attention, something is off"
+  },
+  {
+   "name": "error",
+   "role": "notification.error",
+   "label": "Error",
+   "category": "notification",
+   "description": "Something failed"
+  },
+  {
+   "name": "complete",
+   "role": "hero.complete",
+   "label": "Complete",
+   "category": "hero",
+   "description": "A big completion / celebration"
+  },
+  {
+   "name": "milestone",
+   "role": "hero.milestone",
+   "label": "Milestone",
+   "category": "hero",
+   "description": "A milestone is reached"
+  }
+ ],
+ "assets": [
+  {
+   "pack": "soft",
+   "cue": "tap",
+   "duration": 0.055,
+   "peak": 0.062
+  },
+  {
+   "pack": "soft",
+   "cue": "subtle",
+   "duration": 0.054,
+   "peak": 0.048
+  },
+  {
+   "pack": "soft",
+   "cue": "toggle",
+   "duration": 0.243,
+   "peak": 0.155
+  },
+  {
+   "pack": "soft",
+   "cue": "confirm",
+   "duration": 0.061,
+   "peak": 0.059
+  },
+  {
+   "pack": "soft",
+   "cue": "forward",
+   "duration": 0.459,
+   "peak": 0.16
+  },
+  {
+   "pack": "soft",
+   "cue": "backward",
+   "duration": 0.458,
+   "peak": 0.16
+  },
+  {
+   "pack": "soft",
+   "cue": "tab",
+   "duration": 0.272,
+   "peak": 0.156
+  },
+  {
+   "pack": "soft",
+   "cue": "info",
+   "duration": 0.575,
+   "peak": 0.201
+  },
+  {
+   "pack": "soft",
+   "cue": "success",
+   "duration": 0.869,
+   "peak": 0.215
+  },
+  {
+   "pack": "soft",
+   "cue": "warning",
+   "duration": 0.714,
+   "peak": 0.245
+  },
+  {
+   "pack": "soft",
+   "cue": "error",
+   "duration": 0.563,
+   "peak": 0.149
+  },
+  {
+   "pack": "soft",
+   "cue": "open",
+   "duration": 0.578,
+   "peak": 0.156
+  },
+  {
+   "pack": "soft",
+   "cue": "close",
+   "duration": 0.666,
+   "peak": 0.162
+  },
+  {
+   "pack": "soft",
+   "cue": "expand",
+   "duration": 0.505,
+   "peak": 0.138
+  },
+  {
+   "pack": "soft",
+   "cue": "collapse",
+   "duration": 0.534,
+   "peak": 0.141
+  },
+  {
+   "pack": "soft",
+   "cue": "complete",
+   "duration": 1.684,
+   "peak": 0.366
+  },
+  {
+   "pack": "soft",
+   "cue": "milestone",
+   "duration": 1.134,
+   "peak": 0.319
+  },
+  {
+   "pack": "aero",
+   "cue": "tap",
+   "duration": 0.05,
+   "peak": 0.057
+  },
+  {
+   "pack": "aero",
+   "cue": "subtle",
+   "duration": 0.05,
+   "peak": 0.046
+  },
+  {
+   "pack": "aero",
+   "cue": "toggle",
+   "duration": 0.926,
+   "peak": 0.166
+  },
+  {
+   "pack": "aero",
+   "cue": "confirm",
+   "duration": 0.055,
+   "peak": 0.057
+  },
+  {
+   "pack": "aero",
+   "cue": "forward",
+   "duration": 1.215,
+   "peak": 0.178
+  },
+  {
+   "pack": "aero",
+   "cue": "backward",
+   "duration": 1.111,
+   "peak": 0.18
+  },
+  {
+   "pack": "aero",
+   "cue": "tab",
+   "duration": 0.985,
+   "peak": 0.171
+  },
+  {
+   "pack": "aero",
+   "cue": "info",
+   "duration": 1.236,
+   "peak": 0.224
+  },
+  {
+   "pack": "aero",
+   "cue": "success",
+   "duration": 1.697,
+   "peak": 0.232
+  },
+  {
+   "pack": "aero",
+   "cue": "warning",
+   "duration": 1.445,
+   "peak": 0.34
+  },
+  {
+   "pack": "aero",
+   "cue": "error",
+   "duration": 0.351,
+   "peak": 0.161
+  },
+  {
+   "pack": "aero",
+   "cue": "open",
+   "duration": 1.203,
+   "peak": 0.18
+  },
+  {
+   "pack": "aero",
+   "cue": "close",
+   "duration": 1.352,
+   "peak": 0.175
+  },
+  {
+   "pack": "aero",
+   "cue": "expand",
+   "duration": 1.096,
+   "peak": 0.157
+  },
+  {
+   "pack": "aero",
+   "cue": "collapse",
+   "duration": 0.949,
+   "peak": 0.156
+  },
+  {
+   "pack": "aero",
+   "cue": "complete",
+   "duration": 2.498,
+   "peak": 0.409
+  },
+  {
+   "pack": "aero",
+   "cue": "milestone",
+   "duration": 2.018,
+   "peak": 0.334
+  },
+  {
+   "pack": "arcade",
+   "cue": "tap",
+   "duration": 0.045,
+   "peak": 0.09
+  },
+  {
+   "pack": "arcade",
+   "cue": "subtle",
+   "duration": 0.046,
+   "peak": 0.081
+  },
+  {
+   "pack": "arcade",
+   "cue": "toggle",
+   "duration": 0.056,
+   "peak": 0.281
+  },
+  {
+   "pack": "arcade",
+   "cue": "confirm",
+   "duration": 0.048,
+   "peak": 0.098
+  },
+  {
+   "pack": "arcade",
+   "cue": "forward",
+   "duration": 0.15,
+   "peak": 0.3
+  },
+  {
+   "pack": "arcade",
+   "cue": "backward",
+   "duration": 0.15,
+   "peak": 0.301
+  },
+  {
+   "pack": "arcade",
+   "cue": "tab",
+   "duration": 0.058,
+   "peak": 0.281
+  },
+  {
+   "pack": "arcade",
+   "cue": "info",
+   "duration": 0.2,
+   "peak": 0.376
+  },
+  {
+   "pack": "arcade",
+   "cue": "success",
+   "duration": 0.481,
+   "peak": 0.353
+  },
+  {
+   "pack": "arcade",
+   "cue": "warning",
+   "duration": 0.184,
+   "peak": 0.514
+  },
+  {
+   "pack": "arcade",
+   "cue": "error",
+   "duration": 0.115,
+   "peak": 0.37
+  },
+  {
+   "pack": "arcade",
+   "cue": "open",
+   "duration": 0.154,
+   "peak": 0.287
+  },
+  {
+   "pack": "arcade",
+   "cue": "close",
+   "duration": 0.154,
+   "peak": 0.287
+  },
+  {
+   "pack": "arcade",
+   "cue": "expand",
+   "duration": 0.127,
+   "peak": 0.257
+  },
+  {
+   "pack": "arcade",
+   "cue": "collapse",
+   "duration": 0.127,
+   "peak": 0.258
+  },
+  {
+   "pack": "arcade",
+   "cue": "complete",
+   "duration": 0.682,
+   "peak": 0.45
+  },
+  {
+   "pack": "arcade",
+   "cue": "milestone",
+   "duration": 0.394,
+   "peak": 0.4
+  },
+  {
+   "pack": "organic",
+   "cue": "tap",
+   "duration": 0.052,
+   "peak": 0.051
+  },
+  {
+   "pack": "organic",
+   "cue": "subtle",
+   "duration": 0.052,
+   "peak": 0.052
+  },
+  {
+   "pack": "organic",
+   "cue": "toggle",
+   "duration": 0.077,
+   "peak": 0.188
+  },
+  {
+   "pack": "organic",
+   "cue": "confirm",
+   "duration": 0.058,
+   "peak": 0.06
+  },
+  {
+   "pack": "organic",
+   "cue": "forward",
+   "duration": 0.268,
+   "peak": 0.197
+  },
+  {
+   "pack": "organic",
+   "cue": "backward",
+   "duration": 0.271,
+   "peak": 0.199
+  },
+  {
+   "pack": "organic",
+   "cue": "tab",
+   "duration": 0.104,
+   "peak": 0.19
+  },
+  {
+   "pack": "organic",
+   "cue": "info",
+   "duration": 0.374,
+   "peak": 0.255
+  },
+  {
+   "pack": "organic",
+   "cue": "success",
+   "duration": 0.548,
+   "peak": 0.264
+  },
+  {
+   "pack": "organic",
+   "cue": "warning",
+   "duration": 0.339,
+   "peak": 0.282
+  },
+  {
+   "pack": "organic",
+   "cue": "error",
+   "duration": 0.328,
+   "peak": 0.14
+  },
+  {
+   "pack": "organic",
+   "cue": "open",
+   "duration": 0.311,
+   "peak": 0.196
+  },
+  {
+   "pack": "organic",
+   "cue": "close",
+   "duration": 0.292,
+   "peak": 0.204
+  },
+  {
+   "pack": "organic",
+   "cue": "expand",
+   "duration": 0.232,
+   "peak": 0.176
+  },
+  {
+   "pack": "organic",
+   "cue": "collapse",
+   "duration": 0.245,
+   "peak": 0.173
+  },
+  {
+   "pack": "organic",
+   "cue": "complete",
+   "duration": 1.138,
+   "peak": 0.423
+  },
+  {
+   "pack": "organic",
+   "cue": "milestone",
+   "duration": 0.642,
+   "peak": 0.326
+  },
+  {
+   "pack": "glass",
+   "cue": "tap",
+   "duration": 0.05,
+   "peak": 0.04
+  },
+  {
+   "pack": "glass",
+   "cue": "subtle",
+   "duration": 0.051,
+   "peak": 0.033
+  },
+  {
+   "pack": "glass",
+   "cue": "toggle",
+   "duration": 0.488,
+   "peak": 0.111
+  },
+  {
+   "pack": "glass",
+   "cue": "confirm",
+   "duration": 0.057,
+   "peak": 0.043
+  },
+  {
+   "pack": "glass",
+   "cue": "forward",
+   "duration": 0.962,
+   "peak": 0.135
+  },
+  {
+   "pack": "glass",
+   "cue": "backward",
+   "duration": 0.579,
+   "peak": 0.144
+  },
+  {
+   "pack": "glass",
+   "cue": "tab",
+   "duration": 0.36,
+   "peak": 0.136
+  },
+  {
+   "pack": "glass",
+   "cue": "info",
+   "duration": 0.717,
+   "peak": 0.128
+  },
+  {
+   "pack": "glass",
+   "cue": "success",
+   "duration": 1.408,
+   "peak": 0.2
+  },
+  {
+   "pack": "glass",
+   "cue": "warning",
+   "duration": 0.851,
+   "peak": 0.173
+  },
+  {
+   "pack": "glass",
+   "cue": "error",
+   "duration": 0.388,
+   "peak": 0.09
+  },
+  {
+   "pack": "glass",
+   "cue": "open",
+   "duration": 0.83,
+   "peak": 0.151
+  },
+  {
+   "pack": "glass",
+   "cue": "close",
+   "duration": 0.838,
+   "peak": 0.142
+  },
+  {
+   "pack": "glass",
+   "cue": "expand",
+   "duration": 0.595,
+   "peak": 0.114
+  },
+  {
+   "pack": "glass",
+   "cue": "collapse",
+   "duration": 0.751,
+   "peak": 0.13
+  },
+  {
+   "pack": "glass",
+   "cue": "complete",
+   "duration": 2.26,
+   "peak": 0.357
+  },
+  {
+   "pack": "glass",
+   "cue": "milestone",
+   "duration": 1.548,
+   "peak": 0.279
+  },
+  {
+   "pack": "industrial",
+   "cue": "tap",
+   "duration": 0.053,
+   "peak": 0.059
+  },
+  {
+   "pack": "industrial",
+   "cue": "subtle",
+   "duration": 0.049,
+   "peak": 0.053
+  },
+  {
+   "pack": "industrial",
+   "cue": "toggle",
+   "duration": 0.084,
+   "peak": 0.162
+  },
+  {
+   "pack": "industrial",
+   "cue": "confirm",
+   "duration": 0.05,
+   "peak": 0.043
+  },
+  {
+   "pack": "industrial",
+   "cue": "forward",
+   "duration": 0.177,
+   "peak": 0.175
+  },
+  {
+   "pack": "industrial",
+   "cue": "backward",
+   "duration": 0.176,
+   "peak": 0.223
+  },
+  {
+   "pack": "industrial",
+   "cue": "tab",
+   "duration": 0.065,
+   "peak": 0.199
+  },
+  {
+   "pack": "industrial",
+   "cue": "info",
+   "duration": 0.225,
+   "peak": 0.277
+  },
+  {
+   "pack": "industrial",
+   "cue": "success",
+   "duration": 0.579,
+   "peak": 0.312
+  },
+  {
+   "pack": "industrial",
+   "cue": "warning",
+   "duration": 0.257,
+   "peak": 0.372
+  },
+  {
+   "pack": "industrial",
+   "cue": "error",
+   "duration": 0.157,
+   "peak": 0.158
+  },
+  {
+   "pack": "industrial",
+   "cue": "open",
+   "duration": 0.198,
+   "peak": 0.219
+  },
+  {
+   "pack": "industrial",
+   "cue": "close",
+   "duration": 0.189,
+   "peak": 0.192
+  },
+  {
+   "pack": "industrial",
+   "cue": "expand",
+   "duration": 0.163,
+   "peak": 0.242
+  },
+  {
+   "pack": "industrial",
+   "cue": "collapse",
+   "duration": 0.162,
+   "peak": 0.154
+  },
+  {
+   "pack": "industrial",
+   "cue": "complete",
+   "duration": 1.093,
+   "peak": 0.234
+  },
+  {
+   "pack": "industrial",
+   "cue": "milestone",
+   "duration": 0.642,
+   "peak": 0.197
+  },
+  {
+   "pack": "minimal",
+   "cue": "tap",
+   "duration": 0.048,
+   "peak": 0.026
+  },
+  {
+   "pack": "minimal",
+   "cue": "subtle",
+   "duration": 0.048,
+   "peak": 0.029
+  },
+  {
+   "pack": "minimal",
+   "cue": "toggle",
+   "duration": 0.064,
+   "peak": 0.103
+  },
+  {
+   "pack": "minimal",
+   "cue": "confirm",
+   "duration": 0.052,
+   "peak": 0.034
+  },
+  {
+   "pack": "minimal",
+   "cue": "forward",
+   "duration": 0.188,
+   "peak": 0.113
+  },
+  {
+   "pack": "minimal",
+   "cue": "backward",
+   "duration": 0.188,
+   "peak": 0.114
+  },
+  {
+   "pack": "minimal",
+   "cue": "tab",
+   "duration": 0.068,
+   "peak": 0.108
+  },
+  {
+   "pack": "minimal",
+   "cue": "info",
+   "duration": 0.229,
+   "peak": 0.141
+  },
+  {
+   "pack": "minimal",
+   "cue": "success",
+   "duration": 0.494,
+   "peak": 0.143
+  },
+  {
+   "pack": "minimal",
+   "cue": "warning",
+   "duration": 0.192,
+   "peak": 0.215
+  },
+  {
+   "pack": "minimal",
+   "cue": "error",
+   "duration": 0.198,
+   "peak": 0.085
+  },
+  {
+   "pack": "minimal",
+   "cue": "open",
+   "duration": 0.197,
+   "peak": 0.111
+  },
+  {
+   "pack": "minimal",
+   "cue": "close",
+   "duration": 0.197,
+   "peak": 0.109
+  },
+  {
+   "pack": "minimal",
+   "cue": "expand",
+   "duration": 0.155,
+   "peak": 0.101
+  },
+  {
+   "pack": "minimal",
+   "cue": "collapse",
+   "duration": 0.155,
+   "peak": 0.099
+  },
+  {
+   "pack": "minimal",
+   "cue": "complete",
+   "duration": 1.259,
+   "peak": 0.349
+  },
+  {
+   "pack": "minimal",
+   "cue": "milestone",
+   "duration": 0.731,
+   "peak": 0.296
+  },
+  {
+   "pack": "retro",
+   "cue": "tap",
+   "duration": 0.195,
+   "peak": 0.047
+  },
+  {
+   "pack": "retro",
+   "cue": "subtle",
+   "duration": 0.197,
+   "peak": 0.037
+  },
+  {
+   "pack": "retro",
+   "cue": "toggle",
+   "duration": 0.494,
+   "peak": 0.139
+  },
+  {
+   "pack": "retro",
+   "cue": "confirm",
+   "duration": 0.196,
+   "peak": 0.055
+  },
+  {
+   "pack": "retro",
+   "cue": "forward",
+   "duration": 0.507,
+   "peak": 0.168
+  },
+  {
+   "pack": "retro",
+   "cue": "backward",
+   "duration": 0.515,
+   "peak": 0.18
+  },
+  {
+   "pack": "retro",
+   "cue": "tab",
+   "duration": 0.498,
+   "peak": 0.141
+  },
+  {
+   "pack": "retro",
+   "cue": "info",
+   "duration": 0.517,
+   "peak": 0.227
+  },
+  {
+   "pack": "retro",
+   "cue": "success",
+   "duration": 0.735,
+   "peak": 0.243
+  },
+  {
+   "pack": "retro",
+   "cue": "warning",
+   "duration": 0.532,
+   "peak": 0.305
+  },
+  {
+   "pack": "retro",
+   "cue": "error",
+   "duration": 0.502,
+   "peak": 0.138
+  },
+  {
+   "pack": "retro",
+   "cue": "open",
+   "duration": 0.516,
+   "peak": 0.168
+  },
+  {
+   "pack": "retro",
+   "cue": "close",
+   "duration": 0.515,
+   "peak": 0.171
+  },
+  {
+   "pack": "retro",
+   "cue": "expand",
+   "duration": 0.494,
+   "peak": 0.152
+  },
+  {
+   "pack": "retro",
+   "cue": "collapse",
+   "duration": 0.492,
+   "peak": 0.127
+  },
+  {
+   "pack": "retro",
+   "cue": "complete",
+   "duration": 1.142,
+   "peak": 0.446
+  },
+  {
+   "pack": "retro",
+   "cue": "milestone",
+   "duration": 0.76,
+   "peak": 0.395
+  },
+  {
+   "pack": "crisp",
+   "cue": "tap",
+   "duration": 0.046,
+   "peak": 0.08
+  },
+  {
+   "pack": "crisp",
+   "cue": "subtle",
+   "duration": 0.046,
+   "peak": 0.06
+  },
+  {
+   "pack": "crisp",
+   "cue": "toggle",
+   "duration": 0.059,
+   "peak": 0.251
+  },
+  {
+   "pack": "crisp",
+   "cue": "confirm",
+   "duration": 0.049,
+   "peak": 0.063
+  },
+  {
+   "pack": "crisp",
+   "cue": "forward",
+   "duration": 0.157,
+   "peak": 0.269
+  },
+  {
+   "pack": "crisp",
+   "cue": "backward",
+   "duration": 0.156,
+   "peak": 0.272
+  },
+  {
+   "pack": "crisp",
+   "cue": "tab",
+   "duration": 0.061,
+   "peak": 0.262
+  },
+  {
+   "pack": "crisp",
+   "cue": "info",
+   "duration": 0.204,
+   "peak": 0.342
+  },
+  {
+   "pack": "crisp",
+   "cue": "success",
+   "duration": 0.488,
+   "peak": 0.35
+  },
+  {
+   "pack": "crisp",
+   "cue": "warning",
+   "duration": 0.188,
+   "peak": 0.353
+  },
+  {
+   "pack": "crisp",
+   "cue": "error",
+   "duration": 0.148,
+   "peak": 0.208
+  },
+  {
+   "pack": "crisp",
+   "cue": "open",
+   "duration": 0.17,
+   "peak": 0.266
+  },
+  {
+   "pack": "crisp",
+   "cue": "close",
+   "duration": 0.169,
+   "peak": 0.267
+  },
+  {
+   "pack": "crisp",
+   "cue": "expand",
+   "duration": 0.138,
+   "peak": 0.243
+  },
+  {
+   "pack": "crisp",
+   "cue": "collapse",
+   "duration": 0.137,
+   "peak": 0.247
+  },
+  {
+   "pack": "crisp",
+   "cue": "complete",
+   "duration": 0.75,
+   "peak": 0.446
+  },
+  {
+   "pack": "crisp",
+   "cue": "milestone",
+   "duration": 0.47,
+   "peak": 0.387
+  }
+ ]
+}

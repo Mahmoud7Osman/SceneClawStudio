@@ -1,0 +1,11 @@
+TODOs.md
+.env
+node_modules/
+dist/
+*.mp4
+!docs/media/*.mp4
+__pycache__/
+*.pyc
+.DS_Store
+*.log
+.claude/settings.local.json

@@ -1,0 +1,16 @@
+# keep the build context small and secrets out of the image
+.git
+.gitignore
+**/node_modules
+frontend/dist
+.env
+.env.*
+!.env.example
+**/*.mp4
+**/*.mov
+# NOTE: *.mp3 is NOT ignored: core/sfx holds the built-in sound-effect packs
+*.log
+README.md
+Dockerfile
+.dockerignore
+docs

@@ -1,0 +1,23 @@
+{
+  "name": "sceneflow-core",
+  "private": true,
+  "type": "module",
+  "description": "Shared node_modules (Remotion etc.). Every project in ~/sceneflow-studio/<project>/node_modules symlinks here.",
+  "dependencies": {
+    "@react-three/fiber": "8.17.14",
+    "@remotion/cli": "4.0.250",
+    "@remotion/google-fonts": "4.0.250",
+    "@remotion/player": "4.0.250",
+    "@remotion/three": "4.0.250",
+    "@remotion/transitions": "4.0.250",
+    "node-web-audio-api": "^2.2.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "remotion": "4.0.250",
+    "three": "0.170.0",
+    "uisfx": "^0.4.0"
+  },
+  "scripts": {
+    "render:tour": "cp ../frontend/src/components/about/StudioFilm.jsx tour/StudioFilm.jsx && remotion render tour/index.jsx Tour ../docs/media/sceneflow-studio-tour.mp4 --crf=20 --color-space=bt709"
+  }
+}

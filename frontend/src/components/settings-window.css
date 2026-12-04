@@ -1,0 +1,26 @@
+/* Settings: a large centred window laid out like Windows Settings */
+.sw-overlay { position: fixed; inset: 0; z-index: 48; background: #0008; backdrop-filter: blur(3px); display: grid; place-items: center; animation: fadein .15s ease; }
+.sw-window { width: min(1100px, 94vw); height: min(760px, 88vh); background: var(--bg2); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 24px 80px #000c; display: flex; flex-direction: column; overflow: hidden; }
+.sw-titlebar { display: flex; align-items: center; gap: 8px; padding: 8px 12px 8px 14px; border-bottom: 1px solid var(--line); background: #12151d; }
+.sw-close { padding: 4px 8px; }
+.sw-body { flex: 1; min-height: 0; display: flex; }
+.sw-side { flex: 0 0 260px; border-right: 1px solid var(--line); background: #12151d; padding: 14px 10px; display: flex; flex-direction: column; gap: 4px; overflow: auto; }
+.sw-search { display: flex; align-items: center; gap: 6px; background: var(--raise); border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; color: var(--mut); margin-bottom: 8px; }
+.sw-search:focus-within { border-color: var(--acc); }
+.sw-search input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 8px 2px; outline: none; }
+.sw-grouphead { font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: var(--mut); padding: 12px 10px 4px; }
+.sw-nav { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 0; background: transparent; border-radius: 8px; padding: 9px 10px; color: var(--fg); }
+.sw-nav:hover { background: #ffffff0d; } .sw-nav.on { background: #7c5cff2e; }
+.sw-nav.on::before { content: ''; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 3px; background: var(--acc); }
+.sw-navico { display: grid; place-items: center; width: 24px; color: var(--mut); } .sw-nav.on .sw-navico { color: var(--acc); }
+.sw-none { padding: 10px; } .sw-sidefoot { margin-top: auto; padding: 12px 10px 0; }
+.sw-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sw-pagehead { display: flex; align-items: center; gap: 14px; padding: 22px 32px 14px; }
+.sw-pagehead h2 { margin: 0 0 2px; font-size: 22px; font-weight: 600; }
+.sw-pageico { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: #7c5cff26; color: var(--acc); }
+.sw-content { flex: 1; min-height: 0; overflow: auto; padding: 4px 32px 32px; animation: fadein .18s ease; }
+.sw-content > .form, .sw-content > div { max-width: 760px; }
+/* each setting reads as a Windows-style card */
+.sw-content > .form { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin-bottom: 14px; }
+.sw-content label.check { display: flex; align-items: center; gap: 12px; }
+@media (max-width: 800px) { .sw-side { flex-basis: 190px; } .sw-pagehead, .sw-content { padding-left: 16px; padding-right: 16px; } }

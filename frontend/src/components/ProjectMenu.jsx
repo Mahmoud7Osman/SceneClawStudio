@@ -2,10 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
 import Modal from './Modal.jsx';
 import { toast } from '../lib/notify.jsx';
+import { projectLink, videoLink, copyLink } from '../lib/links.js';
 
 const size = (b) => (b >= 1e9 ? `${(b / 1e9).toFixed(2)} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.ceil(b / 1e3)} kB`);
 
-// Rename / duplicate / clean up / delete the current project.
+// Copy links (project, latest video) / rename / duplicate / clean up / delete the current project.
 export default function ProjectMenu({ project, onChanged, onDeleted, onOpen }) {
   const [open, setOpen] = useState(false); const [dlg, setDlg] = useState(null); const ref = useRef();
   useEffect(() => { const h = (e) => !ref.current?.contains(e.target) && setOpen(false); window.addEventListener('mousedown', h); return () => window.removeEventListener('mousedown', h); }, []);
@@ -14,6 +15,8 @@ export default function ProjectMenu({ project, onChanged, onDeleted, onOpen }) {
   return (<div className="menu" ref={ref}>
     <button className="ghost" title="Project actions" onClick={() => setOpen(!open)}>⋯</button>
     {open && <div className="menu-pop">
+      {item('Copy project link', () => copyLink(projectLink(project.id), 'Project link copied', 'Opening it shows this project in the studio.'))}
+      {item('Copy link to latest video', () => copyLink(videoLink(project.id, 'latest'), 'Video link copied', 'One click downloads the newest render of this project, also after you render again.'))}
       {item('Rename…', () => setDlg('rename'))}
       {item('Duplicate…', () => setDlg('duplicate'))}
       {item('Clean up disk space…', () => setDlg('cleanup'))}
@@ -38,10 +41,10 @@ function NameDialog({ title, initial, action, note, onSubmit, onClose }) {
 
 function Cleanup({ project, onClose }) {
   const [u, setU] = useState(null); const [sel, setSel] = useState(['renders', 'previews']); const [err, setErr] = useState('');
-  const load = () => api.usage(project.id).then(setU);
+  const load = () => api.usage(project.id).then(setU).catch((e) => setErr(e.message));
   useEffect(() => { load(); }, []);
   const go = async () => { setErr(''); try { const r = await api.cleanup(project.id, sel); toast('Cleaned up', `Freed ${size(r.freed)}`); load(); } catch (e) { setErr(e.message); } };
-  return (<Modal title={`Clean up “${project.name}”`} onClose={onClose}>{!u ? <div className="spinner" /> : <div className="form">
+  return (<Modal title={`Clean up “${project.name}”`} onClose={onClose}>{!u ? (err ? <div className="err">{err}</div> : <div className="spinner" />) : <div className="form">
     <div className="muted small">Project size: {size(u.total)} · source files: {size(Object.values(u.sources).reduce((a, b) => a + b, 0))} (never removed here)</div>
     {Object.entries(u.cleanable).map(([k, c]) => (<label key={k} className="check"><input type="checkbox" checked={sel.includes(k)} onChange={(e) => setSel(e.target.checked ? [...sel, k] : sel.filter((x) => x !== k))} />
       <span className="grow">{c.label}</span><span className="muted small">{size(c.bytes)}</span></label>))}

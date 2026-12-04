@@ -9,7 +9,7 @@ import path from 'node:path';
 import { getTool } from '../toolbox.js';
 import { getProject, projectDir } from '../storage.js';
 import { effective } from '../graph.js';
-import { runClaude } from '../claude.js';
+import { runClaude, pickEffort } from '../claude.js';
 import { openBrowser } from '../webcontext/browser.js';
 import { observe, settle } from '../webcontext/page-scripts.js';
 
@@ -92,6 +92,21 @@ export default async function webcontextExecutor({ projectId, meta, params, emit
 
   emit({ type: 'phase', phase: 'starting-browser' });
   const { page, close } = await openBrowser({ ...viewport, signal });
+  // Every top-level navigation (a goto, a clicked link, a submitted form, a script) must stay on the sites the user gave.
+  // A redirect that starts on one of them may land elsewhere (e.g. example.com -> www.example.com); the landing host of the start page is then allowed too.
+  let blocked = null;
+  const hostOf = (u) => { try { return new URL(u).hostname; } catch { return ''; } };
+  try {
+    await page.setRequestInterception(true);
+    page.on('request', (req) => {
+      if (req.isInterceptResolutionHandled?.()) return;
+      if (req.isNavigationRequest() && req.frame() === page.mainFrame() && /^https?:/i.test(req.url())) {
+        const chain = req.redirectChain(); const host = hostOf(req.url()); const from = chain.length ? hostOf(chain[0].url()) : host;
+        if (!allowedHosts.has(host) && !allowedHosts.has(from)) { blocked = host; req.abort('blockedbyclient').catch(() => {}); return; }
+      }
+      req.continue().catch(() => {});
+    });
+  } catch (err) { await close(); throw err; }
   const sections = []; const visited = []; // sections: { url, title, notes[] }
   const addNotes = (o, text) => {
     const t = String(text || '').trim(); if (!t) return;
@@ -101,6 +116,7 @@ export default async function webcontextExecutor({ projectId, meta, params, emit
   try {
     emit({ type: 'phase', phase: 'opening' });
     await page.goto(startUrl, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch((err) => { throw new Error(`Could not open ${startUrl}: ${err.message}`); });
+    if (hostOf(page.url())) allowedHosts.add(hostOf(page.url()));
     await waitReady(page); await ev(page, settle, 900, 9000);
     let session = null; let last = ''; let steps = 0; let fails = 0; let badReplies = 0;
     for (;;) {
@@ -112,7 +128,7 @@ export default async function webcontextExecutor({ projectId, meta, params, emit
         : `View ${steps + 1} of at most ${maxSteps}.\n\n${observation(obs, last)}\n\nReply with the JSON object only.`;
       emit({ type: 'phase', phase: 'thinking' });
       emit({ type: 'prompt', text: `${!session ? `----- system prompt -----\n${tool.systemPrompt}\n\n` : ''}----- prompt (view ${steps + 1}) -----\n${prompt}` });
-      const reply = String(await runClaude({ cwd: projectDir(projectId), prompt, system: tool.systemPrompt, model, allowedTools: [], resume: session || undefined, onSession: (s) => { session = s; }, signal, maxTurns: 1, onEvent: (ev2) => { if (ev2.type === 'usage') emit(ev2); } }) || '');
+      const reply = String(await runClaude({ cwd: projectDir(projectId), prompt, system: tool.systemPrompt, model, effort: pickEffort(params.effort), allowedTools: [], resume: session || undefined, onSession: (s) => { session = s; }, signal, maxTurns: 1, onEvent: (ev2) => { if (ev2.type === 'usage') emit(ev2); } }) || '');
       steps++; emit({ type: 'progress', value: Math.min(0.95, steps / maxSteps) });
       const j = parseReply(reply);
       if (!j || !j.next || typeof j.next.action !== 'string') { if (++badReplies > 2) throw new Error('Claude did not answer with a usable action.'); last = 'Your last reply was not a valid JSON object. Reply with the JSON object only.'; steps--; continue; }
@@ -124,9 +140,13 @@ export default async function webcontextExecutor({ projectId, meta, params, emit
       try {
         let h = null;
         if (a.ref != null) { h = await page.$(`[data-sf-id="${Number(a.ref)}"]`); if (!h) throw new Error(`element [${a.ref}] is not on the page any more`); }
-        const before = page.url();
-        await perform(page, a, h, allowedHosts);
+        const before = page.url(); blocked = null;
+        await perform(page, a, h, allowedHosts).catch((err) => { if (!blocked) throw err; });
         await sleep(250); await waitReady(page); await ev(page, settle, 700, 9000);
+        if (blocked) { // Chrome shows its error page for a blocked navigation: go back to where the page was
+          if (page.url() !== before) { await page.goBack({ waitUntil: 'domcontentloaded', timeout: 15000 }).catch(() => null); if (page.url() !== before) await page.goto(before, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {}); await waitReady(page); }
+          throw new Error(`that leads to ${blocked}, which is not one of the sites you were given; the page stayed where it was`);
+        }
         fails = 0; last = page.url() !== before ? `ok (navigated to ${page.url()})` : 'ok';
       } catch (err) {
         if (signal.aborted) throw err;

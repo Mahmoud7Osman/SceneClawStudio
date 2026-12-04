@@ -62,7 +62,7 @@ export function cutRanges(words, removed, { duration, env = null, snap = 0.06, m
   const thr = env && env.length ? silenceLevel(env) : 0;
   for (const { from, to } of runsOf(removed, n)) {
     let a = words[from].start;
-    let b = to + 1 < n ? words[to + 1].start : Math.min(duration ?? Infinity, words[to].end);
+    let b = to + 1 < n ? words[to + 1].start : Number.isFinite(duration) && duration > words[to].end ? duration : words[to].end; // the final word removed: cut to the end of the media (word ends are reported too early, so `end` would leave its tail)
     if (snap) {
       const floorA = from > 0 ? words[from - 1].start + HOP : 0; // never move into the previous kept word's onset
       const onset = thr ? onsetBefore(env, a, from > 0 ? Math.max(floorA, words[from - 1].end) : 0, maxBack, thr) : null;

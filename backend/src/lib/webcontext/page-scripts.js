@@ -23,8 +23,21 @@ export function observe(maxText = 2600) {
     found.push(o);
   }
   const shown = [...found.filter((x) => x.inView), ...found.filter((x) => !x.inView)].slice(0, 70);
+  // The text around the viewport (from a quarter screen above it to a quarter screen below), so scrolling shows the next part of a long page.
   let text = clean((document.body && document.body.innerText) || '');
-  if (text.length > maxText) text = `${text.slice(0, Math.round(maxText * 0.35))} … ${text.slice(-Math.round(maxText * 0.62))}`;
+  if (text.length > maxText && document.body) {
+    const parts = []; let len = 0; const range = document.createRange();
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.nodeValue.trim() && !/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(n.parentElement?.tagName || '') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
+    for (let n = walker.nextNode(); n && len < maxText; n = walker.nextNode()) {
+      range.selectNodeContents(n); const r = range.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1 || r.bottom < -vh * 0.25 || r.top > vh * 1.25) continue;
+      const s = getComputedStyle(n.parentElement); if (s.visibility === 'hidden' || +s.opacity <= 0.05) continue;
+      const t = clean(n.nodeValue); parts.push(t); len += t.length + 1;
+    }
+    const near = parts.join(' ').slice(0, maxText);
+    const de0 = document.documentElement; const above = scrollY > 2; const below = scrollY + vh < de0.scrollHeight - 2;
+    text = near ? `${above ? '… ' : ''}${near}${below || len >= maxText ? ' …' : ''}` : `${text.slice(0, maxText)} …`;
+  }
   const de = document.documentElement;
   return { url: location.href, title: document.title, scroll: { x: Math.round(scrollX), y: Math.round(scrollY), height: de.scrollHeight, viewportHeight: innerHeight }, elements: shown, more: found.length - shown.length, text };
 }

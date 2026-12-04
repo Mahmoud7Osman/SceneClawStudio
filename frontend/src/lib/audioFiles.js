@@ -6,8 +6,10 @@ const AUDIO = /\.(mp3|wav|m4a|ogg|aac|flac|opus)$/i;
 export function useAudioFiles(projectId) {
   const [list, setList] = useState([]); const fv = useFilesVersion();
   useEffect(() => {
+    let alive = true;
     Promise.all([api.files(projectId, 'assets'), api.files('global')]).then(([a, g]) =>
-      setList([...a.filter((f) => AUDIO.test(f.name)).map((f) => `assets/${f.name}`), ...g.filter((f) => AUDIO.test(f.name)).map((f) => `global/${f.name}`)]));
+      alive && setList([...a.filter((f) => AUDIO.test(f.name)).map((f) => `assets/${f.name}`), ...g.filter((f) => AUDIO.test(f.name)).map((f) => `global/${f.name}`)])).catch(() => {}); // keep the last list on an error
+    return () => { alive = false; };
   }, [projectId, fv]);
   return list;
 }

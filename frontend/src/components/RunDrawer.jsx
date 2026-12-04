@@ -1,13 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { runsApi, followRun, mediaUrl } from '../lib/api.js';
+import Icon from './Icon.jsx';
+import { runsApi, followRun, mediaUrl, api } from '../lib/api.js';
+import { toast } from '../lib/notify.jsx';
 import { MdView, MdModal } from './Markdown.jsx';
 
-export const PHASES = { preparing: 'Preparing', 'building-context': 'Building context', thinking: 'Thinking', 'gathering-context': 'Reading context', 'creating-content': 'Creating content', composing: 'Composing timeline', rendering: 'Rendering video', queued: 'Waiting for another render', repairing: 'Fixing a broken scene', designing: 'Designing', building: 'Building scenes', slicing: 'Cutting node previews', 'running-tool': 'Running tool' };
+// /media serves only these file types (no scene code): other paths are shown as text, a node's scene opens through the scene API
+const SERVED = /\.(mp4|webm|mov|mkv|mp3|wav|m4a|ogg|aac|flac|opus|png|jpe?g|gif|webp|svg|glb|srt|vtt|txt|json|md)$/i;
+const SCENE = /^src\/scenes\/([^/]+)\.tsx$/;
+
+export const PHASES = { preparing: 'Preparing', 'building-context': 'Building context', thinking: 'Thinking', 'gathering-context': 'Reading context', 'creating-content': 'Creating content', composing: 'Composing timeline', rendering: 'Rendering video', queued: 'Waiting for another render', repairing: 'Fixing a broken scene', designing: 'Designing', building: 'Building scenes', slicing: 'Cutting node previews', exporting: 'Encoding the final file', sending: 'Sending to webhook', 'running-tool': 'Running tool' };
 
 // Bottom drawer that follows one run live (or replays a finished one).
 export default function RunDrawer({ project, runId, onHide, height, setHeight }) {
   const [meta, setMeta] = useState(null); const [events, setEvents] = useState([]); const [phase, setPhase] = useState(''); const [progress, setProgress] = useState(null);
-  const [shownPrompts, setShownPrompts] = useState({}); const [mdFile, setMdFile] = useState(null);
+  const [shownPrompts, setShownPrompts] = useState({}); const [mdFile, setMdFile] = useState(null); const [code, setCode] = useState(null);
+  const openScene = (p) => api.scene(project.id, p.match(SCENE)[1]).then((r) => setCode({ title: p, text: `\`\`\`tsx\n${r.code || ''}\n\`\`\`` })).catch((x) => toast('Could not open the scene', x.message, 'error'));
   useEffect(() => {
     setEvents([]); setPhase(''); setProgress(null);
     const refresh = () => runsApi.get(project.id, runId).then(setMeta);
@@ -34,7 +41,7 @@ export default function RunDrawer({ project, runId, onHide, height, setHeight })
   const results = Object.fromEntries(events.filter((e) => e.type === 'tool_result').map((e) => [e.id, e]));
   const final = events.findLast((e) => e.final)?.text;
   const nodeTitle = project.nodes.find((n) => n.id === meta?.node)?.data.title || meta?.node || '';
-  const title = !meta ? 'Loading…' : meta.kind === 'agent' ? `${meta.agent} · ${nodeTitle}` : meta.kind === 'render' ? (meta.node ? `Preview · ${nodeTitle}` : 'Render video') : meta.kind === 'pipeline' ? (meta.node ? `Node pipeline · ${nodeTitle}` : 'Generate video') : meta.label || meta.kind;
+  const title = !meta ? 'Loading…' : meta.kind === 'agent' ? `${meta.agent} · ${nodeTitle}` : meta.kind === 'export' ? 'Export' : meta.kind === 'webhook' ? 'Send to webhook' : meta.kind === 'render' ? (meta.node ? `Preview · ${nodeTitle}` : 'Render video') : meta.kind === 'pipeline' ? (meta.node ? `Node pipeline · ${nodeTitle}` : 'Generate video') : meta.label || meta.kind;
 
   return (<div className="drawer" ref={root} style={maxed ? { height: 'calc(100% - 60px)' } : { height }} data-anim={dragging ? undefined : ''}>
     <div className="drawer-grip" onPointerDown={startDrag} onDoubleClick={() => setMaxed(!maxed)} title="Drag to resize · double-click to maximize" />
@@ -42,7 +49,7 @@ export default function RunDrawer({ project, runId, onHide, height, setHeight })
       <b>{title}</b><span className={`chip ${meta?.status}`}>{meta?.status}</span>
       {running && phase && <span className="phase">{PHASES[phase] || phase}…</span>}
       <span className="muted small grow">{meta?.model} {usage?.costUsd != null && `· $${usage.costUsd.toFixed(4)} · ${(usage.durationMs / 1000).toFixed(1)}s · ${usage.turns} turn(s)`}</span>
-      {running && <button className="danger" onClick={() => runsApi.cancel(project.id, runId)}>Cancel</button>}
+      {running && <button className="danger" onClick={() => runsApi.cancel(project.id, runId).catch((x) => toast('Could not cancel', x.message, 'error'))}>Cancel</button>}
       <button className="ghost" onClick={() => setMaxed(!maxed)} title="Maximize / restore">{maxed ? '▾' : '▴'}</button>
       <button className="ghost" onClick={onHide} title="Hide terminal (Ctrl+`)">—</button>
     </div>
@@ -54,8 +61,9 @@ export default function RunDrawer({ project, runId, onHide, height, setHeight })
           if (e.type === 'phase') return <div key={e.seq} className="ev phase-ev">{tag}▸ {PHASES[e.phase] || e.phase}</div>;
           if (e.type === 'prompt') { const open = !!shownPrompts[e.seq]; return <div key={e.seq} className="ev">{tag}<a onClick={() => setShownPrompts((p) => ({ ...p, [e.seq]: !p[e.seq] }))}>{open ? 'Hide' : 'Show'} prompt</a>{open && <pre className="output">{e.text}</pre>}</div>; }
           if (e.type === 'text') return e.final ? null : <div key={e.seq} className="ev text">{tag}{e.text}</div>;
-          if (e.type === 'tool') { const r = results[e.id]; return <div key={e.seq} className={`ev tool ${r && !r.ok ? 'bad' : ''}`}>{tag}<code>{e.name}</code> {e.summary}{r ? (r.ok ? ' ✓' : ' ✕') : ' …'}</div>; }
-          if (e.type === 'file') return <div key={e.seq} className="ev file">📄 {e.action}: <a href={mediaUrl(project.id, e.path)} target="_blank" rel="noreferrer" onClick={/\.md$/i.test(e.path) ? (ev) => { ev.preventDefault(); setMdFile(e.path); } : undefined}>{e.path}</a>{/\.md$/i.test(e.path) && <span className="muted"> (click to read rendered)</span>}</div>;
+          if (e.type === 'tool') { const r = results[e.id]; return <div key={e.seq} className={`ev tool ${r && !r.ok ? 'bad' : ''}`}>{tag}<code>{e.name}</code> {e.summary}{r ? (r.ok ? <> <Icon name="check" /></> : <> <Icon name="x" /></>) : ' …'}</div>; }
+          if (e.type === 'file') return <div key={e.seq} className="ev file"><Icon name="file" /> {e.action}: {SCENE.test(e.path) ? <a onClick={() => openScene(e.path)} title="Show the scene's current code">{e.path}</a>
+            : SERVED.test(e.path) ? <a href={mediaUrl(project.id, e.path)} target="_blank" rel="noreferrer" onClick={/\.md$/i.test(e.path) ? (ev) => { ev.preventDefault(); setMdFile(e.path); } : undefined}>{e.path}</a> : <code>{e.path}</code>}{/\.md$/i.test(e.path) && <span className="muted"> (click to read rendered)</span>}</div>;
           if (e.type === 'log') return <div key={e.seq} className="ev log">{tag}{e.text}</div>;
           return null;
         })}
@@ -63,6 +71,7 @@ export default function RunDrawer({ project, runId, onHide, height, setHeight })
       </div>
       {final && <div className="result"><h4>Result</h4><MdView text={final} filename={meta?.output?.split('/').pop()} /></div>}
     </div>
+    {code && <MdModal title={code.title} text={code.text} onClose={() => setCode(null)} />}
     {mdFile && <MdModal title={mdFile} url={mediaUrl(project.id, mdFile)} filename={mdFile.split('/').pop()} onClose={() => setMdFile(null)} />}
   </div>);
 }

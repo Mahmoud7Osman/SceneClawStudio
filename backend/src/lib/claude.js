@@ -8,10 +8,14 @@ import { config } from '../config.js';
 // Token hygiene: `--tools` removes every tool definition that is not needed (they cost ~17K tokens per call; --allowedTools only
 // auto-approves). The isolation flags keep the user's own MCP servers, skills and memory out of agent runs.
 //   mcpServers: { name: {type:'http', url, headers} } passed explicitly (user-level MCP config is ignored)   resume: session id to continue
-export function runClaude({ cwd, prompt, system, model, allowedTools = [], mcpServers, resume, maxTurns, permissionMode, onEvent, onSession, signal }) {
+export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+export const pickEffort = (v) => (EFFORTS.includes(v) ? v : undefined);
+export function runClaude({ cwd, prompt, system, model, effort, allowedTools = [], mcpServers, resume, maxTurns, permissionMode, onEvent, onSession, signal }) {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new Error('cancelled')); // a listener added to an already-aborted signal never fires: do not start at all
     const args = ['-p', '--output-format', 'stream-json', '--verbose'];
     if (model) args.push('--model', model);
+    if (EFFORTS.includes(effort)) args.push('--effort', effort);
     if (system) args.push('--append-system-prompt', system);
     args.push('--tools', [...new Set(allowedTools.filter((t) => !t.startsWith('mcp__')).map((t) => t.replace(/\(.*$/, '')))].join(','));
     args.push('--strict-mcp-config', '--disable-slash-commands', '--setting-sources', 'project');
@@ -21,7 +25,7 @@ export function runClaude({ cwd, prompt, system, model, allowedTools = [], mcpSe
     if (allowedTools.length) args.push('--allowedTools', allowedTools.join(','));
     if (permissionMode) args.push('--permission-mode', permissionMode);
     args.push('--add-dir', config.home);
-    if (process.env.SCENEFLOW_LOG_PROMPTS !== '0') logPrompt({ cwd, prompt, system, model, allowedTools, mcpServers, resume, maxTurns });
+    if (process.env.SCENECLAW_LOG_PROMPTS !== '0') logPrompt({ cwd, prompt, system, model: effort ? `${model || 'default'}/${effort}` : model, allowedTools, mcpServers, resume, maxTurns });
     const child = spawn(config.claudeBin, args, { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
     let buf = '', err = '', final = '', isError = false, sessionId = null;
     const handle = (line) => {
@@ -45,11 +49,13 @@ export function runClaude({ cwd, prompt, system, model, allowedTools = [], mcpSe
         onEvent({ type: 'usage', costUsd: m.total_cost_usd, durationMs: m.duration_ms, turns: m.num_turns, tokens: { input: u.input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, cacheRead: u.cache_read_input_tokens || 0, output: u.output_tokens || 0 } });
       }
     };
+    child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8'); // decode across chunk boundaries (multi-byte chars)
     child.stdout.on('data', (b) => { buf += b; let i; while ((i = buf.indexOf('\n')) >= 0) { handle(buf.slice(0, i)); buf = buf.slice(i + 1); } });
     child.stderr.on('data', (b) => { err += b; });
     child.on('error', reject);
-    child.on('close', (code) => (code === 0 && !isError ? resolve(final) : reject(new Error(final || err.trim() || `claude exited with ${code}`))));
-    signal?.addEventListener('abort', () => child.kill('SIGTERM'));
+    const onAbort = () => child.kill('SIGTERM');
+    child.on('close', (code) => { signal?.removeEventListener('abort', onAbort); if (signal?.aborted) return reject(new Error('cancelled')); code === 0 && !isError ? resolve(final) : reject(new Error(final || err.trim() || `claude exited with ${code}`)); });
+    signal?.addEventListener('abort', onAbort);
     child.stdin.end(prompt);
   });
 }
@@ -59,7 +65,7 @@ function summarize(input = {}, cwd) {
   return String(v).replace(cwd + '/', '').slice(0, 200);
 }
 
-// Prints the full prompt of every claude call (all nodes, toolbox tools, agents) to the terminal. Disable with SCENEFLOW_LOG_PROMPTS=0.
+// Prints the full prompt of every claude call (all nodes, toolbox tools, agents) to the terminal. Disable with SCENECLAW_LOG_PROMPTS=0.
 let callNo = 0;
 function logPrompt({ cwd, prompt, system, model, allowedTools, mcpServers, resume, maxTurns }) {
   const n = ++callNo, bar = '='.repeat(100);

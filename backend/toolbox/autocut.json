@@ -1,6 +1,6 @@
 {
   "id": "autocut",
-  "name": "WebAV Autocut",
+  "name": "WebAV Autocut Agent",
   "version": "1",
   "description": "Finds filler sounds, false starts and stutters in a word-level transcript with Claude (given ONLY the numbered words, nothing about the project) and proposes cuts you approve before WebAV trims the media in your browser.",
   "models": [

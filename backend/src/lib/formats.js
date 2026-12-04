@@ -1,0 +1,56 @@
+// What each sub-node can RECEIVE from outside (Incoming Webhook outputs, and the API doc generated from them).
+// ONE source of truth: the webhook validates against it, the generated API doc / JSON schema lists exactly these values (a "Literal"),
+// and the UI fetches it. Adding a new input type or a new accepted file type = edit this table only.
+//   kind 'text'  the JSON value is a string, written to data.<field> (plus `also` defaults)
+//   kind 'file'  the JSON value is base64 (a data: URI is fine) and a TYPE says what it is; saved in <project>/<dir>/ and wired into the node
+//                list:true  the node holds a list of files (data.files = ['dir/name', ...]); otherwise one file name in data.<field>
+//                ref:true   (single file) data.<field> holds 'dir/name' instead of a bare name (the Background Track node)
+//                pick       where the "choose an existing file" Literal looks: project folders, and 'global' (the Global library). Values are what the
+//                           node stores ('assets/logo.png', 'global/song.mp3', or a bare name for Media / Transcript). See fieldtargets.js.
+export const INPUT_FORMATS = {
+  prompt: { label: 'Prompt', kind: 'text', field: 'text', hint: 'Instruction text for the agents' },
+  context: { label: 'Context', kind: 'text', field: 'text', also: { urls: '', images: [] }, hint: 'Background text' },
+  template: { label: 'Template', kind: 'text', field: 'code', also: { mode: 'code', use: 'example' }, hint: 'Remotion (TSX) scene code' },
+  examples: { label: 'Examples', kind: 'file', dir: 'examples', list: true, pick: ['examples', 'global'], types: ['png', 'jpg', 'jpeg', 'webp', 'gif'], hint: 'Reference images' },
+  assets: { label: 'Assets', kind: 'file', dir: 'assets', list: true, pick: ['assets', 'global'], types: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'mp4', 'mov', 'webm', 'mp3', 'wav', 'glb', 'gltf', 'json', 'txt', 'pdf', 'pptx'], hint: 'Logos, clips, 3D models, documents' },
+  skill: { label: 'Skill', kind: 'file', dir: 'skills', list: true, pick: ['skills', 'global'], types: ['md', 'txt'], hint: 'A saved recipe the agents follow' },
+  media: { label: 'Media', kind: 'file', dir: 'videos', field: 'file', pick: ['videos'], types: ['wav', 'mp3', 'm4a', 'ogg', 'flac', 'mp4', 'mov', 'webm', 'mkv', 'm4v'], hint: 'Audio or video file' },
+  transcript: { label: 'Transcript', kind: 'file', dir: 'transcripts', field: 'file', pick: ['transcripts'], types: ['srt', 'vtt', 'txt', 'json'], hint: 'Subtitles or text transcript' },
+  music: { label: 'Background Track', kind: 'file', dir: 'assets', field: 'file', ref: true, pick: ['assets', 'global'], types: ['mp3', 'wav', 'm4a', 'ogg', 'flac', 'aac', 'opus'], hint: 'Background music (audio file)' },
+  pptx: { label: 'PowerPoint file', kind: 'file', dir: 'assets', field: 'file', types: ['pptx'], hint: 'A .pptx for the Presentation Parser → Video Nodes tool', toolOnly: true },
+  pptemplate: { label: 'Presentation file', kind: 'file', dir: 'assets', field: 'file', pick: ['assets'], types: ['pptx', 'ppt', 'pps', 'ppsx', 'pot', 'potx', 'pptm', 'odp', 'otp', 'key'], hint: 'A presentation for the Presentation as Template tool', toolOnly: true },
+};
+
+// Options that live ON a ToolBox node and can be set per Incoming Webhook request / MCP call. A webhook field or an MCP parameter is wired to
+// the option's port on the tool node (target handle "opt:<key>"). A value that is not sent leaves the node's current setting unchanged.
+//   kind 'enum'     a Literal: the allowed values are listed in the API doc / OpenAPI / JSON schema and the MCP inputSchema. `source` names
+//                   where the list comes from (fieldtargets.js, always current): voices (VoiceBox profiles), tones (Saved Speech Instructions),
+//                   models:<toolbox id>, efforts
+//   kind 'boolean'  true / false        kind 'text'  a non-empty string        kind 'number'  min..max
+//   field           the node data key written; `also` = extra keys set with it
+// Adding an option = one line here (the tool's executor/AUTO must already read that data key).
+const MODEL = (tool) => ({ key: 'model', label: 'Model', kind: 'enum', source: `models:${tool}`, field: 'model', hint: 'Claude model that does the work' });
+const EFFORT = { key: 'effort', label: 'Effort', kind: 'enum', source: 'efforts', field: 'effort', hint: 'Reasoning effort' };
+export const TOOL_OPTIONS = {
+  scriptwriter: [MODEL('scriptwriter'), EFFORT],
+  voicebox: [
+    { key: 'script', label: 'Script', kind: 'text', field: 'script', hint: 'The text to speak: wire a Script Writer\'s Variable (give) here, or an Incoming Webhook field / MCP Tool parameter' },
+    { key: 'profile', label: 'Voice', kind: 'enum', source: 'voices', field: 'profile', hint: 'VoiceBox voice profile ("default" = VoiceBox default voice)' },
+    { key: 'tone', label: 'Tone / emotion', kind: 'enum', source: 'tones', field: 'instruct', hint: 'A Saved Speech Instruction ("neutral" = none). Only used with Qwen CustomVoice voices' },
+    { key: 'mediaName', label: 'Media name', kind: 'text', field: 'mediaName', hint: 'Name of the generated audio in Files → Media' },
+  ],
+  transcribe: [{ key: 'words', label: 'Word-level transcript', kind: 'boolean', field: 'words', hint: 'Also generate the exact word-level transcript (.words.srt)' }],
+  research: [MODEL('research'), EFFORT],
+  autocut: [MODEL('autocut'), EFFORT],
+  webcontext: [{ key: 'url', label: 'Link', kind: 'text', field: 'url', hint: 'The web page to read' }, MODEL('webcontext'), EFFORT],
+  glbmaker: [{ key: 'durationSec', label: 'Duration (s)', kind: 'number', min: 1, max: 60, field: 'durationSec', hint: 'Length of the animation in seconds' }, MODEL('glbmaker'), EFFORT],
+  templategen: [{ key: 'durationSec', label: 'Duration (s)', kind: 'number', min: 1, max: 60, field: 'durationSec', hint: 'Length of the example in seconds (ignored when Static)' },
+    { key: 'static', label: 'Static', kind: 'boolean', field: 'static', hint: 'Make a static template: the base visual look only (no animation, no duration)' }],
+};
+export const optionOf = (toolType, key) => (TOOL_OPTIONS[toolType] || []).find((o) => o.key === key);
+
+// "image/png" -> "png" (senders often have a MIME type, not an extension)
+const MIME = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg', 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/wave': 'wav', 'audio/vnd.wave': 'wav', 'audio/aac': 'aac', 'audio/opus': 'opus', 'audio/x-m4a': 'm4a', 'audio/mp4': 'm4a', 'audio/ogg': 'ogg', 'audio/flac': 'flac', 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm', 'video/x-matroska': 'mkv', 'model/gltf-binary': 'glb', 'application/pdf': 'pdf', 'application/json': 'json', 'text/plain': 'txt', 'text/markdown': 'md', 'application/x-subrip': 'srt', 'text/vtt': 'vtt', 'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx', 'application/vnd.ms-powerpoint': 'ppt', 'application/vnd.oasis.opendocument.presentation': 'odp', 'application/vnd.apple.keynote': 'key' };
+export const normalizeType = (t) => { const s = String(t ?? '').trim().toLowerCase().replace(/^\./, ''); return MIME[s] || s; };
+export const formatOf = (nodeType) => INPUT_FORMATS[nodeType];
+export const acceptsWebhook = (node) => !!INPUT_FORMATS[node?.type];

@@ -2,7 +2,7 @@
 # Container entrypoint: registers the Voicebox MCP server with Claude (from VOICEBOX_URL), then starts the backend and the frontend.
 set -uo pipefail
 
-mkdir -p "$SCENEFLOW_HOME" "$CLAUDE_CONFIG_DIR"
+mkdir -p "$SCENECLAW_HOME" "$CLAUDE_CONFIG_DIR"
 
 # an empty ANTHROPIC_API_KEY= line in .env must not reach Claude as an (invalid) empty key
 for v in ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN VOICEBOX_URL; do [ -z "${!v:-}" ] && unset "$v"; done
@@ -32,7 +32,7 @@ fi
 (cd /app/backend && exec node src/index.js) & BACK=$!
 (cd /app/frontend && exec ./node_modules/.bin/vite preview) & FRONT=$!
 trap 'kill "$BACK" "$FRONT" 2>/dev/null; wait; exit 0' INT TERM
-echo "[entrypoint] SceneFlow: frontend :$FRONTEND_PORT, backend :$PORT, data in $SCENEFLOW_HOME"
+echo "[entrypoint] SceneClaw: frontend :$FRONTEND_PORT, backend :$PORT, data in $SCENECLAW_HOME"
 wait -n "$BACK" "$FRONT"
 code=$?
 kill "$BACK" "$FRONT" 2>/dev/null; wait 2>/dev/null

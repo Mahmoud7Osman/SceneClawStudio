@@ -9,3 +9,8 @@ __pycache__/
 .DS_Store
 *.log
 .claude/settings.local.json
+ISSUES.md
+.env.*
+!.env.example
+*.pem
+*.key

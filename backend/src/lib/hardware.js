@@ -71,5 +71,5 @@ export async function detectHardware(force = false) {
   cache = { at: Date.now(), data }; return data;
 }
 
-// Encoder arguments for the ffmpeg steps SceneFlow runs itself (slicing node previews out of a render).
+// Encoder arguments for the ffmpeg steps SceneClaw runs itself (slicing node previews out of a render).
 export async function nvencAvailable() { const d = await detectHardware(); return d.systemFfmpeg.test.state === 'ok'; }

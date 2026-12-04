@@ -29,11 +29,15 @@ export function listTools() {
 export function runTool(tool, args, { cwd, onChunk, onErr, signal }) {
   const interp = { '.sh': ['bash'], '.py': ['python3'], '.mjs': ['node'], '.js': ['node'] }[path.extname(tool.path)];
   return new Promise((resolve, reject) => {
-    const child = spawn(interp[0], [tool.path, ...args], { cwd });
+    // detached: the tool gets its own process group, so cancelling also stops the ffmpeg/python it spawned
+    // (killing only bash would orphan them; they keep the pipes open and the run stays "running").
+    const child = spawn(interp[0], [tool.path, ...args], { cwd, detached: true });
     let out = '', err = '';
-    child.stdout.on('data', (b) => { out += b; onChunk?.(b.toString()); });
-    child.stderr.on('data', (b) => { err += b; onErr?.(b.toString()); });
-    signal?.addEventListener('abort', () => child.kill('SIGTERM'));
+    child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8'); // decode across chunk boundaries (multi-byte chars)
+    child.stdout.on('data', (s) => { out += s; onChunk?.(s); });
+    child.stderr.on('data', (s) => { err += s; onErr?.(s); });
+    const kill = () => { try { process.kill(-child.pid, 'SIGTERM'); } catch { try { child.kill('SIGTERM'); } catch { /* already gone */ } } };
+    if (signal?.aborted) kill(); else signal?.addEventListener('abort', kill, { once: true });
     child.on('error', reject);
     child.on('close', (code) => (code === 0 ? resolve(out.trim()) : reject(new Error(err.trim() || `exit ${code}`))));
   });

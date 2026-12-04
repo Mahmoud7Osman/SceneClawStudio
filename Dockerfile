@@ -1,52 +1,73 @@
 # syntax=docker/dockerfile:1
-# SceneFlow Studio: one container with the backend (:9899), the production-built frontend (:9898),
-# Remotion (+ headless Chrome), ffmpeg, the Claude Code CLI and CPU transcription (parakeet).
+# SceneClaw Studio: one container with the backend (:9899), the production-built frontend (:9898),
+# Remotion (+ headless Chrome), ffmpeg, the Claude Code CLI, CPU transcription (parakeet), Manim and Blender (GLB Maker).
 # Voicebox is NOT in this image: set VOICEBOX_URL in .env to point at your Voicebox server.
 #
-#   docker build -t sceneflow-studio .
-#   docker run -d --name sceneflow --env-file .env \
+#   docker build -t sceneclaw-studio .
+#   docker run -d --name sceneclaw --env-file .env \
 #     --add-host=host.docker.internal:host-gateway \
-#     -p 127.0.0.1:9898:9898 -v sceneflow-data:/data sceneflow-studio
+#     -p 127.0.0.1:9898:9898 -v sceneclaw-data:/data sceneclaw-studio
 #   open http://127.0.0.1:9898        (only 9898 needs publishing: it proxies /api and /media to the backend)
+#
+# Network exposure: the editor API has no login (it can run Claude with edit rights and shell commands), so the backend listens on the
+# container's own 127.0.0.1 and is reached only through the frontend's proxy; publish 9898 on 127.0.0.1 as above, never as -p 9898:9898
+# (that opens the editor to your LAN), and don't attach the container to networks with containers you don't trust.
+# Incoming Webhooks / MCP Server nodes (token-protected) listen on 0.0.0.0:9897 inside the container; to use them add
+#     -p 127.0.0.1:9897:9897      (or another host address if outside callers must reach it)
+# and, when callers reach it under another address (a LAN IP, a tunnel), set WEBHOOK_PUBLIC_URL in .env so the API docs and
+# $$video_url$$ links use that address instead of http://localhost:9897.
 #
 # Optional NVIDIA GPU (Settings → Hardware: Chromium on the GPU through Vulkan, NVENC). Needs the NVIDIA driver and the NVIDIA Container
 # Toolkit on the HOST (https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/), then just add --gpus all:
-#   docker run -d --name sceneflow --gpus all --env-file .env --add-host=host.docker.internal:host-gateway \
-#     -p 127.0.0.1:9898:9898 -v sceneflow-data:/data sceneflow-studio
+#   docker run -d --name sceneclaw --gpus all --env-file .env --add-host=host.docker.internal:host-gateway \
+#     -p 127.0.0.1:9898:9898 -v sceneclaw-data:/data sceneclaw-studio
 #   docker compose: under the service add  deploy: { resources: { reservations: { devices: [ { driver: nvidia, count: all, capabilities: [gpu] } ] } } }
-# Check inside:  docker exec sceneflow nvidia-smi   and   docker exec sceneflow vulkaninfo --summary   (Settings → Hardware shows both).
+# Check inside:  docker exec sceneclaw nvidia-smi   and   docker exec sceneclaw vulkaninfo --summary   (Settings → Hardware shows both).
 # Without --gpus everything works on the CPU: the GPU options are off by default and a failed GPU render is retried on the CPU.
 #
-# First run, if you did not put ANTHROPIC_API_KEY / CLAUDE_CODE_OAUTH_TOKEN in .env:  docker exec -it sceneflow claude login
+# First run, if you did not put ANTHROPIC_API_KEY / CLAUDE_CODE_OAUTH_TOKEN in .env:  docker exec -it sceneclaw claude login
 
-FROM node:22-bookworm-slim
+FROM node:24-trixie-slim
 
-ARG CLAUDE_CODE_VERSION=2.1.327
-# Build-time switch for LibreOffice (PowerPoint -> nodes slide pictures, ~0.5 GB). Set to 0 to skip it.
+ARG MANIM_VERSION=0.22.1
+# Transcription stack, pinned to the versions tested locally (resolve on Debian trixie's Python 3.13).
+ARG ONNX_ASR_VERSION=0.12.0
+ARG ONNXRUNTIME_VERSION=1.28.0
+ARG HF_HUB_VERSION=2.4.0
+ARG NUMPY_VERSION=2.5.1
+# Build-time switch for LibreOffice (Presentation Parser -> Video Nodes slide pictures, ~0.5 GB). Set to 0 to skip it.
 ARG WITH_PPTX=1
 # Build-time switch for the CPU transcription tool (onnx-asr + onnxruntime, ~0.5 GB). Set to 0 to skip it.
 ARG WITH_TRANSCRIPTION=1
+# Build-time switch for Manim (Manim nodes: Python animations; ~0.3 GB). Set to 0 to skip it. Text/shapes only: no LaTeX, so MathTex needs a TeX Live added by you.
+ARG WITH_MANIM=1
+# Build-time switch for Blender (GLB Maker, runs headless as `blender -b`; ~0.6 GB). Set to 0 to skip it.
+ARG WITH_BLENDER=1
 
 ENV DEBIAN_FRONTEND=noninteractive
 
 # ---- system packages -----------------------------------------------------------------------------------------------
-#  ffmpeg (+ffprobe)      media probing, frame stills, silence detection, transcription audio prep
+#  ffmpeg (+ffprobe)      media probing, frame stills, silence detection, transcription audio prep, Media Merger / Media Injector
+#                         (the Media Injector passes its filter graph as `-/filter_complex <file>`: needs ffmpeg >= 7.0; trixie ships 7.1)
 #  chrome libraries       Remotion renders with its own headless Chrome (downloaded below); these are its runtime deps
 #  libvulkan1/vulkan-tools  Vulkan loader + vulkaninfo: Chromium renders on the NVIDIA GPU through Vulkan when the container has --gpus
 #  fonts                  text in rendered scenes (Latin, emoji, CJK fallbacks)
-#  poppler-utils          pdftoppm: PDF pages -> PNG (PowerPoint -> nodes slide pictures)
+#  poppler-utils          pdftoppm: PDF pages -> PNG (Presentation Parser -> Video Nodes slide pictures)
 #  libreoffice-impress    PowerPoint -> PDF (WITH_PPTX=1, about 0.5 GB; without it, upload a PDF export next to the .pptx)
+#  blender                GLB Maker (WITH_BLENDER=1): the agent's script runs as `blender -b`, no GPU or display needed
+#  python3 + cairo/pango  Manim (WITH_MANIM=1) and the transcription tool; the compilers are only installed to build pycairo, then removed
 #  tini/curl/git/tar/...  init, healthcheck, claude CLI needs git, skill packs are downloaded as tarballs
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl git tar gzip tini procps \
       ffmpeg poppler-utils \
-      libnss3 libdbus-1-3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libgbm1 libasound2 \
+      libnss3 libdbus-1-3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libdrm2 libgbm1 libasound2t64 \
       libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libxkbcommon0 libx11-6 libxcb1 libxext6 \
-      libpango-1.0-0 libcairo2 libglib2.0-0 libexpat1 \
+      libpango-1.0-0 libcairo2 libglib2.0-0t64 libexpat1 \
       libvulkan1 vulkan-tools \
       fonts-liberation fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji \
  && if [ "$WITH_PPTX" = "1" ]; then apt-get install -y --no-install-recommends libreoffice-impress; fi \
- && if [ "$WITH_TRANSCRIPTION" = "1" ]; then apt-get install -y --no-install-recommends python3 python3-venv python3-pip; fi \
+ && if [ "$WITH_TRANSCRIPTION" = "1" ] || [ "$WITH_MANIM" = "1" ]; then apt-get install -y --no-install-recommends python3 python3-venv python3-pip; fi \
+ && if [ "$WITH_BLENDER" = "1" ]; then apt-get install -y --no-install-recommends blender; fi \
  && rm -rf /var/lib/apt/lists/*
 
 # ---- NVIDIA GPU plumbing (only used when the container is started with --gpus) ---------------------------------------
@@ -58,12 +79,24 @@ RUN mkdir -p /etc/vulkan/icd.d \
 ENV NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics,video
 
 # ---- Claude Code CLI (the backend runs every agent as `claude -p`) ---------------------------------------------------
-RUN npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} && npm cache clean --force
+RUN npm install -g @anthropic-ai/claude-code@latest && npm cache clean --force
 
-# ---- CPU transcription (core/parakeet.sh uses PARAKEET_PYTHON) -------------------------------------------------------
+# ---- CPU transcription (core/parakeet.sh and core/tools/parakeet-words.sh use PARAKEET_PYTHON) ----------------------------
+# The parakeet model and the silero VAD are downloaded by onnx-asr on first use into HF_HOME (on the /data volume, so only once).
 RUN if [ "$WITH_TRANSCRIPTION" = "1" ]; then \
       python3 -m venv /opt/parakeet \
-   && /opt/parakeet/bin/pip install --no-cache-dir onnx-asr==0.12.0 onnxruntime huggingface_hub numpy ; \
+   && /opt/parakeet/bin/pip install --no-cache-dir onnx-asr==${ONNX_ASR_VERSION} onnxruntime==${ONNXRUNTIME_VERSION} \
+        huggingface_hub==${HF_HUB_VERSION} numpy==${NUMPY_VERSION} ; \
+    fi
+
+# ---- Manim (Manim nodes). A private venv; the backend finds it through MANIM_BIN. pycairo and manimpango have no Python 3.13 wheels,
+# so they are built here against the cairo/pango -dev packages; the compilers are removed again afterwards. ----
+RUN if [ "$WITH_MANIM" = "1" ]; then \
+      apt-get update && apt-get install -y --no-install-recommends build-essential pkg-config python3-dev libcairo2-dev libpango1.0-dev \
+   && python3 -m venv /opt/manim \
+   && /opt/manim/bin/pip install --no-cache-dir manim==${MANIM_VERSION} \
+   && apt-get purge -y --auto-remove build-essential pkg-config python3-dev \
+   && rm -rf /var/lib/apt/lists/* ; \
     fi
 
 # ---- app user + persistent data dir --------------------------------------------------------------------------------
@@ -72,18 +105,22 @@ USER node
 WORKDIR /app
 
 ENV HOME=/home/node \
-    HOST=0.0.0.0 \
+    HOST=127.0.0.1 \
     PORT=9899 \
+    WEBHOOK_HOST=0.0.0.0 \
     FRONTEND_PORT=9898 \
     VITE_HOST=0.0.0.0 \
-    SCENEFLOW_HOME=/data \
+    SCENECLAW_HOME=/data \
     CLAUDE_CONFIG_DIR=/data/.claude \
     HF_HOME=/data/.cache/huggingface \
     PARAKEET_PYTHON=/opt/parakeet/bin/python \
+    MANIM_BIN=/opt/manim/bin/manim \
     NODE_ENV=production
 
 # ---- dependencies first (layer cache) --------------------------------------------------------------------------------
-# core = Remotion (cli, player, transitions, google-fonts), react, uisfx + node-web-audio-api (sound effects)
+# core = Remotion 4.0.547 (cli, player, transitions, google-fonts, three) + react-three-fiber/three, react 19, uisfx + node-web-audio-api (sound effects)
+# backend = express 5, cors, puppeteer-core (Context from web; drives the Chrome that Remotion downloads below, or CHROME_BIN)
+# frontend = vite 8 + React 19, @xyflow/react, three, tone, @webav/av-cliper (Autocut)
 COPY --chown=node:node core/package.json core/package-lock.json core/
 RUN cd core && npm ci --include=dev && npm cache clean --force
 # Remotion's headless Chrome is fetched now so the first render does not need the network (non-fatal: it retries at render time)
@@ -98,14 +135,14 @@ RUN cd frontend && npm ci --include=dev && npm cache clean --force   # vite is a
 # ---- application code -------------------------------------------------------------------------------------------------
 COPY --chown=node:node . .
 RUN cd frontend && npm run build
-COPY --chown=node:node docker/entrypoint.sh /usr/local/bin/sceneflow-entrypoint
+COPY --chown=node:node docker/entrypoint.sh /usr/local/bin/sceneclaw-entrypoint
 USER root
-RUN chmod +x /usr/local/bin/sceneflow-entrypoint
+RUN chmod +x /usr/local/bin/sceneclaw-entrypoint
 USER node
 
 VOLUME ["/data"]
-EXPOSE 9898 9899
+EXPOSE 9898 9897
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
   CMD curl -fsS "http://127.0.0.1:${PORT}/api/agents" >/dev/null || exit 1
 
-ENTRYPOINT ["tini", "--", "sceneflow-entrypoint"]
+ENTRYPOINT ["tini", "--", "sceneclaw-entrypoint"]

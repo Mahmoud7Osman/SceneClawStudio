@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import Icon from './Icon.jsx';
 import Modal from './Modal.jsx';
 
 // Small, safe Markdown renderer (builds React elements — never injects HTML).
@@ -36,7 +37,7 @@ function blocks(lines, key = 'b') {
       while (i < lines.length && !lines[i].trim().startsWith(fence)) code.push(lines[i++]);
       i++; push(<pre className="md-code" data-lang={m[2] || undefined}><code>{code.join('\n')}</code></pre>); continue;
     }
-    if ((m = line.match(/^(#{1,6})\s+(.*?)\s*#*$/))) { const H = `h${m[1].length}`; push(<H>{inline(m[2])}</H>); i++; continue; }
+    if ((m = line.match(/^(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/))) { const H = `h${m[1].length}`; push(<H>{inline(m[2])}</H>); i++; continue; }
     if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { push(<hr />); i++; continue; }
     if (line.trim().startsWith('>')) {
       const q = []; while (i < lines.length && lines[i].trim().startsWith('>')) q.push(lines[i++].replace(/^\s*>\s?/, ''));
@@ -49,7 +50,7 @@ function blocks(lines, key = 'b') {
       push(<div className="md-table"><table><thead><tr>{head.map((c, j) => <th key={j}>{inline(c)}</th>)}</tr></thead><tbody>{rows.map((r, a) => <tr key={a}>{r.map((c, j) => <td key={j}>{inline(c)}</td>)}</tr>)}</tbody></table></div>); continue;
     }
     if (LI.test(line)) { // list (nested by indentation)
-      const base = line.match(LI)[1].length; const ordered = /\d/.test(line.match(LI)[2]); const items = [];
+      const base = line.match(LI)[1].length; const ordered = /\d/.test(line.match(LI)[2]); const startAt = ordered ? parseInt(line.match(LI)[2], 10) : 1; const items = [];
       while (i < lines.length) {
         const mm = lines[i].match(LI);
         if (mm && mm[1].length === base) { items.push({ text: mm[3], sub: [] }); i++; }
@@ -58,7 +59,7 @@ function blocks(lines, key = 'b') {
         else break;
       }
       const L = ordered ? 'ol' : 'ul';
-      push(<L>{items.map((it, a) => <li key={a}>{inline(it.text)}{it.sub.length > 0 && blocks(it.sub, `${key}l${a}`)}</li>)}</L>); continue;
+      push(<L start={ordered && startAt !== 1 ? startAt : undefined}>{items.map((it, a) => <li key={a}>{inline(it.text)}{it.sub.length > 0 && blocks(it.sub, `${key}l${a}`)}</li>)}</L>); continue;
     }
     const p = [line]; i++; // paragraph
     while (i < lines.length && lines[i].trim() && !/^\s*(```|~~~|#{1,6}\s|>|([-*_])(\s*\2){2,}\s*$)/.test(lines[i]) && !LI.test(lines[i])) p.push(lines[i++]);
@@ -90,7 +91,7 @@ export function MdView({ text, filename }) {
   const download = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/markdown' })); a.download = filename || 'document.md'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
   return (<div className="md-view">
     <div className="row"><div className="seg"><button className={!raw ? 'on' : ''} onClick={() => setRaw(false)}>Rendered</button><button className={raw ? 'on' : ''} onClick={() => setRaw(true)}>Markdown</button></div>
-      <span className="grow" /><button className="mini" onClick={copy}>Copy</button>{filename && <button className="mini" onClick={download}>⬇ Download</button>}</div>
+      <span className="grow" /><button className="mini" onClick={copy}>Copy</button>{filename && <button className="mini" onClick={download}><Icon name="download" /> Download</button>}</div>
     {raw ? <pre className="output">{text}</pre> : <Markdown text={text} />}
   </div>);
 }

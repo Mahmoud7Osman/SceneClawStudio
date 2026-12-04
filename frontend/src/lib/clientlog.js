@@ -1,4 +1,4 @@
-// Sends the browser's errors and warnings to the backend log (~/sceneflow-studio/logs/sceneflow.jsonl), so a
+// Sends the browser's errors and warnings to the backend log (~/sceneclaw-studio/logs/sceneclaw.jsonl), so a
 // crashing scene / failed preview / broken request can be diagnosed from the log instead of a pasted console.
 // Captures: console.error / console.warn, uncaught errors, unhandled promise rejections, failed media loads.
 let project = null; let queue = []; let timer = null;
@@ -8,6 +8,7 @@ function flush() {
   timer = null; if (!queue.length) return;
   const batch = queue.splice(0, 50);
   try { fetch('/api/log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(batch), keepalive: true }).catch(() => {}); } catch { /* ignore */ }
+  if (queue.length && !timer) timer = setTimeout(flush, 500); // more than one batch waiting: send the rest too
 }
 export function clientLog(level, message, data) {
   queue.push({ level, message: String(message).slice(0, 3000), project, url: location.pathname, data });

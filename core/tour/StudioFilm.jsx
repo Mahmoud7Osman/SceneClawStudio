@@ -1,4 +1,4 @@
-// "How SceneFlow Studio works": a motion-graphics film made with Remotion (the same engine SceneFlow renders your videos with).
+// "How SceneClaw Studio works": a motion-graphics film made with Remotion (the same engine SceneClaw renders your videos with).
 // Deterministic by frame (no timers, no Math.random), so it scrubs, loops and exports like any composition.
 import React from 'react';
 import { AbsoluteFill, Sequence, useCurrentFrame, interpolate, spring, Easing } from 'remotion';
@@ -24,7 +24,7 @@ const pop = (f, delay, cfg = {}) => spring({ frame: f - delay, fps: 30, config: 
 const rnd = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 const lerp = (a, b, t) => a + (b - a) * t;
 
-// The SceneFlow logo, inline (no file to load: the same source works in the app's Player and in a standalone render).
+// The SceneClaw logo, inline (no file to load: the same source works in the app's Player and in a standalone render).
 const Logo = ({ size, style }) => (<svg width={size} height={size} viewBox="0 0 64 64" style={{ display: 'block', ...style }}>
   <defs>
     <linearGradient id="sf-bg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor="#9a7dff" /><stop offset="1" stopColor="#5636e8" /></linearGradient>
@@ -84,7 +84,7 @@ const Line = ({ x1, y1, x2, y2, color = C.acc2, p = 1, dash = false, flow = 0, w
 // ------------------------------------------------------------------------------------------------------------ 0 intro
 const Intro = () => {
   const f = useCurrentFrame(); const logo = pop(f, 4, { damping: 10, stiffness: 90 });
-  const word = 'SceneFlow'; const word2 = 'Studio';
+  const word = 'SceneClaw'; const word2 = 'Studio';
   const letter = (ch, i, accent) => { const d = 24 + i * 2.4; const s = pop(f, d, { damping: 16, stiffness: 140 }); const b = interpolate(s, [0, 1], [14, 0], clamp);
     return <span key={i + ch + accent} style={{ display: 'inline-block', transform: `translateY(${(1 - s) * 54}px)`, opacity: Math.min(1, s * 1.6), filter: `blur(${b}px)`, background: accent ? `linear-gradient(90deg, ${C.acc2}, ${C.acc})` : 'none', WebkitBackgroundClip: accent ? 'text' : 'border-box', color: accent ? 'transparent' : '#fff' }}>{ch}</span>; };
   const sweep = interpolate(f, [62, 104], [-300, 1100], clamp);
@@ -209,7 +209,7 @@ const Tool = ({ i, name, icon, color, children, f }) => (<Card x={180 + i * 306}
   </div></Card>);
 const Toolbox = () => {
   const f = useCurrentFrame();
-  const words = ['Hello', 'and', 'welcome', 'to', 'SceneFlow']; const active = Math.floor(Math.max(0, f - 30) / 9) % (words.length + 2);
+  const words = ['Hello', 'and', 'welcome', 'to', 'SceneClaw']; const active = Math.floor(Math.max(0, f - 30) / 9) % (words.length + 2);
   const cut = prog(f, 56, 82, Easing.inOut(Easing.cubic)); const segs = [{ w: 56, c: C.acc }, { w: 30, c: C.pink, cut: true }, { w: 44, c: C.acc }, { w: 24, c: C.pink, cut: true }, { w: 58, c: C.acc }];
   const ang = f * 0.09;
   return (<AbsoluteFill>
@@ -256,7 +256,7 @@ const Finale = () => {
       </svg>
     </div>
     <div style={{ position: 'absolute', top: 400, textAlign: 'center', width: '100%', opacity: t, transform: `translateY(${(1 - t) * 20}px)` }}>
-      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 16 }}><Logo size={64} style={{ borderRadius: 16, boxShadow: '0 0 30px #7c5cff88' }} /><div style={{ fontSize: 56, fontWeight: 800, letterSpacing: -1.5, color: '#fff' }}>SceneFlow <span style={{ background: `linear-gradient(90deg, ${C.acc2}, ${C.acc})`, WebkitBackgroundClip: 'text', color: 'transparent' }}>Studio</span></div></div>
+      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 16 }}><Logo size={64} style={{ borderRadius: 16, boxShadow: '0 0 30px #7c5cff88' }} /><div style={{ fontSize: 56, fontWeight: 800, letterSpacing: -1.5, color: '#fff' }}>SceneClaw <span style={{ background: `linear-gradient(90deg, ${C.acc2}, ${C.acc})`, WebkitBackgroundClip: 'text', color: 'transparent' }}>Studio</span></div></div>
       <div style={{ marginTop: 12, fontSize: 22, color: '#c9cfe6' }}>One MP4, straight from your node chain.</div>
       <div style={{ marginTop: 18, fontSize: 16, color: C.mut, opacity: prog(f, 92, 112) }}>Agents powered by Claude Code today · open to more</div>
     </div>

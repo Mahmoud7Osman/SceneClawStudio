@@ -1,6 +1,6 @@
 {
   "id": "webcontext",
-  "name": "Context from web",
+  "name": "Web Context Agent",
   "version": "1",
   "description": "Opens a link in a headless browser, follows your prompt (scroll, click, open the key links) and writes down the information it finds as notes. The notes come back as a Context node you can attach to any node. No screenshots or page copies are kept.",
   "models": [

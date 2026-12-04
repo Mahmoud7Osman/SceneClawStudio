@@ -1,92 +1,145 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import Icon from './Icon.jsx';
+import { api } from '../lib/api.js';
+import { NODE_DRAG, setDrag } from '../lib/dragNode.js';
+import { presetTypeLabel, presetLabel } from './NodePresets.jsx';
 import { ATTACH_ICON, ATTACH_LABEL, ATTACH_HINT, isAttachment, isTerminal, nodeTitle } from '../lib/graph.js';
 
 const SECTIONS = [
-  { id: 'timeline', label: 'Timeline', color: '#7c5cff', hint: 'The chain from Start to Finish' },
-  { id: 'toolbox', label: 'Toolbox', color: '#2dd4bf', hint: 'Independent tools with inputs and outputs' },
-  { id: 'attach', label: 'Sub-nodes', color: '#fbbf24', hint: 'Inputs for a node (prompt, context, music...): select a node first' },
-  { id: 'annotation', label: 'Annotation', color: '#ff5c7a', hint: 'Draw on the canvas · saved with the project, not rendered' },
+  { id: 'timeline', label: 'Timeline', icon: 'film', color: '#7c5cff', hint: 'The chain from Start to Finish' },
+  { id: 'logic', label: 'Logic', icon: 'swap', color: '#f97316', hint: 'Triggers, delays, variables, conditions and shell commands: they drive other nodes' },
+  { id: 'agents', label: 'Agents', icon: 'spark', color: '#e879f9', hint: 'Claude does the work: writes, researches, decides or makes something from what you attach' },
+  { id: 'toolbox', label: 'Toolbox', icon: 'flask', color: '#2dd4bf', hint: 'Independent tools with fixed steps: inputs in, outputs out' },
+  { id: 'mcp', label: 'MCP / HTTP', icon: 'plug', color: '#38bdf8', hint: 'Talk to the outside: webhooks in and out, and an MCP server for AI clients' },
+  { id: 'attach', label: 'Sub-nodes', icon: 'clipboard', color: '#fbbf24', hint: 'Inputs for a node (prompt, context, background track...): select a node first' },
+  { id: 'annotation', label: 'Annotation', icon: 'edit', color: '#ff5c7a', hint: 'Draw on the canvas · saved with the project, not rendered' },
+  { id: 'global', label: 'Global Nodes', icon: 'archive', color: '#a78bfa', hint: 'Everything you saved to Global: node presets, SceneClaw clips and templates' },
 ];
+// which section each built-in node lives in (the rest stay where they are declared)
+const MOVE = { arithmetic: 'logic', scriptwriter: 'agents', research: 'agents', webcontext: 'agents', templategen: 'agents', glbmaker: 'agents', autocut: 'agents', transcriptsplit: 'agents', mediainject: 'agents', startup: 'logic', delay: 'logic', variable: 'logic', compare: 'logic', shellcmd: 'logic', inwebhook: 'mcp', outwebhook: 'mcp', mcpserver: 'mcp', mcptool: 'mcp' };
 const ITEMS = [
   { s: 'annotation', type: 'text', icon: 'T', label: 'Text', hint: 'Click on the canvas and type', kw: 'annotation annotate paint draw note label text write' },
   { s: 'annotation', type: 'rect', icon: '▭', label: 'Rectangle', hint: 'Drag to draw a box', kw: 'annotation annotate paint draw rectangle box square shape' },
   { s: 'annotation', type: 'circle', icon: '◯', label: 'Circle', hint: 'Drag to draw a circle or ellipse', kw: 'annotation annotate paint draw circle ellipse oval shape' },
-  { s: 'annotation', type: 'pen', icon: '✎', label: 'Pen', hint: 'Draw freehand', kw: 'annotation annotate paint draw pen freehand pencil sketch' },
-  { s: 'timeline', type: 'video', icon: '▶', label: 'Video node', hint: 'A part of a video or audio file', kw: 'video audio media clip footage scene source mp3 wav' },
-  { s: 'timeline', type: 'transition', icon: '↔', label: 'Transition node', hint: 'Between two video nodes', kw: 'transition fade slide wipe flip cut' },
-  { s: 'timeline', type: 'clip', icon: '🎬', label: 'SceneFlow clip', hint: 'A saved scene from Global, no agents', kw: 'clip sceneflow saved scene reuse global library' },
-  { s: 'toolbox', type: 'voicebox', icon: '🔊', label: 'VoiceBox', hint: 'Narration script → speech → Media node', kw: 'voice voicebox narration narrator speech tts audio script' },
-  { s: 'toolbox', type: 'transcribe', icon: '📝', label: 'Transcribe', hint: 'Media in → Transcript node out', kw: 'transcribe transcript parakeet speech to text subtitles' },
-  { s: 'toolbox', type: 'research', icon: '🔎', label: 'Research', hint: 'Prompt and links in → Context node out', kw: 'research web search links facts notes' },
-  { s: 'toolbox', type: 'webcontext', icon: '🌐', label: 'Context from web', hint: 'Link (+ prompt) in → notes from the page, as a Context node', kw: 'web context browser website page link read scrape info facts notes' },
-  { s: 'toolbox', type: 'pptx', icon: '📊', label: 'PowerPoint', hint: '.pptx in → a chain of Video nodes (slide picture + notes), beside the timeline', kw: 'powerpoint pptx ppt slides deck presentation keynote notes' },
-  { s: 'toolbox', type: 'autocut', icon: '✂️', label: 'WebAV Autocut', hint: 'Media + word transcript in → approve cuts → trimmed media', kw: 'autocut cut trim filler uh um ah silence remove webav edit' },
+  { s: 'annotation', type: 'pen', icon: 'edit', label: 'Pen', hint: 'Draw freehand', kw: 'annotation annotate paint draw pen freehand pencil sketch' },
+  { s: 'timeline', type: 'video', icon: 'play', label: 'Video node', hint: 'A part of a video or audio file', kw: 'video audio media clip footage scene source mp3 wav' },
+  { s: 'timeline', type: 'manim', icon: '∑', label: 'Manim node', hint: 'A video node animated with Manim (Python): same sub-nodes as a Video node', kw: 'manim animation math python 3blue1brown diagram algorithm explainer' },
+  { s: 'timeline', type: 'transition', icon: 'swap', label: 'Transition node', hint: 'Between two video nodes', kw: 'transition fade slide wipe flip cut' },
+  { s: 'toolbox', type: 'scriptwriter', icon: 'pen', label: 'Script Writer Agent', hint: 'Prompt and Context in → narration script out (a Variable)', kw: 'script writer narration narrator write text claude voiceover' },
+  { s: 'toolbox', type: 'voicebox', icon: 'volume', label: 'VoiceBox', hint: 'Script in → speech → Media node', kw: 'voice voicebox narration narrator speech tts audio script' },
+  { s: 'toolbox', type: 'transcribe', icon: 'transcript', label: 'Transcribe', hint: 'Media in → Transcript node out', kw: 'transcribe transcript parakeet speech to text subtitles' },
+  { s: 'toolbox', type: 'research', icon: 'search', label: 'Research Agent', hint: 'Prompt and links in → Context node out', kw: 'research web search links facts notes' },
+  { s: 'toolbox', type: 'webcontext', icon: 'globe', label: 'Web Context Agent', hint: 'Link (+ prompt) in → notes from the page, as a Context node', kw: 'web context browser website page link read scrape info facts notes' },
+  { s: 'toolbox', type: 'pptx', icon: 'chart', label: 'Presentation Parser → Video Nodes', hint: '.pptx in → a chain of Video nodes (slide picture + notes), beside the timeline', kw: 'presentation parser video nodes powerpoint pptx ppt slides deck presentation keynote notes' },
+  { s: 'toolbox', type: 'pptemplate', icon: 'palette', label: 'Presentation as Template', hint: 'Presentation in → an Assets node with its logos and visuals (no duplicates) + one Examples node per slide picture', kw: 'presentation template powerpoint pptx ppt odp keynote slides deck logo logos visuals images extract assets brand branding examples screenshots' },
+  { s: 'toolbox', type: 'inwebhook', icon: 'inbox', label: 'Incoming Webhook', hint: 'Receives JSON (and files as base64) from outside and feeds the sub-nodes you wire its outputs to', kw: 'incoming webhook http api request post receive trigger inbox endpoint' },
+  { s: 'toolbox', type: 'mediasplit', icon: 'scissors', label: 'Media Splitter', hint: 'One media in + timings like (0-30) → one clip per split, each into a Media node', kw: 'media splitter split cut trim clip segments timings seconds ffmpeg' },
+  { s: 'toolbox', type: 'mediamerge', icon: 'link', label: 'Media Merger', hint: 'Several Media nodes in → ONE merged media out, with a fixed gap (seconds) between each', kw: 'media merger merge join concatenate combine stitch append audio video clips together gap delay pause' },
+  { s: 'toolbox', type: 'mediainject', icon: 'timer', label: 'Media Injector Agent', hint: 'A Transcript (SRT) with <delay N> tags in → the same media with those pauses inserted + its shifted transcript; an agent can place the pauses for you', kw: 'media injector inject insert pause pauses delay delays silence gap breath break transcript srt timing ffmpeg agent' },
+  { s: 'toolbox', type: 'transcriptsplit', icon: 'scissors', label: 'Transcript Splitter Agent', hint: 'An agent suggests chapters for a transcript (or select IN/OUT yourself) → one Transcript node per split, on the same file', kw: 'transcript splitter split chapters agent cut select in out mark segments' },
+  { s: 'toolbox', type: 'outwebhook', icon: 'upload', label: 'Outgoing Webhook', hint: 'Sends an HTTP request when triggered (e.g. by Finish → Preview / Render), with project data like $$project$$ and the latest video', kw: 'outgoing webhook http api request post send notify slack n8n zapier make callback video' },
+  { s: 'toolbox', type: 'startup', icon: 'spark', label: 'Startup Trigger', hint: 'Fires On Finish automatically each time this project is opened (one chain at a time)', kw: 'startup trigger start open load boot init auto begin project opened' },
+  { s: 'toolbox', type: 'variable', icon: 'box', label: 'Variable', hint: 'A value (text, number, true/false, choice or file) that locks to the input you wire it to; can be set by a webhook or MCP tool', kw: 'variable value constant text number boolean true false data' },
+  { s: 'toolbox', type: 'arithmetic', icon: 'plus', label: 'Arithmetic Operator', hint: 'Whole-number Variables in → + − × ÷ → the result into a Variable', kw: 'arithmetic operator math calculate add subtract multiply divide plus minus times sum integer number counter' },
+  { s: 'toolbox', type: 'compare', icon: 'swap', label: 'Comparison Operator', hint: 'Compares Variables of the same type → fires True or False', kw: 'comparison compare operator condition if else equal greater less true false branch logic' },
+  { s: 'toolbox', type: 'delay', icon: 'timer', label: 'Delay', hint: 'Waits X seconds / minutes / hours in the background, then fires On Finish: for loops and timed chains', kw: 'delay wait timer sleep pause loop repeat interval schedule cron every' },
+  { s: 'toolbox', type: 'shellcmd', icon: 'terminal', label: 'Run Shell Command', hint: 'Runs a shell command when triggered (command typed in the node, or wired in); On Finish / On Fail by exit code', kw: 'run shell command bash terminal script exec execute cli sh process' },
+  { s: 'toolbox', type: 'mcpserver', icon: 'plug', label: 'MCP Server', hint: 'Turns this project into an MCP server that AI clients (Claude, …) can use', kw: 'mcp server model context protocol ai agent claude expose serve api' },
+  { s: 'toolbox', type: 'glbmaker', icon: 'cube', label: 'GLB Agent', hint: 'Prompt, Context, Examples in → an animated .glb (Blender) as an Assets node', kw: 'glb maker blender 3d model animation gltf mesh object' },
+  { s: 'toolbox', type: 'templategen', icon: 'flask', label: 'Template Generator Agent', hint: 'Takes what a Video node takes → a previewable Template node with an example scene of X seconds', kw: 'template generator generate example remotion scene sample reference' },
+  { s: 'toolbox', type: 'recorder', icon: 'record', label: 'Recorder', hint: 'Record audio and/or video with your mic and camera → saved to Files → Videos', kw: 'recorder record recording microphone mic camera webcam audio video capture voice' },
+  { s: 'toolbox', type: 'autocut', icon: 'scissors', label: 'WebAV Autocut Agent', hint: 'Media + word transcript in → approve cuts → trimmed media', kw: 'autocut cut trim filler uh um ah silence remove webav edit' },
   ...[
     ['prompt', 'prompt text instruction describe command'], ['context', 'context background info notes text paste images screenshot links urls'],
     ['media', 'media audio video file source mp3 mp4 wav input'], ['transcript', 'transcript srt subtitles words text'],
     ['examples', 'examples images references photos pictures'], ['assets', 'assets logo files images'], ['brand', 'brand colors fonts logo palette style guidelines'],
-    ['skill', 'skill skills md markdown instructions recipe'], ['music', 'background music audio song soundtrack'], ['sfx', 'sound pack effect effects sfx audio sensory uisfx'],
+    ['skill', 'skill skills md markdown instructions recipe'], ['music', 'background track music audio song soundtrack'], ['sfx', 'sound pack effect effects sfx audio sensory uisfx'], ['template', 'template remotion code paste clip sceneclaw saved scene reuse as is verbatim tsx'],
+    ['mcptool', 'mcp tool server ai agent claude parameter expose function'],
+    ['filter', 'filter chroma key green screen greenscreen keying remove background color similarity smoothness spill video effect'],
   ].map(([type, kw]) => ({ s: 'attach', type, icon: ATTACH_ICON[type], label: ATTACH_LABEL[type], hint: ATTACH_HINT[type], kw })),
 ];
+const ALL = ITEMS.map((t) => ({ ...t, s: MOVE[t.type] || t.s }));
 const base = (f) => String(f || '').split('/').pop();
 const haystack = (n) => [nodeTitle(n), isAttachment(n) ? ATTACH_LABEL[n.type] : n.type, n.data?.text, n.data?.videoFile, n.data?.file, ...(n.data?.files || []).map(base), n.data?.style, n.data?.transcriptFile].filter(Boolean).join(' ').toLowerCase();
 const matches = (text, q) => q.toLowerCase().split(/\s+/).filter(Boolean).every((t) => text.includes(t));
 const Plus = () => (<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v11M2.5 8h11" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>);
 
 // The "+ Nodes" button (bottom-left of the canvas). Sections: Timeline, Toolbox, Sub-nodes (attachments), Annotation; search spans all of them.
-export default function AddMenu({ onAdd, onAnnotate, selectedLabel, nodes = [], onFocus }) {
+export default function AddMenu({ onAdd, onAnnotate, selectedLabel, nodes = [], onFocus, onAddPreset, onAddClip, onAddTemplate, onManagePresets }) {
   const [open, setOpen] = useState(false); const [q, setQ] = useState(''); const [tab, setTab] = useState('timeline'); const [active, setActive] = useState(0);
-  const ref = useRef(); const input = useRef();
+  const ref = useRef(); const pop = useRef(); const input = useRef(); const [dragging, setDragging] = useState(false); const [glob, setGlob] = useState({ presets: null, clips: null });
   const close = () => { setOpen(false); setQ(''); };
   useEffect(() => {
-    const h = (e) => !ref.current?.contains(e.target) && close();
+    const h = (e) => !ref.current?.contains(e.target) && !pop.current?.contains(e.target) && close();
     const k = (e) => {
       if (e.key === 'Escape') close();
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setOpen(true); setTimeout(() => input.current?.focus(), 0); }
     };
-    window.addEventListener('mousedown', h); window.addEventListener('keydown', k);
-    return () => { window.removeEventListener('mousedown', h); window.removeEventListener('keydown', k); };
+    window.addEventListener('pointerdown', h, true); window.addEventListener('mousedown', h, true); window.addEventListener('keydown', k);
+    return () => { window.removeEventListener('pointerdown', h, true); window.removeEventListener('mousedown', h, true); window.removeEventListener('keydown', k); };
   }, []);
-  useEffect(() => { if (open) setTimeout(() => input.current?.focus(), 0); }, [open]);
+  useEffect(() => { if (open) { setTimeout(() => input.current?.focus(), 0); api.presets().then((presets) => setGlob((g) => ({ ...g, presets }))).catch(() => setGlob((g) => ({ ...g, presets: [] }))); api.clips().then((clips) => setGlob((g) => ({ ...g, clips }))).catch(() => setGlob((g) => ({ ...g, clips: [] }))); } }, [open]);
   useEffect(() => setActive(0), [q, tab]);
 
   const searching = !!q.trim();
-  const items = useMemo(() => ITEMS.filter((t) => (searching ? matches(`${t.label} ${t.hint} ${t.kw}`.toLowerCase(), q) : t.s === tab)), [q, tab]);
+  const items = useMemo(() => ALL.filter((t) => (searching ? matches(`${t.label} ${t.hint} ${t.kw}`.toLowerCase(), q) : t.s === tab)), [q, tab]);
   const found = useMemo(() => (searching ? nodes.filter((n) => matches(haystack(n), q)).slice(0, 6) : []), [q, nodes]);
-  const list = [...items.map((t) => ({ kind: 'add', t })), ...found.map((n) => ({ kind: 'node', n }))];
-  const run = (it) => { if (!it) return; close(); if (it.kind === 'add') (it.t.s === 'annotation' ? onAnnotate(it.t.type) : onAdd(it.t.type)); else onFocus(it.n.id); };
+  // everything saved to Global, as rows: node presets, SceneClaw clips, saved templates
+  const globals = useMemo(() => {
+    const row = (g, group, icon, label, hint, pick, kw = '') => ({ g, group, t: { s: 'global', icon, label, hint, kw, pick } });
+    const all = [
+      ...(glob.presets || []).map((p) => row(p.id, 'Node presets', 'archive', presetLabel(p), `${presetTypeLabel(p.type)}${p.files?.length ? ` · uses ${p.files.length} file${p.files.length === 1 ? '' : 's'}` : ''}`, (at) => onAddPreset?.(p, at), p.type)),
+      ...(glob.clips || []).filter((c) => !c.template).map((c) => row(c.id, 'SceneClaw clips', 'film', c.name, `${c.type} · ${c.durationSec}s`, (at) => onAddClip?.(c, at))),
+      ...(glob.clips || []).filter((c) => c.template).map((c) => row(c.id, 'Saved templates', 'puzzle', c.name, c.static ? 'static template' : `template · ${c.durationSec}s`, (at) => onAddTemplate?.(c, at))),
+    ];
+    return searching ? all.filter((x) => matches(`${x.t.label} ${x.t.hint} ${x.group} ${x.t.kw}`.toLowerCase(), q)) : tab === 'global' ? all : [];
+  }, [glob, q, tab, searching]);
+  const list = [...items.map((t) => ({ kind: 'add', t })), ...globals.map((x) => ({ kind: 'global', t: x.t })), ...found.map((n) => ({ kind: 'node', n }))];
+  const run = (it) => { if (!it) return; close(); if (it.kind === 'add') (it.t.s === 'annotation' ? onAnnotate(it.t.type) : onAdd(it.t.type)); else if (it.kind === 'global') it.t.pick(); else onFocus(it.n.id); };
   const onKey = (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(list.length - 1, a + 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); }
     else if (e.key === 'Enter') { e.preventDefault(); run(list[active]); }
   };
   const color = (s) => SECTIONS.find((x) => x.id === s)?.color;
-  const cur = SECTIONS.find((x) => x.id === tab);
-  const Row = ({ t, i }) => (<button className={`am-item ${i === active ? 'active' : ''}`} style={{ '--c': color(t.s) }} role="menuitem" onMouseEnter={() => setActive(i)} onClick={() => run(list[i])}>
-    <span className="am-ico">{t.icon}</span><span className="am-txt"><b>{t.label}</b><small>{t.hint}</small></span></button>);
+  const cur = SECTIONS.find((x) => x.id === tab); const count = (id) => (id === 'global' ? (glob.presets?.length || 0) + (glob.clips?.length || 0) : ALL.filter((t) => t.s === id).length);
+  // drag a row onto the canvas: the drawer fades out of the way, the drop is handled by the canvas (App.jsx)
+  const dragProps = (t) => (t.s === 'annotation' ? {} : { draggable: true,
+    onDragStart: (e) => { e.dataTransfer.setData(NODE_DRAG, t.type || t.label); e.dataTransfer.effectAllowed = 'copy'; setDrag({ run: (at) => (t.pick ? t.pick(at) : onAdd(t.type, at)) }); setTimeout(() => setDragging(true), 0); },
+    onDragEnd: () => { setDrag(null); setDragging(false); close(); } });
+  const row = (t, i) => (<button key={t.type || t.label} {...dragProps(t)} title={t.s === 'annotation' ? undefined : 'Click to add, or drag onto the canvas'} className={`am-item ${i === active ? 'active' : ''}`} style={{ '--c': color(t.s) }} role="menuitem" onMouseEnter={() => setActive(i)} onClick={() => run(list[i])}>
+    <span className="am-ico"><Icon name={t.icon} size={16} /></span><span className="am-txt"><b>{t.label}</b><small>{t.hint}</small></span></button>);
+  const groups = [...new Set(globals.map((x) => x.group))];
 
   return (<div className="am" ref={ref}>
     <button className={`am-btn ${open ? 'open' : ''}`} onClick={() => (open ? close() : setOpen(true))} aria-haspopup="menu" aria-expanded={open} title="Add nodes (Ctrl+K)"><Plus /> Nodes</button>
-    {open && <div className="am-pop" role="menu">
+    {open && createPortal(<div className={`am-pop drawer${dragging ? ' dragging' : ''}`} role="menu" ref={pop}>
       <div className="am-search">
-        <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M10.5 10.5L14 14" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
-        <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey} placeholder="Search nodes and tools…" aria-label="Search" />
-        {q && <button className="ghost mini" onClick={() => { setQ(''); input.current?.focus(); }} title="Clear">✕</button>}
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M10.5 10.5L14 14" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+        <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey} placeholder="Search nodes, tools and saved nodes…" aria-label="Search" />
+        {q && <button className="ghost mini" onClick={() => { setQ(''); input.current?.focus(); }} title="Clear"><Icon name="x" /></button>}
+        <button className="ghost mini am-x" onClick={close} title="Close (Esc)"><Icon name="x" size={14} /></button>
       </div>
-      {!searching && <div className="am-tabs" role="tablist">{SECTIONS.map((s) => (<button key={s.id} role="tab" aria-selected={tab === s.id} className={tab === s.id ? 'on' : ''} style={{ '--c': s.color }} onClick={() => setTab(s.id)}>{s.label}</button>))}</div>}
-      <div className="am-body">
-        {!searching && <div className="am-sub">{cur.hint}</div>}
-        {items.map((t) => <Row key={t.type} t={t} i={list.findIndex((x) => x.t === t)} />)}
-        {searching && found.length > 0 && <div className="am-sub">On the canvas</div>}
-        {found.map((n) => { const i = list.findIndex((x) => x.n === n); return (
-          <button key={n.id} className={`am-item ${i === active ? 'active' : ''}`} style={{ '--c': '#8a92a6' }} onMouseEnter={() => setActive(i)} onClick={() => run(list[i])}>
-            <span className="am-ico">{isAttachment(n) ? ATTACH_ICON[n.type] : n.type === 'transition' ? '↔' : isTerminal(n) ? (n.type === 'start' ? '⏵' : '⏹') : '▶'}</span>
-            <span className="am-txt"><b>{nodeTitle(n)}</b><small>{isAttachment(n) ? ATTACH_LABEL[n.type] : n.type}{n.data?.text ? ` · ${n.data.text.slice(0, 40)}` : ''}</small></span><em>go to</em></button>); })}
-        {searching && !list.length && <div className="am-empty">Nothing matches “{q}”.</div>}
+      <div className="am-main">
+        {!searching && <div className="am-rail" role="tablist">{SECTIONS.map((x) => (<button key={x.id} role="tab" aria-selected={tab === x.id} className={tab === x.id ? 'on' : ''} style={{ '--c': x.color }} onClick={() => setTab(x.id)}><span className="am-rico"><Icon name={x.icon} size={17} /></span><span className="am-rlabel">{x.label}</span><em>{count(x.id)}</em></button>))}</div>}
+        <div className="am-body">
+          {!searching && <div className="am-sub">{cur.hint}</div>}
+          {!searching && tab === 'global' && <button className="am-import" onClick={() => { close(); onManagePresets?.(); }}><Icon name="download" size={15} /> Import a preset (.json / .zip) or manage presets…</button>}
+          {items.map((t) => row(t, list.findIndex((x) => x.t === t)))}
+          {groups.map((g) => (<React.Fragment key={g}><div className="am-sub am-group">{g}</div>{globals.filter((x) => x.group === g).map((x) => React.cloneElement(row(x.t, list.findIndex((y) => y.t === x.t)), { key: g + x.g }))}</React.Fragment>))}
+          {!searching && tab === 'global' && glob.presets && glob.clips && !globals.length && <div className="am-empty">Nothing saved to Global yet.<br />Right-click a node and choose “Save to Global”.</div>}
+          {searching && found.length > 0 && <div className="am-sub">On the canvas</div>}
+          {found.map((n) => { const i = list.findIndex((x) => x.n === n); return (
+            <button key={n.id} className={`am-item ${i === active ? 'active' : ''}`} style={{ '--c': '#8a92a6' }} onMouseEnter={() => setActive(i)} onClick={() => run(list[i])}>
+              <span className="am-ico"><Icon name={isAttachment(n) ? ATTACH_ICON[n.type] : n.type === 'transition' ? 'swap' : isTerminal(n) ? (n.type === 'start' ? 'play' : 'stop') : 'play'} size={16} /></span>
+              <span className="am-txt"><b>{nodeTitle(n)}</b><small>{isAttachment(n) ? ATTACH_LABEL[n.type] : n.type}{n.data?.text ? ` · ${n.data.text.slice(0, 40)}` : ''}</small></span><em>go to</em></button>); })}
+          {searching && !list.length && <div className="am-empty">Nothing matches “{q}”.</div>}
+        </div>
       </div>
       <div className="am-foot">
-        <span className="am-sel">{tab === 'annotation' && !searching ? 'Pick a tool, then draw on the canvas (Esc to finish)' : tab === 'toolbox' && !searching ? 'Placed freely on the canvas, outside the timeline' : tab === 'attach' || searching ? (selectedLabel ? `Added as a sub-node of “${selectedLabel}”` : 'Select a node first: sub-nodes belong to a node') : selectedLabel ? `Inserted after “${selectedLabel}”` : 'Select a node to insert after it'}</span>
+        <span className="am-sel">{searching ? (selectedLabel ? `Sub-nodes are added to “${selectedLabel}”` : 'Sub-nodes need a selected node') : tab === 'annotation' ? 'Pick a tool, then draw on the canvas (Esc to finish)' : tab === 'global' ? 'Click a saved node to add it to this project' : tab === 'attach' ? (selectedLabel ? `Added as a sub-node of “${selectedLabel}”` : 'Select a node first: sub-nodes belong to a node') : tab === 'timeline' ? (selectedLabel ? `Inserted after “${selectedLabel}”` : 'Select a node to insert after it') : tab === 'mcp' ? 'Placed freely on the canvas · an MCP Tool attaches to a selected MCP Server' : 'Placed freely on the canvas, outside the timeline'}</span>
       </div>
-    </div>}
+    </div>, document.body)}
   </div>);
 }

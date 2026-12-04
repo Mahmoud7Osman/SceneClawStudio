@@ -5,7 +5,7 @@ import path from 'node:path';
 import { getTool } from '../toolbox.js';
 import { getProject, projectDir } from '../storage.js';
 import { effective } from '../graph.js';
-import { runClaude } from '../claude.js';
+import { runClaude, pickEffort } from '../claude.js';
 
 export default async function researchExecutor({ projectId, meta, params, emit, signal }) {
   const agent = getTool('research'); if (!agent) throw new Error('Research definition is missing (backend/toolbox/research.json)');
@@ -23,7 +23,7 @@ export default async function researchExecutor({ projectId, meta, params, emit, 
     e.contextImages.length && `## Images (view them with the Read tool)\n${e.contextImages.map((r) => `- ${path.join(cwd, r)}`).join('\n')}`].filter(Boolean).join('\n\n');
   emit({ type: 'prompt', text: prompt });
   emit({ type: 'phase', phase: 'thinking' });
-  const out = String(await runClaude({ cwd, prompt, system: agent.systemPrompt, model, allowedTools: agent.allowedTools, signal, maxTurns: agent.maxTurns || 14, onEvent: emit }) || '').trim();
+  const out = String(await runClaude({ cwd, prompt, system: agent.systemPrompt, model, effort: pickEffort(params.effort), allowedTools: agent.allowedTools, signal, maxTurns: agent.maxTurns || 14, onEvent: emit }) || '').trim();
   if (!out) throw new Error('The research came back empty.');
   const rel = `outputs/${params.node}-research-${meta.id}.md`;
   fs.writeFileSync(path.join(cwd, rel), out);

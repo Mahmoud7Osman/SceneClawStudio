@@ -1,4 +1,5 @@
-// "How SceneFlow Studio works": a motion-graphics film made with Remotion (the same engine SceneFlow renders your videos with).
+// "How SceneClaw Studio works": a motion-graphics film made with Remotion (the same engine SceneClaw renders your videos with).
+import Icon from '../Icon.jsx';
 // Deterministic by frame (no timers, no Math.random), so it scrubs, loops and exports like any composition.
 import React from 'react';
 import { AbsoluteFill, Sequence, useCurrentFrame, interpolate, spring, Easing } from 'remotion';
@@ -24,7 +25,7 @@ const pop = (f, delay, cfg = {}) => spring({ frame: f - delay, fps: 30, config: 
 const rnd = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 const lerp = (a, b, t) => a + (b - a) * t;
 
-// The SceneFlow logo, inline (no file to load: the same source works in the app's Player and in a standalone render).
+// The SceneClaw logo, inline (no file to load: the same source works in the app's Player and in a standalone render).
 const Logo = ({ size, style }) => (<svg width={size} height={size} viewBox="0 0 64 64" style={{ display: 'block', ...style }}>
   <defs>
     <linearGradient id="sf-bg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor="#9a7dff" /><stop offset="1" stopColor="#5636e8" /></linearGradient>
@@ -84,7 +85,7 @@ const Line = ({ x1, y1, x2, y2, color = C.acc2, p = 1, dash = false, flow = 0, w
 // ------------------------------------------------------------------------------------------------------------ 0 intro
 const Intro = () => {
   const f = useCurrentFrame(); const logo = pop(f, 4, { damping: 10, stiffness: 90 });
-  const word = 'SceneFlow'; const word2 = 'Studio';
+  const word = 'SceneClaw'; const word2 = 'Studio';
   const letter = (ch, i, accent) => { const d = 24 + i * 2.4; const s = pop(f, d, { damping: 16, stiffness: 140 }); const b = interpolate(s, [0, 1], [14, 0], clamp);
     return <span key={i + ch + accent} style={{ display: 'inline-block', transform: `translateY(${(1 - s) * 54}px)`, opacity: Math.min(1, s * 1.6), filter: `blur(${b}px)`, background: accent ? `linear-gradient(90deg, ${C.acc2}, ${C.acc})` : 'none', WebkitBackgroundClip: accent ? 'text' : 'border-box', color: accent ? 'transparent' : '#fff' }}>{ch}</span>; };
   const sweep = interpolate(f, [62, 104], [-300, 1100], clamp);
@@ -131,9 +132,9 @@ const Compose = () => {
 const Attach = () => {
   const f = useCurrentFrame(); const cx = 640, cy = 300;
   const items = [
-    { x: 290, y: 150, icon: '✎', label: 'Prompt', c: C.acc, from: [-260, -160] }, { x: 990, y: 150, icon: '📋', label: 'Context', c: C.amber, from: [260, -160] },
-    { x: 200, y: 330, icon: '♪', label: 'Music', c: C.teal, from: [-300, 20], eq: true }, { x: 1080, y: 330, icon: '🧠', label: 'Skill', c: C.pink, from: [300, 20] },
-    { x: 400, y: 505, icon: '🔊', label: 'Sound pack', c: C.blue, from: [-200, 220] }, { x: 880, y: 505, icon: '🎨', label: 'Brand', c: C.green, from: [200, 220] },
+    { x: 290, y: 150, icon: 'edit', label: 'Prompt', c: C.acc, from: [-260, -160] }, { x: 990, y: 150, icon: 'clipboard', label: 'Context', c: C.amber, from: [260, -160] },
+    { x: 200, y: 330, icon: 'music', label: 'Music', c: C.teal, from: [-300, 20], eq: true }, { x: 1080, y: 330, icon: 'spark', label: 'Skill', c: C.pink, from: [300, 20] },
+    { x: 400, y: 505, icon: 'volume', label: 'Sound pack', c: C.blue, from: [-200, 220] }, { x: 880, y: 505, icon: 'palette', label: 'Brand', c: C.green, from: [200, 220] },
   ];
   return (<AbsoluteFill>
     <svg width={1280} height={720} style={{ position: 'absolute', inset: 0 }}>
@@ -145,7 +146,7 @@ const Attach = () => {
     </Card>
     {items.map((it, i) => (<Card key={i} x={it.x} y={it.y} w={216} h={72} color={it.c} delay={16 + i * 8} from={it.from}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, height: '100%', padding: '0 16px' }}>
-        <div style={{ width: 38, height: 38, borderRadius: 11, display: 'grid', placeItems: 'center', fontSize: 20, background: `${it.c}26`, border: `1px solid ${it.c}66` }}>{it.icon}</div>
+        <div style={{ width: 38, height: 38, borderRadius: 11, display: 'grid', placeItems: 'center', fontSize: 20, background: `${it.c}26`, border: `1px solid ${it.c}66` }}><Icon name={it.icon} size={20} style={{ margin: 0 }} /></div>
         <div style={{ fontSize: 19, fontWeight: 700 }}>{it.label}</div>
         {it.eq && <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'flex-end', gap: 3, height: 26 }}>{[0, 1, 2, 3, 4].map((b) => <div key={b} style={{ width: 4, borderRadius: 2, background: it.c, height: 6 + 18 * Math.abs(Math.sin(f * 0.22 + b * 1.3)) }} />)}</div>}
       </div></Card>))}
@@ -160,7 +161,7 @@ const Agents = () => {
     const p = prog(f, start, end, Easing.inOut(Easing.quad)); const done = p >= 1;
     return (<Card x={300} y={y} w={470} h={118} color={color} delay={delay}>
       <div style={{ padding: '14px 18px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Kind color={color}>Agent</Kind><div style={{ marginLeft: 'auto', fontSize: 13, color: done ? C.green : C.mut, fontWeight: 700 }}>{done ? '✓ done' : p > 0 ? `${Math.round(p * 100)}%` : 'waiting'}</div></div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Kind color={color}>Agent</Kind><div style={{ marginLeft: 'auto', fontSize: 13, color: done ? C.green : C.mut, fontWeight: 700 }}>{done ? <><Icon name="check" /> done</> : p > 0 ? `${Math.round(p * 100)}%` : 'waiting'}</div></div>
         <div style={{ fontSize: 22, fontWeight: 750, marginTop: 2 }}>{name}</div><div style={{ fontSize: 14, color: C.mut, marginTop: 1 }}>{desc}</div>
         <div style={{ marginTop: 10, height: 8, borderRadius: 6, background: '#ffffff12', overflow: 'hidden' }}><div style={{ width: `${p * 100}%`, height: '100%', background: `linear-gradient(90deg, ${color}, ${C.acc2})`, borderRadius: 6, boxShadow: `0 0 14px ${color}` }} /></div>
       </div></Card>);
@@ -191,7 +192,7 @@ const Agents = () => {
           <div style={{ position: 'absolute', left: 24, bottom: 18, fontSize: 26, fontWeight: 800, color: '#fff', letterSpacing: -0.5 }}>{'Your idea, in motion'.slice(0, Math.max(0, Math.floor((f - 112) * 0.7)))}<span style={{ opacity: f % 20 < 10 ? 1 : 0 }}>▍</span></div>
         </div>
         <div style={{ padding: '10px 14px', background: '#12172a', display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div style={{ fontSize: 15, color: '#fff' }}>▶</div>
+          <div style={{ fontSize: 15, color: '#fff' }}><Icon name="play" /></div>
           <div style={{ flex: 1, height: 5, borderRadius: 4, background: '#ffffff18', position: 'relative' }}><div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${((f * 0.6) % 100)}%`, background: C.acc2, borderRadius: 4 }} /></div>
           <div style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: 18 }}>{Array.from({ length: 14 }, (_, i) => <div key={i} style={{ width: 3, borderRadius: 2, background: C.acc2, height: 4 + 14 * Math.abs(Math.sin(f * 0.2 + i * 0.9)) }} />)}</div>
         </div>
@@ -204,29 +205,29 @@ const Agents = () => {
 // --------------------------------------------------------------------------------------------------------- 4 toolbox
 const Tool = ({ i, name, icon, color, children, f }) => (<Card x={180 + i * 306} y={300} w={266} h={330} color={color} delay={4 + i * 9}>
   <div style={{ padding: '16px 18px', height: '100%', display: 'flex', flexDirection: 'column' }}>
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><div style={{ width: 40, height: 40, borderRadius: 12, display: 'grid', placeItems: 'center', fontSize: 21, background: `${color}26`, border: `1px solid ${color}66` }}>{icon}</div><div><Kind color={color}>ToolBox</Kind><div style={{ fontSize: 21, fontWeight: 750, marginTop: -1 }}>{name}</div></div></div>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><div style={{ width: 40, height: 40, borderRadius: 12, display: 'grid', placeItems: 'center', fontSize: 21, background: `${color}26`, border: `1px solid ${color}66` }}><Icon name={icon} size={21} style={{ margin: 0 }} /></div><div><Kind color={color}>ToolBox</Kind><div style={{ fontSize: 21, fontWeight: 750, marginTop: -1 }}>{name}</div></div></div>
     <div style={{ flex: 1, marginTop: 16, position: 'relative' }}>{children}</div>
   </div></Card>);
 const Toolbox = () => {
   const f = useCurrentFrame();
-  const words = ['Hello', 'and', 'welcome', 'to', 'SceneFlow']; const active = Math.floor(Math.max(0, f - 30) / 9) % (words.length + 2);
+  const words = ['Hello', 'and', 'welcome', 'to', 'SceneClaw']; const active = Math.floor(Math.max(0, f - 30) / 9) % (words.length + 2);
   const cut = prog(f, 56, 82, Easing.inOut(Easing.cubic)); const segs = [{ w: 56, c: C.acc }, { w: 30, c: C.pink, cut: true }, { w: 44, c: C.acc }, { w: 24, c: C.pink, cut: true }, { w: 58, c: C.acc }];
   const ang = f * 0.09;
   return (<AbsoluteFill>
-    <Tool i={0} name="VoiceBox" icon="🔊" color={C.teal} f={f}>
+    <Tool i={0} name="VoiceBox" icon="volume" color={C.teal} f={f}>
       <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 3 }}>{Array.from({ length: 19 }, (_, b) => <div key={b} style={{ width: 6, borderRadius: 3, background: `linear-gradient(${C.teal}, ${C.blue})`, height: 14 + 110 * Math.abs(Math.sin(f * 0.13 + b * 0.8) * Math.cos(f * 0.05 + b * 0.3)) }} />)}</div>
       <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, fontSize: 13, color: C.mut }}>Script → speech → media</div>
     </Tool>
-    <Tool i={1} name="Transcribe" icon="📝" color={C.blue} f={f}>
+    <Tool i={1} name="Transcribe" icon="transcript" color={C.blue} f={f}>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 8px', alignContent: 'flex-start' }}>{words.map((w, i) => <div key={w} style={{ padding: '5px 10px', borderRadius: 9, fontSize: 17, fontWeight: 650, background: active === i ? `${C.blue}` : '#ffffff0e', color: active === i ? '#06101f' : '#cfd6ee', transform: `scale(${active === i ? 1.08 : 1})`, boxShadow: active === i ? `0 0 18px ${C.blue}` : 'none' }}>{w}</div>)}</div>
       <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, fontSize: 13, color: C.mut }}>Every word gets its own timing</div>
     </Tool>
-    <Tool i={2} name="Autocut" icon="✂️" color={C.pink} f={f}>
+    <Tool i={2} name="Autocut" icon="scissors" color={C.pink} f={f}>
       <div style={{ position: 'absolute', left: 0, right: 0, top: 30, display: 'flex', gap: 4, alignItems: 'center' }}>{segs.map((s, i) => <div key={i} style={{ width: s.cut ? s.w * (1 - cut) : s.w, opacity: s.cut ? 1 - cut * 0.6 : 1, height: 34, borderRadius: 8, background: s.c, display: 'grid', placeItems: 'center', fontSize: 12, fontWeight: 800, color: '#fff', overflow: 'hidden' }}>{s.cut ? (i === 1 ? 'uh' : 'um') : ''}</div>)}</div>
-      <div style={{ position: 'absolute', left: 0, right: 0, top: 86, fontSize: 28, transform: `translateX(${lerp(40, 170, cut)}px) rotate(${Math.sin(f * 0.4) * 8}deg)`, opacity: prog(f, 40, 56) * (1 - prog(f, 90, 104) * 0.8) }}>✂️</div>
+      <div style={{ position: 'absolute', left: 0, right: 0, top: 86, fontSize: 28, transform: `translateX(${lerp(40, 170, cut)}px) rotate(${Math.sin(f * 0.4) * 8}deg)`, opacity: prog(f, 40, 56) * (1 - prog(f, 90, 104) * 0.8) }}><Icon name="scissors" /></div>
       <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, fontSize: 13, color: C.mut }}>Fillers removed, you approve first</div>
     </Tool>
-    <Tool i={3} name="Research" icon="🔎" color={C.amber} f={f}>
+    <Tool i={3} name="Research" icon="search" color={C.amber} f={f}>
       <svg width={226} height={190} style={{ position: 'absolute', left: 0, top: -4 }}>
         <circle cx={113} cy={80} r={48} fill="none" stroke={`${C.amber}55`} strokeWidth={2} strokeDasharray="4 7" />
         <g transform={`translate(${113 + Math.cos(ang) * 48} ${80 + Math.sin(ang) * 48})`}><circle r={17} fill="none" stroke={C.amber} strokeWidth={5} /><line x1={12} y1={12} x2={26} y2={26} stroke={C.amber} strokeWidth={5} strokeLinecap="round" /></g>
@@ -247,7 +248,7 @@ const Finale = () => {
   const t = prog(f, 78, 100);
   return (<AbsoluteFill style={{ alignItems: 'center' }}>
     <div style={{ position: 'absolute', top: 150, width: 300, height: 220, display: 'grid', placeItems: 'center' }}>
-      <div style={{ position: 'absolute', transform: `scale(${press * (1 - btnGone * 0.4) * (0.9 + 0.1 * prog(f, 9, 19))})`, opacity: (1 - btnGone) * prog(f, 9, 19), padding: '20px 46px', borderRadius: 999, fontSize: 28, fontWeight: 800, color: '#fff', background: `linear-gradient(180deg, #8b6eff, #6e4cf0)`, boxShadow: '0 18px 44px #6e4cf088, 0 0 0 1px #ffffff22 inset' }}>▶ Render</div>
+      <div style={{ position: 'absolute', transform: `scale(${press * (1 - btnGone * 0.4) * (0.9 + 0.1 * prog(f, 9, 19))})`, opacity: (1 - btnGone) * prog(f, 9, 19), padding: '20px 46px', borderRadius: 999, fontSize: 28, fontWeight: 800, color: '#fff', background: `linear-gradient(180deg, #8b6eff, #6e4cf0)`, boxShadow: '0 18px 44px #6e4cf088, 0 0 0 1px #ffffff22 inset' }}><Icon name="play" /> Render</div>
       {f > 20 && f < 50 && <div style={{ position: 'absolute', width: 150, height: 150, borderRadius: '50%', border: `3px solid ${C.acc2}`, transform: `scale(${0.4 + prog(f, 20, 50) * 2})`, opacity: 1 - prog(f, 20, 50) }} />}
       <svg width={200} height={200} style={{ position: 'absolute', opacity: btnGone }}>
         <circle cx={100} cy={100} r={R} fill="none" stroke="#ffffff14" strokeWidth={10} />
@@ -256,7 +257,7 @@ const Finale = () => {
       </svg>
     </div>
     <div style={{ position: 'absolute', top: 400, textAlign: 'center', width: '100%', opacity: t, transform: `translateY(${(1 - t) * 20}px)` }}>
-      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 16 }}><Logo size={64} style={{ borderRadius: 16, boxShadow: '0 0 30px #7c5cff88' }} /><div style={{ fontSize: 56, fontWeight: 800, letterSpacing: -1.5, color: '#fff' }}>SceneFlow <span style={{ background: `linear-gradient(90deg, ${C.acc2}, ${C.acc})`, WebkitBackgroundClip: 'text', color: 'transparent' }}>Studio</span></div></div>
+      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 16 }}><Logo size={64} style={{ borderRadius: 16, boxShadow: '0 0 30px #7c5cff88' }} /><div style={{ fontSize: 56, fontWeight: 800, letterSpacing: -1.5, color: '#fff' }}>SceneClaw <span style={{ background: `linear-gradient(90deg, ${C.acc2}, ${C.acc})`, WebkitBackgroundClip: 'text', color: 'transparent' }}>Studio</span></div></div>
       <div style={{ marginTop: 12, fontSize: 22, color: '#c9cfe6' }}>One MP4, straight from your node chain.</div>
       <div style={{ marginTop: 18, fontSize: 16, color: C.mut, opacity: prog(f, 92, 112) }}>Agents powered by Claude Code today · open to more</div>
     </div>

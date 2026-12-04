@@ -9,7 +9,7 @@ const core = (p) => path.resolve(here, '../core/node_modules', p);
 const target = `http://127.0.0.1:${process.env.PORT || 9899}`;
 const host = process.env.VITE_HOST || '127.0.0.1';
 const port = Number(process.env.FRONTEND_PORT || 9898);
-const proxy = { '/api': target, '/media': target };
+const proxy = { '/api': { target, xfwd: true }, '/media': { target, xfwd: true } }; // xfwd: the backend sees the real client and refuses non-local ones
 
 // Remotion lives in core/ (shared with every project). The live preview needs the exact same copy, so map
 // the packages to core's ESM entries and dedupe React so there is a single React instance.

@@ -1,5 +1,5 @@
-// Renders the "How SceneFlow Studio works" film (the same composition the app plays when you click the logo) to an MP4.
-//   cd core && npm run render:tour        ->  ../docs/media/sceneflow-studio-tour.mp4
+// Renders the "How SceneClaw Studio works" film (the same composition the app plays when you click the logo) to an MP4.
+//   cd core && npm run render:tour        ->  ../docs/media/sceneclaw-studio-tour.mp4
 // StudioFilm.jsx here is a copy made by the npm script from frontend/src/components/about/StudioFilm.jsx (the single source of truth).
 import React from 'react';
 import { registerRoot, Composition, AbsoluteFill } from 'remotion';

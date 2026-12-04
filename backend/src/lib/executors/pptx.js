@@ -1,4 +1,4 @@
-// PowerPoint → nodes. Reads a .pptx and returns one entry per slide: a picture of the slide (saved to examples/),
+// Presentation Parser → Video Nodes. Reads a .pptx and returns one entry per slide: a picture of the slide (saved to examples/),
 // the speaker notes ("comments"), the on-slide text and a few per-slide metrics. The UI turns that into a chain of Video nodes,
 // each with an Examples sub-node (the picture) and a Context sub-node (the notes).
 // params: { file: "assets/deck.pptx", dpi?: 110 }
@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { projectDir } from '../storage.js';
@@ -17,7 +18,7 @@ import { safeJoin } from '../fsx.js';
 const exec = promisify(execFile);
 
 // ---- minimal ZIP reader (central directory + raw inflate); a .pptx is a zip of XML parts ----
-function readZip(buf) {
+export function readZip(buf) {
   let eocd = -1;
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 66000); i--) if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
   if (eocd < 0) throw new Error('Not a valid .pptx (zip directory not found).');
@@ -27,19 +28,21 @@ function readZip(buf) {
     const method = buf.readUInt16LE(p + 10), csize = buf.readUInt32LE(p + 20), nameLen = buf.readUInt16LE(p + 28), extraLen = buf.readUInt16LE(p + 30), cmtLen = buf.readUInt16LE(p + 32), off = buf.readUInt32LE(p + 42);
     files.set(buf.toString('utf8', p + 46, p + 46 + nameLen), { method, csize, off }); p += 46 + nameLen + extraLen + cmtLen;
   }
-  return (name) => {
+  const get = (name, raw = false) => { // raw: the bytes (pictures), else utf8 text (XML parts)
     const f = files.get(name); if (!f) return null;
     const start = f.off + 30 + buf.readUInt16LE(f.off + 26) + buf.readUInt16LE(f.off + 28); const data = buf.subarray(start, start + f.csize);
-    return (f.method === 0 ? data : zlib.inflateRawSync(data)).toString('utf8');
+    const out = f.method === 0 ? data : zlib.inflateRawSync(data); return raw ? out : out.toString('utf8');
   };
+  get.names = [...files.keys()];
+  return get;
 }
 
-const decode = (s) => s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[e.toLowerCase()] ?? String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : +e.slice(1))));
+export const decode = (s) => s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[e.toLowerCase()] ?? String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : +e.slice(1))));
 const count = (xml, re) => (xml.match(re) || []).length;
 const words = (s) => (s.trim() ? s.trim().split(/\s+/).length : 0);
-const attr = (tag, name) => tag.match(new RegExp(`\\b${name}="([^"]*)"`))?.[1];
-const rels = (xml) => Object.fromEntries([...(xml || '').matchAll(/<Relationship\b[^>]*>/g)].map((m) => [attr(m[0], 'Id'), { target: attr(m[0], 'Target'), type: attr(m[0], 'Type') || '' }]));
-const resolve = (base, target) => path.posix.normalize(target.startsWith('/') ? target.slice(1) : path.posix.join(path.posix.dirname(base), target));
+export const attr = (tag, name) => tag.match(new RegExp(`\\b${name}="([^"]*)"`))?.[1];
+export const rels = (xml) => Object.fromEntries([...(xml || '').matchAll(/<Relationship\b[^>]*>/g)].map((m) => [attr(m[0], 'Id'), { target: attr(m[0], 'Target'), type: attr(m[0], 'Type') || '' }]));
+export const resolve = (base, target) => path.posix.normalize(target.startsWith('/') ? target.slice(1) : path.posix.join(path.posix.dirname(base), target));
 
 // paragraphs of one shape: <a:p> with <a:t> runs (<a:br/> = line break, <a:fld> text counts)
 const paragraphs = (shapeXml) => [...shapeXml.matchAll(/<a:p\b[\s\S]*?<\/a:p>/g)].map((m) => decode([...m[0].matchAll(/<a:t>([\s\S]*?)<\/a:t>|<a:br\s*\/>/g)].map((t) => (t[1] === undefined ? '\n' : t[1])).join('')).trim()).filter(Boolean);
@@ -62,7 +65,7 @@ function readSlide(get, slidePath) {
   const speakSec = words(notes) ? words(notes) / 2.5 : 0; // ~150 words per minute
   return {
     title, notes, text: text.join('\n'),
-    hidden: attr(xml.match(/<p:sld\b[^>]*>/)?.[0] || '', 'show') === '0',
+    hidden: ['0', 'false'].includes(attr(xml.match(/<p:sld\b[^>]*>/)?.[0] || '', 'show')),
     metrics: {
       notesWords: words(notes), textWords: words(all), bulletLines: text.length,
       pictures: count(xml, /<p:pic\b/g), charts: count(xml, /drawingml\/2006\/chart/g), tables: count(xml, /<a:tbl>/g), diagrams: count(xml, /<dgm:|drawingml\/2006\/diagram/g),
@@ -74,15 +77,18 @@ function readSlide(get, slidePath) {
   };
 }
 
-export function readDeck(file) {
-  const get = readZip(fs.readFileSync(file));
+export function readDeck(file, get = readZip(fs.readFileSync(file))) {
   const pres = get('ppt/presentation.xml'); if (!pres) throw new Error('Not a PowerPoint file (ppt/presentation.xml is missing). Old .ppt files must be saved as .pptx first.');
   const pr = rels(get('ppt/_rels/presentation.xml.rels'));
   const ids = [...pres.matchAll(/<p:sldId\b[^>]*>/g)].map((m) => attr(m[0], 'r:id'));
   return ids.map((id, i) => ({ index: i + 1, ...readSlide(get, resolve('ppt/presentation.xml', pr[id]?.target || '')) })).filter((s) => s.metrics);
 }
 
-async function slidesToPdf(pptx, stem, dir, emit, signal) {
+// Prefix for the files a deck writes (slide pictures, extracted visuals): its name plus a short hash of its path in the project,
+// so two decks with the same name (other folder, other extension, names that sanitise alike) never overwrite each other.
+export const deckPrefix = (rel, stem) => `${stem.replace(/[^\w.-]+/g, '_')}-${crypto.createHash('sha1').update(String(rel)).digest('hex').slice(0, 6)}`;
+
+export async function slidesToPdf(pptx, stem, dir, emit, signal) {
   const sibling = path.join(path.dirname(pptx), `${stem}.pdf`);
   try {
     const out = path.join(dir, 'pdf'); fs.mkdirSync(out, { recursive: true });
@@ -101,9 +107,9 @@ async function slidesToPdf(pptx, stem, dir, emit, signal) {
 export default async function pptxExecutor({ projectId, meta, params, emit, signal }) {
   const dir = projectDir(projectId);
   const rel = String(params.file || '').replace(/^\/+/, '');
-  const [kind, ...rest] = rel.split('/'); const file = safeJoin(dir, kind, path.basename(rest.join('/')));
+  const [kind, ...rest] = rel.split('/'); const file = safeJoin(safeJoin(dir, kind), ...rest); // the deck may sit in a folder
   if (!/\.pptx$/i.test(file) || !fs.existsSync(file)) throw new Error('Pick a .pptx file (Files → Assets).');
-  const stem = path.basename(file).replace(/\.pptx$/i, ''); const safe = stem.replace(/[^\w.-]+/g, '_');
+  const stem = path.basename(file).replace(/\.pptx$/i, ''); const safe = deckPrefix(path.relative(dir, file), stem);
   meta.label = `pptx → nodes · ${path.basename(file)}`;
 
   emit({ type: 'phase', phase: 'reading slides' });

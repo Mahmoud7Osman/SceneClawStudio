@@ -1,13 +1,13 @@
-// One structured log for everything that goes wrong (or is worth knowing): ~/sceneflow-studio/logs/sceneflow.jsonl
+// One structured log for everything that goes wrong (or is worth knowing): ~/sceneclaw-studio/logs/sceneclaw.jsonl
 // One JSON object per line: { ts, level: error|warn|info, source: server|client|run|preview|…, message, project?, data? }.
-// Read it with:  tail -n 50 ~/sceneflow-studio/logs/sceneflow.jsonl      or      GET /api/log?limit=50&level=error
+// Read it with:  tail -n 50 ~/sceneclaw-studio/logs/sceneclaw.jsonl      or      GET /api/log?limit=50&level=error
 // Never throws: logging must not break the thing it is observing. Rotates to .1 at 5 MB.
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from '../config.js';
 
 const dir = path.join(config.home, 'logs');
-export const logFile = path.join(dir, 'sceneflow.jsonl');
+export const logFile = path.join(dir, 'sceneclaw.jsonl');
 const MAX_BYTES = 5 * 1024 * 1024;
 const recent = new Map(); // dedupe identical messages within 5 s (a crashing scene re-renders every frame)
 

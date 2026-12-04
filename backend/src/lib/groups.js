@@ -1,4 +1,4 @@
-// Project groups: ~/sceneflow-studio/group_config.json maps projects to groups (project.json is never touched).
+// Project groups: ~/sceneclaw-studio/group_config.json maps projects to groups (project.json is never touched).
 //   { "version": 1, "groups": [{ "id": "course-1", "name": "Course 1", "projects": ["intro", "lesson-1"] }] }
 // Order of `projects` = tab order. Projects not listed anywhere are "ungrouped". Missing projects are dropped on read.
 import path from 'node:path';

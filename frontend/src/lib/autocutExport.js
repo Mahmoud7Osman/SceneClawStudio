@@ -57,10 +57,10 @@ export async function exportKept({ url, isAudio, keep, onProgress }) {
     clip = fadeEdges((await clip.split(us(to - from)))[0], to - from); // and what is after it, with 10 ms fades
     const sprite = new OffscreenSprite(clip);
     sprite.time = { offset: us(offset), duration: us(to - from) };
-    await com.addSprite(sprite, { main: i === 0 });
+    await com.addSprite(sprite); // no "main" sprite: a main sprite would end the output at ITS end (the first kept range only)
     offset += to - from;
   }
-  const out = com.output();
+  const out = com.output({ maxTime: us(offset) }); // the whole assembled length
   const chunks = []; const reader = out.getReader();
   for (;;) { const { value, done } = await reader.read(); if (done) break; chunks.push(value); }
   return new Blob(chunks, { type: isAudio ? 'audio/mp4' : 'video/mp4' });

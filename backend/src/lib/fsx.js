@@ -17,4 +17,6 @@ export const safeJoin = (base, ...rel) => {
   if (p !== base && !p.startsWith(base + path.sep)) throw Object.assign(new Error('Invalid path'), { status: 400 });
   return p;
 };
+// A file inside `base` by a relative path that may contain folders ("logos/a.png"); throws on anything that leaves `base`.
+export const inDir = (base, rel) => safeJoin(path.resolve(base), String(rel ?? '').replace(/\\/g, '/').replace(/^\/+/, ''));
 export const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'untitled';

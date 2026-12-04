@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { getProject, projectDir } from '../storage.js';
 import { buildSkillPrompt } from '../context.js';
-import { runClaude } from '../claude.js';
+import { runClaude, pickEffort } from '../claude.js';
 import { nodeTitle } from '../graph.js';
 
 const SYSTEM = `You write reusable Claude skills. Given ONE finished video-editing node (its intent, the visual design plan and the Remotion implementation), distil it into a skill another run can apply to a different clip.
@@ -34,7 +34,7 @@ export default async function skillExecutor({ projectId, meta, params, emit, sig
   const prompt = buildSkillPrompt(project, node.id);
   emit({ type: 'prompt', text: prompt });
   emit({ type: 'phase', phase: 'thinking' });
-  let out = await runClaude({ cwd, prompt, system: SYSTEM, model: meta.model, allowedTools: [], signal, onEvent: (e) => e.type === 'usage' && emit(e) });
+  let out = await runClaude({ cwd, prompt, system: SYSTEM, model: meta.model, effort: pickEffort(params.effort), allowedTools: [], signal, onEvent: (e) => e.type === 'usage' && emit(e) });
   out = out.trim().replace(/^```(?:markdown|md)?\s*\n([\s\S]*?)\n```$/i, '$1').trim();
   if (!out) throw new Error('Claude returned an empty skill.');
   if (!/^---\n[\s\S]*?\n---/.test(out)) out = `---\nname: ${slug(nodeTitle(node))}\ndescription: Skill saved from the node "${nodeTitle(node)}".\n---\n\n${out}`;

@@ -1,0 +1,69 @@
+// Whole-video changes, started from the Video section (not from one node). Every node's scene agent revises its own scene.
+// params: { mode: 'suggest' | 'framefix', seconds?: time in the WHOLE video, concurrency?,
+//   suggest : feedback, includeFrame?, agents?: [ids], models?, efforts?   (like a node's Suggest changes, applied to every node)
+//   framefix: detectModel, detectEffort?, fixModel, fixEffort?, agent?, note?  (agent: one scene agent id; omitted = all; the frame at `seconds` is reviewed, the findings are fixed in every node) }
+import fs from 'node:fs';
+import path from 'node:path';
+import { getProject, projectDir } from '../storage.js';
+import { listAgents } from '../agents.js';
+import { nodeTitle } from '../graph.js';
+import { renderVideoStill } from '../frameStill.js';
+import { ensureDir } from '../fsx.js';
+import { detectFrame, pickModel, mmss, NO_ISSUES } from './framefix.js';
+
+const GLOBAL = 'This request comes from the WHOLE-VIDEO view: it is a GLOBAL change for the whole video, sent to every node. Apply it in THIS node wherever it is relevant, consistently with the other nodes; if nothing in this node is concerned, change nothing and say so.';
+
+export default async function globalfixExecutor({ projectId, meta, params, emit, child, signal }) {
+  const project = getProject(projectId); const cwd = projectDir(projectId);
+  const framefix = params.mode === 'framefix';
+  const seconds = params.seconds == null || params.seconds === '' ? null : +params.seconds;
+  if (seconds != null && (!Number.isFinite(seconds) || seconds < 0)) throw new Error('Pick a valid time in the video.');
+  if (framefix && seconds == null) throw new Error('Pick the frame to review.');
+  if (!framefix && !String(params.feedback || '').trim()) throw new Error('Describe the change.');
+  const scenes = listAgents().filter((a) => a.enabled !== false && a.producesScene);
+  if (!scenes.length) throw new Error('No enabled agent writes scenes (enable the Remotion Agent in Settings → Agents).');
+  Object.assign(meta, { mode: framefix ? 'framefix' : 'suggest', frameAt: seconds ?? undefined, label: framefix ? `Whole-video frame fix · ${mmss(seconds)}` : 'Whole-video change', ...(framefix ? {} : { feedback: String(params.feedback).trim().slice(0, 500) }) });
+
+  // the frame (frame fix always; suggest only with "include frame")
+  let frame = null;
+  if (seconds != null && (framefix || params.includeFrame)) {
+    emit({ type: 'phase', phase: 'rendering-frame' }); emit({ type: 'progress', value: 0.03, label: 'rendering the frame' });
+    try { frame = await renderVideoStill({ projectId, seconds, runId: meta.id, signal }); emit({ type: 'file', path: path.relative(cwd, frame.path), action: 'Frame' }); }
+    catch (e) { if (framefix || signal?.aborted) throw e; emit({ type: 'log', text: `Could not render the frame, continuing without it: ${e.message}` }); }
+  }
+  const on = frame?.node && project.nodes.find((n) => n.id === frame.node);
+  const where = frame ? `the frame at ${mmss(seconds)} of the whole video${on ? `, which shows node "${nodeTitle(on)}" (${mmss(frame.nodeSeconds)} into that node)` : ''}` : '';
+  const frameNote = frame ? `This image is ${where}, rendered as the viewer sees it. It may come from ANOTHER node than yours: use it to understand the problem, then fix the same kind of problem in this node's own scene wherever it occurs.` : undefined;
+
+  let feedback; let models = params.models || {}; let efforts = params.efforts || {}; let agents = Array.isArray(params.agents) && params.agents.length ? params.agents : scenes.map((a) => a.id);
+  if (framefix) {
+    const detectModel = pickModel(params.detectModel, 'sonnet'); const fixModel = pickModel(params.fixModel, 'opus');
+    Object.assign(meta, { detectModel, fixModel });
+    emit({ type: 'phase', phase: 'detecting' }); emit({ type: 'progress', value: 0.1, label: `${detectModel} is inspecting the frame` });
+    const sceneRel = on && fs.existsSync(path.join(cwd, 'src/scenes', `${on.id}.tsx`)) ? `src/scenes/${on.id}.tsx` : null;
+    const findings = await detectFrame({ cwd, framePath: frame.path, what: where, sceneRels: sceneRel ? [sceneRel] : [], note: params.note, model: detectModel, effort: params.detectEffort, signal, emit });
+    if (!findings) throw new Error('The detector returned no findings.');
+    ensureDir(path.join(cwd, 'outputs/framefix'));
+    const rel = `outputs/framefix/video-${meta.id}.md`;
+    fs.writeFileSync(path.join(cwd, rel), `# Whole-video frame review · ${mmss(seconds)}\n\nDetector: ${detectModel}${params.detectEffort ? ` / ${params.detectEffort}` : ''}${on ? ` · node "${nodeTitle(on)}"` : ''}\n\n![frame](../frames/${path.basename(frame.path)})\n\n${findings}\n`);
+    emit({ type: 'file', path: rel, action: 'Findings' }); emit({ type: 'text', text: `## Findings (${detectModel})\n\n${findings}` });
+    meta.findings = rel;
+    if (findings.startsWith(NO_ISSUES)) { emit({ type: 'text', text: 'The detector found no problems in this frame: nothing to fix.', final: true }); emit({ type: 'progress', value: 1, label: 'no problems' }); return { output: rel, clean: true }; }
+    feedback = `## Frame review findings (whole video)\n${GLOBAL}\nA reviewer (${detectModel}) looked at ${where} and found these problems:\n\n${findings}\n\n` +
+      'Fix the CAUSE wherever the same problem occurs in THIS node (the same element, style, layout or animation), so it holds for the whole node. Keep everything that is not broken unchanged.' +
+      (params.note?.trim() ? `\nThe user's focus: ${params.note.trim()}` : '');
+    const picked = scenes.find((a) => a.id === params.agent); // the user's choice of fixer; none = every scene agent (each on the nodes it fits)
+    agents = picked ? [picked.id] : scenes.map((a) => a.id); if (picked) meta.fixAgent = picked.id; models = Object.fromEntries(agents.map((id) => [id, fixModel])); efforts = params.fixEffort ? Object.fromEntries(agents.map((id) => [id, params.fixEffort])) : {};
+  } else feedback = `${GLOBAL}\n\n${String(params.feedback).trim()}`;
+
+  emit({ type: 'phase', phase: 'fixing' }); emit({ type: 'progress', value: framefix ? 0.3 : 0.1, label: 'every node is being revised' });
+  const base = framefix ? 0.3 : 0.1;
+  const r = await child({ kind: 'pipeline', label: framefix ? 'Whole-video frame fix' : 'Whole-video change',
+    params: { scope: 'all', agents, skipUnchanged: false, feedback, render: 'none', concurrency: params.concurrency, models, efforts,
+      ...(frame ? { framePath: path.relative(cwd, frame.path), frameNote } : {}), ...(framefix ? { anyModel: true } : {}) },
+    onProgress: (e) => emit({ type: 'progress', value: base + (1 - base) * (e.value || 0), label: e.label }) });
+  if (r.status !== 'done') throw new Error(r.error || r.status);
+  emit({ type: 'text', text: framefix ? `Every node was revised with these findings (${meta.findings}).` : 'Every node was revised.', final: true });
+  emit({ type: 'progress', value: 1, label: 'done' });
+  return { output: meta.findings, pipelineRun: r.id };
+}

@@ -14,3 +14,9 @@ README.md
 Dockerfile
 .dockerignore
 docs
+# notes and local-only material, not needed in the image
+reports
+research_notes
+TODOs.md
+core/dev
+.claude

@@ -8,8 +8,8 @@ import { promisify } from 'node:util';
 import { projectDir } from '../storage.js';
 import { probe } from '../compose.js';
 import { parseTranscript } from '../transcript.js';
-import { runClaude } from '../claude.js';
-import { safeJoin } from '../fsx.js';
+import { runClaude, pickEffort } from '../claude.js';
+import { safeJoin, inDir } from '../fsx.js';
 
 const exec = promisify(execFile);
 const r1 = (x) => Math.round(x * 10) / 10;
@@ -26,7 +26,7 @@ function merge(segs, minSec, maxSec) {
 
 export default async function splitExecutor({ projectId, meta, params, emit, signal }) {
   const dir = projectDir(projectId);
-  const video = safeJoin(dir, 'videos', path.basename(params.video || ''));
+  const video = inDir(path.join(dir, 'videos'), params.video || '');
   if (!fs.existsSync(video)) throw new Error('Pick a video first.');
   const duration = probe(video).duration;
   if (!duration) throw new Error('Could not read the video duration (is ffprobe installed?).');
@@ -44,11 +44,11 @@ export default async function splitExecutor({ projectId, meta, params, emit, sig
     if (duration - at > 0.2) raw.push({ in: at, out: duration });
     segments = merge(raw, minSec, maxSec);
   } else {
-    const tf = safeJoin(dir, 'transcripts', path.basename(params.transcript || ''));
+    const tf = inDir(path.join(dir, 'transcripts'), params.transcript || '');
     if (!params.transcript || !fs.existsSync(tf)) throw new Error('This mode needs a transcript (.srt/.vtt/.json) — run parakeet on the video first.');
     const { segments: cues, exact } = parseTranscript(fs.readFileSync(tf, 'utf8'), path.extname(tf), duration);
     if (!cues.length) throw new Error('The transcript has no cues.');
-    if (!exact) emit({ type: 'log', text: '⚠ plain-text transcript: timing is approximate' });
+    if (!exact) emit({ type: 'log', text: 'plain-text transcript: timing is approximate' });
 
     if (params.mode === 'cues') {
       const gap = +params.gapSec || 1.2; const raw = [];
@@ -60,12 +60,25 @@ export default async function splitExecutor({ projectId, meta, params, emit, sig
       segments = merge(raw, minSec, maxSec);
     } else if (params.mode === 'topic') {
       emit({ type: 'phase', phase: 'thinking' });
-      const lines = cues.map((c) => `[${c.start.toFixed(2)}-${c.end.toFixed(2)}] ${c.text}`).join('\n');
-      const prompt = `Split this ${duration.toFixed(1)}s video into scenes by topic, using the timed transcript below. Scenes must be contiguous, in order, cover the speech, each between ${minSec}s and ${maxSec}s when possible, and boundaries should fall between sentences.\nRespond with ONLY a JSON array, no prose: [{"title": "short scene title", "in": <seconds>, "out": <seconds>}]\n\nTranscript:\n${lines.slice(0, 60000)}`;
-      emit({ type: 'prompt', text: prompt });
-      const out = await runClaude({ cwd: dir, prompt, model: params.model || 'haiku', signal, onEvent: (e) => e.type === 'usage' && emit(e) });
-      const json = out.match(/\[[\s\S]*\]/)?.[0];
-      let arr; try { arr = JSON.parse(json); } catch { throw new Error(`Claude did not return valid JSON: ${out.slice(0, 200)}`); }
+      // A long transcript is sent in parts of at most 60,000 characters (whole cues), one call each, so its end is never dropped.
+      const parts = [[]]; let size = 0;
+      for (const c of cues) {
+        const l = `[${c.start.toFixed(2)}-${c.end.toFixed(2)}] ${c.text}`;
+        if (size + l.length > 60000 && parts.at(-1).length) { parts.push([]); size = 0; }
+        parts.at(-1).push(l); size += l.length + 1;
+      }
+      if (parts.length > 1) emit({ type: 'log', text: `long transcript: split by topic in ${parts.length} parts` });
+      const arr = [];
+      for (const [k, part] of parts.entries()) {
+        const scope = parts.length > 1 ? `part ${k + 1} of ${parts.length} of the timed transcript of a ${duration.toFixed(1)}s video (split only this part)` : `the timed transcript of this ${duration.toFixed(1)}s video`;
+        const prompt = `Split into scenes by topic, using ${scope} below. Scenes must be contiguous, in order, cover the speech, each between ${minSec}s and ${maxSec}s when possible, and boundaries should fall between sentences.\nRespond with ONLY a JSON array, no prose: [{"title": "short scene title", "in": <seconds>, "out": <seconds>}]\n\nTranscript:\n${part.join('\n')}`;
+        emit({ type: 'prompt', text: prompt });
+        const out = await runClaude({ cwd: dir, prompt, model: params.model || 'haiku', effort: pickEffort(params.effort), signal, onEvent: (e) => e.type === 'usage' && emit(e) });
+        const json = out.match(/\[[\s\S]*\]/)?.[0];
+        let got; try { got = JSON.parse(json); } catch { throw new Error(`Claude did not return valid JSON: ${out.slice(0, 200)}`); }
+        if (!Array.isArray(got)) throw new Error(`Claude did not return a JSON array: ${out.slice(0, 200)}`);
+        arr.push(...got);
+      }
       segments = arr.map((s) => ({ in: Math.max(0, +s.in), out: Math.min(duration, +s.out), title: String(s.title || '').slice(0, 60) }))
         .filter((s) => Number.isFinite(s.in) && Number.isFinite(s.out) && s.out - s.in > 0.3).sort((a, b) => a.in - b.in);
     } else throw new Error(`unknown mode ${params.mode}`);

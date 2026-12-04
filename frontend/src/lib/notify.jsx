@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import Icon from '../components/Icon.jsx';
 
 // In-app toasts + desktop notifications (when permitted and the tab is in the background).
 let toasts = []; const subs = new Set(); let seq = 0;
@@ -12,7 +13,7 @@ export function notify(title, body, kind, opts) {
   toast(title, body, kind, opts);
   try {
     if (localStorage.getItem('sf.notify') === '1' && 'Notification' in window && Notification.permission === 'granted' && document.hidden) {
-      const n = new Notification(`SceneFlow — ${title}`, { body, tag: title });
+      const n = new Notification(`SceneClaw — ${title}`, { body, tag: title });
       n.onclick = () => { window.focus(); opts?.onClick?.(); n.close(); };
     }
   } catch { /* notifications unavailable */ }
@@ -34,5 +35,5 @@ export function NotifyToggle() {
     if (p === 'granted') { localStorage.setItem('sf.notify', '1'); setOn(true); toast('Desktop notifications on', 'You will be notified when long jobs finish.'); }
     else toast('Notifications blocked', 'Allow them in your browser site settings.', 'error');
   };
-  return <button className={`ghost ${on ? 'on' : ''}`} title={on ? 'Desktop notifications on' : 'Enable desktop notifications'} onClick={toggle}>{on ? '🔔' : '🔕'}</button>;
+  return <button className={`ghost ${on ? 'on' : ''}`} title={on ? 'Desktop notifications on' : 'Enable desktop notifications'} onClick={toggle}><Icon name={on ? 'bell' : 'bell-off'} /></button>;
 }

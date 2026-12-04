@@ -5,13 +5,16 @@
 // Attachment nodes have fixed titles; only video and transition nodes have user-chosen titles.
 import path from 'node:path';
 import { config } from '../config.js';
+import { inDir } from './fsx.js';
 import fs from 'node:fs';
 import { sfxFile, upgradeRef } from './sfx.js';
 import { parseTranscript } from './transcript.js';
 
 export const MAIN_TYPES = ['start', 'finish', 'video', 'transition', 'scene'];
-export const ATTACH_TYPES = ['prompt', 'examples', 'assets', 'skill', 'context', 'music', 'sfx', 'media', 'transcript', 'brand'];
-export const TOOL_TYPES = ['voicebox', 'transcribe', 'research', 'autocut', 'webcontext', 'pptx']; // ToolBox nodes: independent of the timeline chain, may have attachments (prompt, context)
+export const ATTACH_TYPES = ['prompt', 'examples', 'assets', 'skill', 'context', 'music', 'sfx', 'media', 'transcript', 'brand', 'template', 'filter', 'mcptool'];
+export const TOOL_TYPES = ['scriptwriter', 'voicebox', 'transcribe', 'research', 'autocut', 'webcontext', 'pptx', 'pptemplate', 'recorder', 'templategen', 'glbmaker', 'inwebhook', 'outwebhook', 'mediasplit', 'mediamerge', 'mediainject', 'transcriptsplit', 'shellcmd', 'delay', 'startup', 'variable', 'compare', 'arithmetic', 'mcpserver']; // ToolBox nodes: independent of the timeline chain, may have attachments (prompt, context)
+// ToolBox nodes where Claude does the work (writes, decides, makes): shown as "Agent" nodes in the editor
+export const AGENT_TYPES = ['scriptwriter', 'research', 'webcontext', 'templategen', 'glbmaker', 'autocut', 'transcriptsplit', 'mediainject'];
 export const isMain = (n) => MAIN_TYPES.includes(n?.type);
 export const isTool = (n) => TOOL_TYPES.includes(n?.type);
 export const isAttachment = (n) => ATTACH_TYPES.includes(n?.type);
@@ -21,10 +24,13 @@ export const isVideo = (n) => n?.type === 'video' || n?.type === 'scene';
 
 // Which timeline nodes each attachment may hang off.
 // Attachments on the START node are shared with every node; on any other node they are private to that node.
-export const PARENTS = { prompt: ['start', 'video', 'transition', 'voicebox', 'research', 'webcontext'], examples: ['start', 'video', 'transition'], assets: ['start', 'video', 'transition'], skill: ['start', 'video', 'transition', 'voicebox'], context: ['start', 'video', 'transition', 'voicebox', 'research', 'webcontext'], music: ['video'], sfx: ['start', 'video', 'transition'],
-  media: ['video', 'transcribe', 'autocut'], transcript: ['video', 'voicebox', 'research', 'autocut'], brand: ['start', 'video', 'transition'] };
-export const ATTACH_LABEL = { prompt: 'Prompt', examples: 'Examples', assets: 'Assets', skill: 'Skill', context: 'Context', music: 'Background Music', sfx: 'Sound Pack', media: 'Media', transcript: 'Transcript', brand: 'Brand' };
+export const PARENTS = { prompt: ['start', 'video', 'transition', 'scriptwriter', 'research', 'webcontext', 'templategen', 'glbmaker', 'transcriptsplit'], examples: ['start', 'video', 'transition', 'templategen', 'glbmaker'], assets: ['start', 'video', 'transition', 'templategen', 'glbmaker', 'filter'], skill: ['start', 'video', 'transition', 'scriptwriter', 'templategen', 'glbmaker'], context: ['start', 'video', 'transition', 'scriptwriter', 'research', 'webcontext', 'templategen', 'glbmaker'], music: ['video', 'templategen'], sfx: ['start', 'video', 'transition', 'templategen'],
+  media: ['video', 'filter', 'transcribe', 'autocut', 'templategen', 'mediasplit'], transcript: ['video', 'scriptwriter', 'research', 'autocut', 'templategen', 'glbmaker', 'mediasplit', 'transcriptsplit'], brand: ['start', 'video', 'transition', 'templategen'], template: ['video', 'transition', 'templategen'],
+  filter: ['video', 'mediasplit'], mcptool: ['mcpserver'] }; // MCP Tool: only on an MCP Server node. Filter node: hangs off a Video node; a Media node (the video's own picture) or an Assets node (a green-screen element the scene places itself) hangs off the Filter
+export const ATTACH_LABEL = { prompt: 'Prompt', examples: 'Examples', assets: 'Assets', skill: 'Skill', context: 'Context', music: 'Background Track', sfx: 'Sound Pack', media: 'Media', transcript: 'Transcript', brand: 'Brand', template: 'Template', mcptool: 'MCP Tool', filter: 'Filter' };
 
+// Default titles of ToolBox nodes (mirror of TOOL_LABEL in frontend/src/lib/graph.js).
+export const TOOL_LABEL = { scriptwriter: 'Script Writer Agent', voicebox: 'VoiceBox', transcribe: 'Transcribe', research: 'Research Agent', autocut: 'WebAV Autocut Agent', webcontext: 'Web Context Agent', pptx: 'Presentation Parser → Video Nodes', pptemplate: 'Presentation as Template', recorder: 'Recorder', templategen: 'Template Generator Agent', glbmaker: 'GLB Agent', inwebhook: 'Incoming Webhook', outwebhook: 'Outgoing Webhook', mediasplit: 'Media Splitter', mediamerge: 'Media Merger', mediainject: 'Media Injector Agent', transcriptsplit: 'Transcript Splitter Agent', shellcmd: 'Run Shell Command', delay: 'Delay', startup: 'Startup Trigger', variable: 'Variable', compare: 'Comparison Operator', arithmetic: 'Arithmetic Operator', mcpserver: 'MCP Server' };
 export const TRANSITION_LABEL = { fade: 'Fade', slide: 'Slide', wipe: 'Wipe', flip: 'Flip', 'clock-wipe': 'Clock-wipe', cut: 'Hard-cut', custom: 'Custom' };
 export const transitionTitle = (style) => `${TRANSITION_LABEL[style] || 'Fade'} Transition`;
 // User-facing title of a timeline node.
@@ -32,32 +38,63 @@ export function nodeTitle(n) {
   if (!n) return '';
   if (isTransition(n)) return n.data?.titleAuto === false && n.data?.title ? n.data.title : transitionTitle(n.data?.style || 'fade');
   if (isTerminal(n)) return n.type === 'start' ? 'Start' : 'Finish';
+  if (n.type === 'mcptool') return n.data?.name || 'MCP Tool';
+  if (isAttachment(n)) return ATTACH_LABEL[n.type]; // same rules as frontend/src/lib/graph.js nodeTitle
+  if (isTool(n)) return n.data?.title || TOOL_LABEL[n.type] || n.type; // a tool whose title was cleared is not a "Video Node"
   return n.data?.title || 'Video Node';
 }
 
 export const mainNodes = (p) => p.nodes.filter(isMain);
 export function mainEdges(p) {
   const ids = new Set(mainNodes(p).map((n) => n.id));
-  return p.edges.filter((e) => ids.has(e.source) && ids.has(e.target));
+  return p.edges.filter((e) => ids.has(e.source) && ids.has(e.target) && !TRIGGER_OUT.includes(e.sourceHandle)); // trigger wires (Finish -> Start trigger) are not timeline edges
 }
 // attachment nodes connected to `parentId`, in top-to-bottom order
 export function attachmentsOf(p, parentId) {
-  const ids = new Set(p.edges.filter((e) => e.target === parentId).map((e) => e.source));
+  const ids = new Set(p.edges.filter((e) => e.target === parentId && !e.sourceHandle).map((e) => e.source));
   return p.nodes.filter((n) => isAttachment(n) && ids.has(n.id)).sort((a, b) => a.position.y - b.position.y);
 }
 export function parentOf(p, attId) {
-  const e = p.edges.find((x) => x.source === attId);
-  return e ? p.nodes.find((n) => n.id === e.target && (isMain(n) || isTool(n))) || null : null;
+  const e = p.edges.find((x) => x.source === attId && !x.sourceHandle); // an attach edge has no source handle (an MCP Tool's parameter / trigger wires do)
+  return e ? p.nodes.find((n) => n.id === e.target && (isMain(n) || isTool(n) || n.type === 'filter')) || null : null;
 }
+
+// ---- Filter nodes (media → filter → video). Only chroma key for now. Mirror of frontend/src/lib/graph.js.
+// Same four controls as Remotion's colorKey() (@remotion/effects); defaults are the ones its docs list.
+export const CHROMA_DEFAULTS = { keyColor: '#00ff00', similarity: 0.18, smoothness: 0.08, spillSuppression: 0.25 };
+const clamp01 = (v, d) => (Number.isFinite(+v) ? Math.max(0, Math.min(1, +v)) : d);
+export const chromaParams = (d = {}) => ({ keyColor: /^#[0-9a-f]{6}$/i.test(d.keyColor || '') ? d.keyColor.toLowerCase() : CHROMA_DEFAULTS.keyColor, similarity: clamp01(d.similarity, CHROMA_DEFAULTS.similarity), smoothness: clamp01(d.smoothness, CHROMA_DEFAULTS.smoothness), spillSuppression: clamp01(d.spillSuppression, CHROMA_DEFAULTS.spillSuppression) });
+// The Media node a node takes its picture from: attached directly, or through a Filter node (Media -> Filter -> node). -> { media, filter }
+export function sourceMediaOf(p, nodeId) {
+  const atts = attachmentsOf(p, nodeId); const direct = atts.find((a) => a.type === 'media' && a.data?.file); if (direct) return { media: direct, filter: null };
+  for (const f of atts.filter((a) => a.type === 'filter')) { const m = attachmentsOf(p, f.id).find((a) => a.type === 'media' && a.data?.file); if (m) return { media: m, filter: f }; }
+  return { media: null, filter: null };
+}
+// A Media node made by a Media Splitter that has a Filter carries "filterFrom" (that Filter's id): a Video node fed by it is keyed with that Filter too.
+export const mediaFilterOf = (p, media) => (media?.data?.filterFrom ? p.nodes.find((n) => n.id === media.data.filterFrom && n.type === 'filter') || null : null);
+export const filtersOf = (p, videoId) => attachmentsOf(p, videoId).filter((a) => a.type === 'filter');
+// Files of the Assets nodes hanging off an enabled Filter of this video node: keyed footage/images the scene places itself (as opposed to the node's own picture, which comes from the Filter's Media node).
+export const keyedAssetsOf = (p, videoId) => { const f = filtersOf(p, videoId)[0]; return !f || f.data?.enabled === false ? [] : attachmentsOf(p, f.id).filter((a) => a.type === 'assets').flatMap((a) => a.data?.files || []); };
+
+// ToolBox output ports. A tool that produces a sub-node has an "output" port (right side); a sub-node of one of these types has an "input" port (left side).
+// Drawing an edge  tool(output) -> sub-node(input)  means: when the tool finishes, REPLACE that sub-node's content with the new result (no new node).
+// With nothing connected, a new sub-node is created beside the tool, as before. EVERY new tool that makes a sub-node must be listed here.
+export const TOOL_OUTPUTS = { scriptwriter: ['variable'], arithmetic: ['variable'], voicebox: ['media'], mediamerge: ['media'], mediainject: ['media', 'transcript'], transcribe: ['transcript'], autocut: ['transcript'], research: ['context'], webcontext: ['context'], glbmaker: ['assets'], templategen: ['template'], pptemplate: ['assets', 'examples'] };
+export const INPUT_TYPES = [...new Set(Object.values(TOOL_OUTPUTS).flat())];
+export const isOutputEdge = (e) => e?.sourceHandle === 'output';
+// sub-nodes of `type` wired to the tool's output port
+export const outputTargets = (nodes, edges, toolId, type) => { const ids = new Set(edges.filter((e) => e.source === toolId && isOutputEdge(e)).map((e) => e.target)); return nodes.filter((n) => ids.has(n.id) && (!type || n.type === type)); };
 
 // Everything an attachment contributes to a timeline node.
 // Top-level fields (prompt, examples, assets, skills, music, sfx) are what is attached to THIS node only.
 // `shared` is what is attached to the Start node: it reaches every node's context (never another node's own attachments).
 // Plain text of a transcript file (for tool nodes that use it as context).
-const transcriptText = (dir, name) => {
+const transcriptText = (dir, name, win) => { // win: a Transcript node's IN/OUT markers (seconds) -> only that part of the file
+  const marked = Number.isFinite(win?.in) && Number.isFinite(win?.out);
   try {
-    const f = path.join(dir, 'transcripts', path.basename(String(name)));
+    const f = inDir(path.join(dir, 'transcripts'), String(name));
     const raw = fs.readFileSync(f, 'utf8'); const t = parseTranscript(raw, path.extname(f));
+    if (marked && t.segments.length) return t.segments.filter((s) => s.end > win.in && s.start < win.out).map((s) => s.text).join(' ').replace(/\s+/g, ' ').trim().slice(0, 15000);
     return (t.segments.length ? t.segments.map((s) => s.text).join(' ') : raw).replace(/\s+/g, ' ').trim().slice(0, 15000);
   } catch { return ''; }
 };
@@ -67,8 +104,9 @@ const collect = (atts, dir = '', withTranscripts = false) => {
   return {
     prompt: by('prompt').map((a) => a.data?.text?.trim()).filter(Boolean).join('\n\n'),
     links: [...new Set(by('context').flatMap((a) => String(a.data?.urls || '').split(/\s+/).filter((u) => /^https?:\/\//i.test(u))))],
-    context: [...by('context').map((a) => a.data?.text?.trim()), ...(withTranscripts ? by('transcript').map((a) => a.data?.file && `[Transcript: ${a.data.file}]\n${transcriptText(dir, a.data.file)}`) : [])].filter(Boolean).join('\n\n---\n\n'),
+    context: [...by('context').map((a) => a.data?.text?.trim()), ...(withTranscripts ? by('transcript').map((a) => a.data?.file && `[Transcript: ${a.data.file}${Number.isFinite(a.data.in) && Number.isFinite(a.data.out) ? ` ${a.data.in}s–${a.data.out}s` : ''}]\n${transcriptText(dir, a.data.file, a.data)}`) : [])].filter(Boolean).join('\n\n---\n\n'),
     brand: by('brand').map((a) => a.data || {}),
+    templates: by('template').map((a) => a.data || {}),
     contextImages: [...new Set(by('context').flatMap((a) => a.data?.images || []))],
     examples: files('examples'), assets: files('assets'), skills: files('skill'),
     sfx: by('sfx').map((a) => ({ id: a.id, ...a.data })).filter((d) => d.file),          // legacy: one specific file at a time
@@ -76,12 +114,16 @@ const collect = (atts, dir = '', withTranscripts = false) => {
     music: by('music').map((a) => ({ id: a.id, ...a.data })).filter((d) => d.file),
   };
 };
-// Which agents an attachment is sent to: data.agents = explicit list of agent ids; empty/missing = every agent.
+// Which agents an attachment is sent to: data.agents = explicit list of agent ids; empty/missing = every agent; data.isolated = none at all.
 // "lean" (text-only) agents such as the Narrator by default only get the node's own Prompt and any Context; they
 // get anything else (shared prompt, examples, assets, skills…) only when it is explicitly routed to them.
+// agentId PLAYBACK ('*') = what the video itself plays (Background Track / Sound Effect audio): every attachment, whatever agents it is routed to.
+export const PLAYBACK = '*';
 const routed = (a, agentId, lean, shared) => {
+  if (agentId === PLAYBACK) return true; // "Send to agents" only decides what agents are told: the audio still plays
+  if (a.data?.isolated) return false; // "Out of agentic context": hidden from every agent (and tool agent), kept in the project for testing
   if (!agentId) return true;
-  if (agentId === 'voicebox' || agentId === 'tool:research' || agentId === 'tool:webcontext') return a.type === 'context' || a.type === 'transcript' || (a.type === 'skill' && !shared) || (a.type === 'prompt' && !shared); // ToolBox script writer: the node's own Prompt + Context, whatever agents they are routed to
+  if (agentId === 'scriptwriter' || agentId === 'tool:research' || agentId === 'tool:webcontext') return a.type === 'context' || a.type === 'transcript' || (a.type === 'skill' && !shared) || (a.type === 'prompt' && !shared); // ToolBox Script Writer / Research / Context from web: the node's own Prompt + Context, whatever agents they are routed to
   const ag = a.data?.agents;
   if (Array.isArray(ag) && ag.length) return ag.includes(agentId);
   return !lean || a.type === 'context' || (a.type === 'prompt' && !shared);
@@ -98,7 +140,7 @@ export function effective(p, node, agentId, lean = false) {
 export function refPath(projectDirPath, ref) {
   const clean = String(ref).replace(/\\/g, '/');
   if (clean.startsWith('sfx/')) return sfxFile(clean); // built-in SFX library (uisfx)
-  if (clean.startsWith('global/')) return path.join(config.globalDir, path.basename(clean));
+  if (clean.startsWith('global/')) { try { const own = path.join(projectDirPath, 'public', 'global'); const real = fs.existsSync(own) && !fs.lstatSync(own).isSymbolicLink(); return inDir(real ? own : config.globalDir, clean.slice(7)); } catch { return null; } } // a remote render job has the client's Global files as a real folder here // may sit in folders: global/logos/a.png
   const abs = path.resolve(projectDirPath, clean);
   return abs.startsWith(projectDirPath + path.sep) ? abs : null;
 }
@@ -131,6 +173,29 @@ export function migrateGraph(project) {
     if (isTransition(n) && d.titleAuto === undefined) { d.titleAuto = !d.title || d.title === 'Transition' || d.title === transitionTitle(d.style || 'fade'); if (d.titleAuto) d.title = transitionTitle(d.style || 'fade'); changed = true; }
     if (isVideo(n) && (!d.title || d.title === 'New video node')) { d.title = 'Video Node'; changed = true; }
   }
+  // VoiceBox used to write its script AND speak it. Writing moved to a Script Writer node: an old VoiceBox with things to write from gets one,
+  // with its Prompt / Context / Transcript / Skill nodes moved under it, its output in a Variable wired to the VoiceBox's Script input,
+  // its On Finish wired to the VoiceBox's Trigger, and the wires that triggered the VoiceBox now triggering the writer.
+  for (const vb of nodes.filter((n) => n.type === 'voicebox')) {
+    const d = vb.data; if (!('own' in d) && !('target' in d) && !('ctxNodes' in d)) continue; // already the speaking-only VoiceBox
+    const attE = edges.filter((e) => e.target === vb.id && !e.sourceHandle && ['prompt', 'context', 'transcript', 'skill'].includes(nodes.find((n) => n.id === e.source)?.type));
+    const writes = attE.length || (!d.own && (d.target || (d.ctxNodes || []).length));
+    if (writes) {
+      const sw = `${vb.id}-writer`; const v = `${vb.id}-script`;
+      nodes.push({ id: sw, type: 'scriptwriter', position: { x: vb.position.x - 360, y: vb.position.y }, data: { title: TOOL_LABEL.scriptwriter, target: d.target || '', ctxNodes: d.ctxNodes || [], ...(d.model ? { model: d.model } : {}), ...(d.effort ? { effort: d.effort } : {}), script: d.script || '' } });
+      nodes.push({ id: v, type: 'variable', position: { x: vb.position.x - 360, y: vb.position.y + 190 }, data: { title: 'Script', type: 'text', value: d.script || '', madeBy: sw } });
+      edges.forEach((e, i) => { if (attE.includes(e) || (e.target === vb.id && e.targetHandle === 'trigger')) edges[i] = { ...e, target: sw }; }); // what started the VoiceBox now starts the writer (the writer then starts it)
+      edges.push({ id: `e-${sw}-out`, source: sw, sourceHandle: 'output', target: v, targetHandle: 'input' });
+      if (!edges.some((e) => e.target === vb.id && e.targetHandle === 'opt:script')) edges.push({ id: `e-${v}-give`, source: v, sourceHandle: 'value', target: vb.id, targetHandle: 'opt:script' });
+      edges.push({ id: `e-${sw}-finish`, source: sw, sourceHandle: 'finish', target: vb.id, targetHandle: 'trigger' });
+    }
+    for (const k of ['own', 'target', 'ctxNodes', 'model', 'effort', 'loadedRun']) delete d[k];
+    changed = true;
+  }
+  { const OLD = {'scriptwriter': 'Script Writer', 'research': 'Research', 'glbmaker': 'GLB Maker', 'autocut': 'WebAV Autocut', 'transcriptsplit': 'Transcript Splitter', 'webcontext': 'Context from web', 'templategen': 'Template Generator'}; // agent nodes gained "Agent" in their default names: rename the ones still on the old default
+    for (const n of nodes) if (OLD[n.type] && n.data?.title === OLD[n.type] && TOOL_LABEL[n.type] !== OLD[n.type]) { n.data = { ...n.data, title: TOOL_LABEL[n.type] }; changed = true; } }
+  { const mt = new Set(nodes.filter((n) => n.type === 'mcptool').map((n) => n.id)); const keep = edges.filter((e) => !(mt.has(e.source) && e.sourceHandle === 'fail')); // MCP Tools lost their On Fail port: the caller gets the error
+    if (keep.length !== edges.length) { edges.splice(0, edges.length, ...keep); changed = true; } }
   for (const n of nodes) if (n.type === 'sfx' && n.data?.file && upgradeRef(n.data.file) !== n.data.file) { n.data = { ...n.data, file: upgradeRef(n.data.file) }; changed = true; }
   const settings = { ...(project.settings || {}) };
   const legacyMusic = settings.audio?.music;
@@ -143,3 +208,9 @@ export function migrateGraph(project) {
   }
   return { project: changed ? { ...project, nodes, edges, settings } : project, changed };
 }
+
+// ---- Ports (mirror of frontend/src/lib/graph.js)
+// Tool nodes: left "trigger" (in); right "output" (data), "finish" and "fail" (triggers out). Incoming Webhook: right "out:<id>" (data, one per output row) and "receive" (trigger).
+// Start: left "trigger-preview" and "trigger-render".
+export const TRIGGER_OUT = ['finish', 'fail', 'receive', 'preview', 'render', 'true', 'false']; // 'true' / 'false': the Comparison Operator's ports; 'preview' / 'render': the two ports of the Finish node
+export const isTriggerEdge = (e) => TRIGGER_OUT.includes(e?.sourceHandle) && (e?.targetHandle === 'trigger' || String(e?.targetHandle).startsWith('trigger-'));

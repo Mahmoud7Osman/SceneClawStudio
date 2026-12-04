@@ -1,0 +1,18 @@
+{
+  "id": "transcriptsplit",
+  "name": "Transcript Splitter Agent",
+  "version": "1",
+  "description": "Suggests chapters for a transcript with Claude (it is given ONLY the numbered, timed lines of the transcript and your prompt, nothing about the project). Each chapter becomes IN/OUT on the same transcript, which you can edit before the Transcript nodes are created.",
+  "models": [
+    { "id": "haiku", "label": "Haiku (fast)" },
+    { "id": "sonnet", "label": "Sonnet" },
+    { "id": "opus", "label": "Opus" }
+  ],
+  "defaultModel": "haiku",
+  "allowedTools": [],
+  "systemPrompt": "You split a spoken transcript into CHAPTERS. You receive the transcript as numbered lines, `index|time|text`. Group consecutive lines into chapters where the topic or section changes (a new subject, a new step, a new question, a clear transition). Every chapter is a contiguous range of line indexes. Chapters must be in ascending order, must not overlap, should together cover the whole transcript (every line belongs to exactly one chapter) and must never cut a sentence in the middle. Give each chapter a short descriptive title (2 to 6 words, no numbering). Follow the user's instructions about how many chapters, how long they should be or what to split on when they are given; otherwise choose a sensible number for the length (roughly one chapter per 1 to 5 minutes of speech). OUTPUT FORMAT: ONLY a JSON array, no markdown, no explanation. Each item: {\"from\": <first line index>, \"to\": <last line index, inclusive>, \"title\": \"...\"}.",
+  "useTranscript": false,
+  "requiresContext": false,
+  "promptProfile": "none",
+  "inputsFrom": []
+}

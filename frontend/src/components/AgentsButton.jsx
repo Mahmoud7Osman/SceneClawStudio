@@ -7,7 +7,7 @@ const Robot = () => (<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden
 // The agent button on a video / transition node. Click: an agents window opens above the node (same cards the sidebar used to show).
 export default function AgentsButton({ id, type, data }) {
   const { openId, setOpenId, runs } = useContext(AgentsCtx);
-  if (data?.clipId) return null; // SceneFlow clips never invoke agents
+  if (data?.clipId) return null; // SceneClaw clips never invoke agents
   const open = openId === id; const running = runs.some((r) => r.node === id && r.kind === 'agent' && r.status === 'running');
   return (<>
     <button className={`agent-btn nodrag nopan ${open ? 'on' : ''} ${running ? 'busy' : ''}`} title="Agents for this node" aria-expanded={open}

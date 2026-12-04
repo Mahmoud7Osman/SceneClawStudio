@@ -1,22 +1,73 @@
-import React, { useEffect, useState } from 'react';
-import { useSfx, DEFAULT_PACK } from '../lib/sfx.js';
+import React, { useEffect, useRef, useState } from 'react';
+import Icon from './Icon.jsx';
+import { useSfx, DEFAULT_PACK, playPack, packLabel } from '../lib/sfx.js';
 import { api } from '../lib/api.js';
 import { chromiumGpuView, showNvidia, showNvencFinal } from '../lib/hardwareView.js';
-import { refreshAgents, useFilesVersion, bumpFiles } from '../lib/hooks.js';
+import { refreshAgents, useFilesVersion, bumpFiles, useRenderPrefs } from '../lib/hooks.js';
 import { toast } from '../lib/notify.jsx';
+import { copyText } from '../lib/links.js';
 
-export default function SettingsPanel({ project, updateSettings }) {
-  const [sub, setSub] = useState(() => localStorage.getItem('sf.settingsTab') || 'agents');
-  useEffect(() => { localStorage.setItem('sf.settingsTab', sub); }, [sub]);
-  return (<div className="panel">
-    <div className="tabs sub">{[['agents', 'Agents'], ['brand', 'Brand kit'], ['render', 'Render'], ['hardware', 'Hardware'], ['voice', 'Voice'], ['skills', 'Skills']].map(([k, l]) => <button key={k} className={sub === k ? 'on' : ''} onClick={() => setSub(k)}>{l}</button>)}</div>
-    {sub === 'agents' && <><PlanningMode project={project} updateSettings={updateSettings} /><AgentsEditor /></>}
-    {sub === 'brand' && <BrandKit />}
-    {sub === 'skills' && <SkillPacks />}
-    {sub === 'voice' && <VoiceSettings project={project} updateSettings={updateSettings} />}
-    {sub === 'render' && <RenderSettings project={project} updateSettings={updateSettings} />}
-    {sub === 'hardware' && <HardwareSettings project={project} updateSettings={updateSettings} />}
-  </div>);
+import { createPortal } from 'react-dom';
+import './settings-window.css';
+
+// Settings window: a large centred window laid out like Windows Settings (sections on the left, the selected section's settings on the right).
+const SECTIONS = [
+  { group: 'Generation', items: [
+    { id: 'agents', label: 'Agents', icon: 'bot', desc: 'Planning mode and the agents that build your scenes.' },
+    { id: 'skills', label: 'Skills', icon: 'spark', desc: 'Skill packs the agents can follow.' },
+  ] },
+  { group: 'Sound & voice', items: [
+    { id: 'sound', label: 'Sound effects', icon: 'volume', desc: 'The sound pack and effects used in this project.' },
+    { id: 'voice', label: 'Voice', icon: 'mic', desc: 'Narration and speech settings.' },
+  ] },
+  { group: 'System', items: [
+    { id: 'remote', label: 'Remote rendering', icon: 'plug', desc: 'Render on another machine.' },
+  ] },
+];
+const ALL = SECTIONS.flatMap((g) => g.items);
+
+export default function SettingsPanel({ project, updateSettings, onClose }) {
+  const [sub, setSubRaw] = useState(() => { let t = null; try { t = localStorage.getItem('sf.settingsTab'); } catch { /* storage blocked */ } return ALL.some((x) => x.id === t) ? t : 'agents'; }); // Render + Hardware live in the Render dialog
+  const [q, setQ] = useState('');
+  useEffect(() => { try { localStorage.setItem('sf.settingsTab', sub); } catch { /* storage blocked */ } }, [sub]);
+  // an agent being edited with unsaved changes: ask before throwing them away (close, Esc, another section)
+  const dirty = useRef(false);
+  const guard = () => !dirty.current || confirm('Discard your unsaved changes to this agent?');
+  const close = () => { if (guard()) { dirty.current = false; onClose?.(); } };
+  const setSub = (id) => { if (id !== sub && guard()) { dirty.current = false; setSubRaw(id); } };
+  const closeRef = useRef(close); closeRef.current = close;
+  useEffect(() => {
+    const k = (e) => { if (e.key === 'Escape' && !document.querySelector('.modal-bg') && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) closeRef.current(); };
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
+  }, []);
+  const cur = ALL.find((x) => x.id === sub) || ALL[0];
+  const needle = q.trim().toLowerCase();
+  const groups = SECTIONS.map((g) => ({ ...g, items: g.items.filter((x) => !needle || `${x.label} ${x.desc}`.toLowerCase().includes(needle)) })).filter((g) => g.items.length);
+  return createPortal(<div className="sw-overlay" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+    <div className="sw-window" role="dialog" aria-label="Settings">
+      <div className="sw-titlebar"><Icon name="settings" size={16} /><b>Settings</b><span className="grow" /><button className="ghost sw-close" title="Close (Esc)" onClick={close}><Icon name="x" size={14} /></button></div>
+      <div className="sw-body">
+        <nav className="sw-side" aria-label="Settings sections">
+          <div className="sw-search"><Icon name="search" size={14} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a setting" aria-label="Find a setting" /></div>
+          {groups.map((g) => <div key={g.group} className="sw-group"><div className="sw-grouphead">{g.group}</div>
+            {g.items.map((x) => <button key={x.id} className={`sw-nav ${sub === x.id ? 'on' : ''}`} onClick={() => setSub(x.id)}><span className="sw-navico"><Icon name={x.icon} size={16} /></span>{x.label}</button>)}
+          </div>)}
+          {!groups.length && <div className="muted small sw-none">No matching section.</div>}
+          <div className="sw-sidefoot muted small">Project: <b>{project.name || project.id}</b></div>
+        </nav>
+        <main className="sw-main">
+          <header className="sw-pagehead"><span className="sw-pageico"><Icon name={cur.icon} size={22} /></span><div><h2>{cur.label}</h2><div className="muted">{cur.desc}</div></div></header>
+          <div className="sw-content" key={cur.id}>
+            {sub === 'agents' && <><PlanningMode project={project} updateSettings={updateSettings} /><AgentsEditor onDirty={(d) => { dirty.current = d; }} /></>}
+                    {sub === 'skills' && <SkillPacks />}
+            {sub === 'remote' && <RemoteRendering />}
+            {sub === 'voice' && <VoiceSettings project={project} updateSettings={updateSettings} />}
+            {sub === 'sound' && <div className="form"><div className="hint info">Frame rate, quality, file size, format, render threads and GPU options live in the <b>Render video</b> dialog (toolbar).</div><SfxSettings project={project} updateSettings={updateSettings} /></div>}
+          </div>
+        </main>
+      </div>
+    </div>
+  </div>, document.body);
 }
 
 // ---- Visual Design Agent planning mode (per project) ------------------------------------------------------
@@ -32,11 +83,16 @@ function PlanningMode({ project, updateSettings }) {
 const BLANK = { id: '', name: '', version: '1', description: '', stage: 3, enabled: true, models: [{ id: 'sonnet', label: 'Sonnet' }], defaultModel: 'sonnet', allowedTools: ['Read'], permissionMode: 'default', producesScene: false, systemPrompt: '' };
 const MODEL_PRESETS = [{ id: 'haiku', label: 'Haiku' }, { id: 'sonnet', label: 'Sonnet' }, { id: 'opus', label: 'Opus' }];
 
-function AgentsEditor() {
+function AgentsEditor({ onDirty }) {
   const [list, setList] = useState([]); const [meta, setMeta] = useState({ tools: [], permissionModes: [] });
-  const [edit, setEdit] = useState(null); const [isNew, setIsNew] = useState(false); const [err, setErr] = useState('');
-  const load = () => api.agentsFull().then(setList);
-  useEffect(() => { load(); api.agentsMeta().then(setMeta); }, []);
+  const [edit, setEditRaw] = useState(null); const [err, setErr] = useState('');
+  const orig = useRef(null); // the agent as it was opened, to tell unsaved edits apart
+  const setEdit = (v) => { if (typeof v !== 'function') orig.current = v ? JSON.stringify(v) : null; setEditRaw(v); };
+  const dirty = !!edit && JSON.stringify(edit) !== orig.current;
+  useEffect(() => { onDirty?.(dirty); }, [dirty]);
+  useEffect(() => () => onDirty?.(false), []);
+  const load = () => api.agentsFull().then(setList).catch((e) => setErr(e.message));
+  useEffect(() => { load(); api.agentsMeta().then(setMeta).catch((e) => setErr(e.message)); }, []);
   const save = async () => {
     setErr('');
     try { await api.saveAgent(edit); toast('Agent saved', `${edit.name} is available everywhere.`); setEdit(null); load(); refreshAgents(); } catch (e) { setErr(e.message); }
@@ -45,14 +101,14 @@ function AgentsEditor() {
     if (!confirm(a.overridden ? `Reset "${a.name}" to its built-in version?` : `Delete agent "${a.name}"?`)) return;
     try { await api.deleteAgent(a.id); setEdit(null); load(); refreshAgents(); } catch (e) { setErr(e.message); }
   };
-  const toggle = async (a) => { await api.saveAgent({ ...a, enabled: !a.enabled }); load(); refreshAgents(); };
+  const toggle = async (a) => { setErr(''); try { await api.saveAgent({ ...a, enabled: !a.enabled }); load(); refreshAgents(); } catch (e) { setErr(e.message); } };
   const set = (patch) => setEdit((e) => ({ ...e, ...patch }));
 
   if (edit) return (<div className="form">
-    <div className="row"><button className="ghost" onClick={() => setEdit(null)}>← Agents</button><b className="grow">{isNew ? 'New agent' : edit.name}</b></div>
-    {edit.builtIn && <div className="hint info small">Built-in agent: saving stores your version in your SceneFlow data folder (agents/) and overrides it. You can reset it later.</div>}
+    <div className="row"><button className="ghost" onClick={() => (!dirty || confirm('Discard your unsaved changes to this agent?')) && setEdit(null)}>← Agents</button><b className="grow">{edit.name}</b></div>
+    {edit.builtIn && <div className="hint info small">Built-in agent: saving stores your version in your SceneClaw data folder (agents/) and overrides it. You can reset it later.</div>}
     <div className="row">
-      <label className="grow">ID<input value={edit.id} disabled={!isNew} placeholder="e.g. copywriter" onChange={(e) => set({ id: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') })} /></label>
+      <label className="grow">ID<input value={edit.id} disabled readOnly /></label>
       <label style={{ width: 70 }}>Version<input value={edit.version} onChange={(e) => set({ version: e.target.value })} /></label>
       <label style={{ width: 70 }} title="Pipeline order: lower stages run first; same stage = side by side">Stage<input type="number" min="0" max="99" value={edit.stage} onChange={(e) => set({ stage: +e.target.value })} /></label>
     </div>
@@ -60,10 +116,10 @@ function AgentsEditor() {
     <label>Description<input value={edit.description} onChange={(e) => set({ description: e.target.value })} /></label>
     <h4>Models</h4>
     {edit.models.map((m, i) => (<div key={i} className="row">
-      <input className="grow" value={m.id} placeholder="model id / alias" onChange={(e) => set({ models: edit.models.map((x, k) => (k === i ? { ...x, id: e.target.value } : x)) })} />
+      <input className="grow" value={m.id} placeholder="model id / alias" onChange={(e) => set({ models: edit.models.map((x, k) => (k === i ? { ...x, id: e.target.value } : x)), ...(edit.defaultModel === m.id ? { defaultModel: e.target.value } : {}) })} />
       <input className="grow" value={m.label} placeholder="label" onChange={(e) => set({ models: edit.models.map((x, k) => (k === i ? { ...x, label: e.target.value } : x)) })} />
       <label className="check" title="Default"><input type="radio" checked={edit.defaultModel === m.id} onChange={() => set({ defaultModel: m.id })} />default</label>
-      <button className="mini ghost" disabled={edit.models.length < 2} onClick={() => set({ models: edit.models.filter((_, k) => k !== i) })}>✕</button>
+      <button className="mini ghost" disabled={edit.models.length < 2} onClick={() => set({ models: edit.models.filter((_, k) => k !== i) })}><Icon name="x" /></button>
     </div>))}
     <div className="row">{MODEL_PRESETS.filter((p) => !edit.models.some((m) => m.id === p.id)).map((p) => <button key={p.id} className="mini" onClick={() => set({ models: [...edit.models, p] })}>+ {p.label}</button>)}
       <button className="mini" onClick={() => set({ models: [...edit.models, { id: '', label: '' }] })}>+ custom</button></div>
@@ -73,14 +129,14 @@ function AgentsEditor() {
     <div className="row">
       <label className="grow">Permission mode<select value={edit.permissionMode || 'default'} onChange={(e) => set({ permissionMode: e.target.value })}>{meta.permissionModes.map((p) => <option key={p}>{p}</option>)}</select></label>
       <label title="Global skills (Files → Global, .md) this agent always receives, without attaching a Skill node. The agent reads the linked reference files on demand.">Always-applied skills (comma-separated)
-        <input value={(edit.autoSkills || []).join(', ')} placeholder="global/remotion-best-practices.md" onChange={(e) => set({ autoSkills: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} /></label>
+        <ListInput value={edit.autoSkills || []} placeholder="global/remotion-best-practices.md" onChange={(autoSkills) => set({ autoSkills })} /></label>
       <label className="check" title="Writes src/scenes/<node>.tsx — compile-checked, versioned, used in the video"><input type="checkbox" checked={!!edit.producesScene} onChange={(e) => set({ producesScene: e.target.checked })} />Produces the scene</label>
       <label className="check"><input type="checkbox" checked={edit.enabled !== false} onChange={(e) => set({ enabled: e.target.checked })} />Enabled</label>
     </div>
     <label>System prompt<textarea rows={12} value={edit.systemPrompt} onChange={(e) => set({ systemPrompt: e.target.value })} /></label>
     {err && <div className="err">{err}</div>}
     <div className="row"><button className="primary grow" onClick={save}>Save agent</button>
-      {!isNew && (!edit.builtIn || edit.overridden) && <button className="danger" onClick={() => remove(edit)}>{edit.overridden ? 'Reset to built-in' : 'Delete'}</button>}</div>
+      {(!edit.builtIn || edit.overridden) && <button className="danger" onClick={() => remove(edit)}>{edit.overridden ? 'Reset to built-in' : 'Delete'}</button>}</div>
   </div>);
 
   return (<>
@@ -89,96 +145,37 @@ function AgentsEditor() {
       <span className="chip">{a.stage}</span>
       <div className="grow"><b>{a.name}</b> <span className="muted small">{a.key}{a.builtIn ? (a.overridden ? ' · built-in (customized)' : ' · built-in') : ' · custom'}{a.producesScene ? ' · scene' : ''}</span></div>
       <label className="check" title="Enabled"><input type="checkbox" checked={a.enabled !== false} onChange={() => toggle(a)} /></label>
-      <button className="mini" onClick={() => { setIsNew(false); setEdit({ ...BLANK, ...a, permissionMode: a.permissionMode || 'default' }); }}>edit</button>
+      <button className="mini" onClick={() => { setEdit({ ...BLANK, ...a, permissionMode: a.permissionMode || 'default' }); }}>edit</button>
     </li>))}</ul>
     {err && <div className="err">{err}</div>}
-    <button onClick={() => { setIsNew(true); setEdit({ ...BLANK }); }}>+ New agent</button>
   </>);
 }
 
-// ---- Brand kit ----------------------------------------------------------------------------------------
-function BrandKit() {
-  const [b, setB] = useState(null); const [images, setImages] = useState([]); const fv = useFilesVersion(); const [dirty, setDirty] = useState(false);
-  useEffect(() => { api.brand().then(setB); }, []);
-  useEffect(() => { api.files('global').then((f) => setImages(f.filter((x) => /\.(png|jpe?g|svg|webp|gif)$/i.test(x.name)))); }, [fv]);
-  if (!b) return <div className="spinner" />;
-  const set = (patch) => { setB({ ...b, ...patch }); setDirty(true); };
-  const save = async () => { setB(await api.saveBrand(b)); setDirty(false); toast('Brand kit saved', 'Every agent will follow it from now on.'); };
-  return (<div className="form">
-    <div className="muted small">Shared by all projects and given to every agent. Stored in your SceneFlow data folder (global/brand.json).</div>
-    <label className="check"><input type="checkbox" checked={b.enabled} onChange={(e) => set({ enabled: e.target.checked })} />Give the brand kit to agents</label>
-    <label>Brand name<input value={b.name} onChange={(e) => set({ name: e.target.value })} /></label>
-    <h4>Colors</h4>
-    <div className="swatches">{b.colors.map((c, i) => (<div key={i} className="swatch">
-      <input type="color" value={c.value} onChange={(e) => set({ colors: b.colors.map((x, k) => (k === i ? { ...x, value: e.target.value } : x)) })} />
-      <input value={c.name} placeholder="name" onChange={(e) => set({ colors: b.colors.map((x, k) => (k === i ? { ...x, name: e.target.value } : x)) })} />
-      <button className="mini ghost" onClick={() => set({ colors: b.colors.filter((_, k) => k !== i) })}>✕</button>
-    </div>))}<button className="mini" onClick={() => set({ colors: [...b.colors, { name: '', value: '#7c5cff' }] })}>+ color</button></div>
-    <div className="row">
-      <label className="grow">Heading font<input value={b.fonts.heading} placeholder="e.g. Montserrat" onChange={(e) => set({ fonts: { ...b.fonts, heading: e.target.value } })} /></label>
-      <label className="grow">Body font<input value={b.fonts.body} placeholder="e.g. Inter" onChange={(e) => set({ fonts: { ...b.fonts, body: e.target.value } })} /></label>
-    </div>
-    <div className="muted small">Google Fonts names work out of the box.</div>
-    <h4>Logo (from Global files)</h4>
-    <div className="thumbs">{images.map((f) => (<div key={f.name} className={`thumb ${b.logo === `global/${f.name}` ? 'on' : ''}`} title={f.name} onClick={() => set({ logo: b.logo === `global/${f.name}` ? '' : `global/${f.name}` })}>
-      <img src={`/media/global/${f.name}`} /></div>))}{!images.length && <span className="muted small">Upload a logo in Files → Global.</span>}</div>
-    <label>Guidelines for agents<textarea rows={4} value={b.notes} placeholder="Tone, do's and don'ts, logo placement, motion style…" onChange={(e) => set({ notes: e.target.value })} /></label>
-    <button className="primary" disabled={!dirty} onClick={save}>{dirty ? 'Save brand kit' : 'Saved'}</button>
-  </div>);
+// A comma-separated list field: keeps the typed text (a trailing comma or space) and only re-reads the list when it changes from outside.
+const splitList = (t) => t.split(',').map((x) => x.trim()).filter(Boolean);
+function ListInput({ value, onChange, ...rest }) {
+  const [text, setText] = useState(value.join(', '));
+  const key = value.join('\n');
+  useEffect(() => { setText((t) => (splitList(t).join('\n') === key ? t : value.join(', '))); }, [key]);
+  return <input {...rest} value={text} onChange={(e) => { setText(e.target.value); onChange(splitList(e.target.value)); }} />;
 }
 
-// Sound packs: the default for the whole project (a Sound Pack node on Start or on a node overrides it).
-function SfxSettings({ project, updateSettings }) {
-  const sfx = useSfx(); const s = { pack: sfx?.defaultPack || DEFAULT_PACK, agents: true, ...(project.settings?.sfx || {}) };
-  const set = (patch) => updateSettings({ sfx: { ...s, ...patch } });
-  if (!sfx?.available) return <div className="hint small">No sound library found — run <code>node core/sfx/bake-sensory-ui.mjs</code> in the project.</div>;
-  const pack = sfx.packs.some((p) => p.id === s.pack) ? s.pack : (s.pack && sfx.packs.some((p) => p.id === `uisfx/${s.pack}`) ? `uisfx/${s.pack}` : sfx.defaultPack);
-  return (<>
-    <h4>Sound effects</h4>
-    <label>Default sound pack<select value={pack} onChange={(e) => set({ pack: e.target.value })}>
-      {[...new Set(sfx.packs.map((p) => p.providerLabel))].map((g) => <optgroup key={g} label={g}>{sfx.packs.filter((p) => p.providerLabel === g).map((p) => <option key={p.id} value={p.id}>{p.label} — {p.description}</option>)}</optgroup>)}</select></label>
-    <label className="check"><input type="checkbox" checked={s.agents !== false} onChange={(e) => set({ agents: e.target.checked })} /> Let the agents add sound effects from the pack when prompts ask for them</label>
-    <div className="muted small">Libraries: <a href="https://www.sensory-ui.com" target="_blank" rel="noreferrer">Sensory UI</a> (default, MIT) and <a href="https://uisfx.com" target="_blank" rel="noreferrer">uisfx</a> (CC0). Add a <b>Sound Pack</b> node to Start to use another pack for everything, or to one node to override it there.</div>
-  </>);
-}
-
-// ---- Render settings (per project) --------------------------------------------------------------------
-const RES = [['', 'Same as source video'], ['3840x2160', '4K UHD 3840×2160'], ['1920x1080', 'Full HD 1920×1080'], ['1280x720', 'HD 1280×720'], ['1080x1920', 'Vertical 1080×1920'], ['1080x1080', 'Square 1080×1080'], ['custom', 'Custom…']];
-function RenderSettings({ project, updateSettings }) {
-  const r = { width: null, height: null, fps: null, crf: 18, concurrency: null, ...(project.settings?.render || {}) };
-  const set = (patch) => updateSettings({ render: { ...r, ...patch } });
-  const res = r.width ? (RES.some(([k]) => k === `${r.width}x${r.height}`) ? `${r.width}x${r.height}` : 'custom') : '';
-  const [custom, setCustom] = useState(res === 'custom');
-  const pick = (v) => { if (v === 'custom') { setCustom(true); set({ width: r.width || 1920, height: r.height || 1080 }); return; } setCustom(false); const [w, h] = v ? v.split('x').map(Number) : [null, null]; set({ width: w, height: h }); };
-  const quality = r.crf <= 15 ? 'Very high' : r.crf <= 20 ? 'High' : r.crf <= 25 ? 'Medium' : 'Low';
-  return (<div className="form">
-    <div className="muted small">Applies to this project's renders (and the live preview). Use “Draft quality” on the Video tab for fast iterations.</div>
-    <div className="hint info">Aspect ratio and resolution are set on the <b>Start</b> node (select it on the canvas, “Video format”).{r.width ? ` This project also has a saved size of ${r.width}×${r.height}, used only until Start sets a format.` : ''}</div>
-    <label>Frame rate<select value={r.fps || ''} onChange={(e) => set({ fps: e.target.value ? +e.target.value : null })}>
-      <option value="">Same as source video</option>{[24, 25, 30, 50, 60].map((f) => <option key={f} value={f}>{f} fps</option>)}</select></label>
-    <label>Quality: {quality} (CRF {r.crf})<input type="range" min="12" max="32" value={r.crf} onChange={(e) => set({ crf: +e.target.value })} /></label>
-    <div className="muted small">Lower CRF = better quality, bigger file.</div>
-    <SfxSettings project={project} updateSettings={updateSettings} />
-    <label>Render threads<select value={r.concurrency || ''} onChange={(e) => set({ concurrency: e.target.value ? +e.target.value : null })}>
-      <option value="">Automatic</option>{[1, 2, 4, 6, 8, 12, 16].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
-  </div>);
-}
-
-// ---- Hardware acceleration (per project) -----------------------------------------------------------------
-function HardwareSettings({ project, updateSettings }) {
-  const h = { gpuChromium: false, gpuEncode: false, nvencFinal: false, ...(project.settings?.hardware || {}) };
-  const set = (patch) => updateSettings({ hardware: { ...h, ...patch } });
+// ---- Hardware acceleration (app-wide: the same in every project) -----------------------------------------------------------------
+export function HardwareSettings({ project, updateSettings }) {
+  const [prefs, savePref] = useRenderPrefs(); // app-wide, not per project
+  const h = { gpuChromium: false, gpuEncode: false, nvencFinal: false, ...(prefs?.hardware || {}) };
+  const set = (patch) => savePref('hardware', { ...h, ...patch });
   const [info, setInfo] = useState(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
-  const check = async (refresh) => { setBusy(true); setErr(''); try { setInfo(await fetch(`/api/hardware${refresh ? '?refresh=1' : ''}`).then((r) => r.json())); } catch (e) { setErr(e.message); } finally { setBusy(false); } };
+  const check = async (refresh) => { setBusy(true); setErr(''); try { const r = await fetch(`/api/hardware${refresh ? '?refresh=1' : ''}`); const j = await r.json().catch(() => ({})); if (!r.ok || !j.gpu) throw new Error(j.error || r.statusText || `HTTP ${r.status}`); setInfo(j); } catch (e) { setErr(e.message); } finally { setBusy(false); } };
   const [compat, setCompat] = useState(null); const [prep, setPrep] = useState(false); const [cerr, setCerr] = useState('');
-  const loadCompat = () => fetch('/api/hardware/nvenc-compat').then((r) => r.json()).then(setCompat).catch(() => {});
+  const loadCompat = () => fetch('/api/hardware/nvenc-compat').then((r) => (r.ok ? r.json() : null)).then((j) => j && setCompat(j)).catch(() => {});
   const prepare = async () => { setPrep(true); setCerr(''); try { const r = await fetch('/api/hardware/nvenc-compat/prepare', { method: 'POST' }); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.statusText); setCompat(j); } catch (e) { setCerr(e.message); } finally { setPrep(false); } };
   useEffect(() => { check(false); loadCompat(); }, []);
   const nv = info?.systemFfmpeg?.test?.state === 'ok';
   const view = chromiumGpuView(info); const nvidia = showNvidia(info); const nvFinal = showNvencFinal(info);
-  const Row = ({ ok, label, detail }) => (<div className={`hw-row ${ok === true ? 'ok' : ok === false ? 'no' : ''}`}><span className="hw-dot">{ok === true ? '✓' : ok === false ? '✕' : '–'}</span><span><b>{label}</b>{detail && <small>{detail}</small>}</span></div>);
+  const Row = ({ ok, label, detail }) => (<div className={`hw-row ${ok === true ? 'ok' : ok === false ? 'no' : ''}`}><span className="hw-dot">{ok === true ? <Icon name="check" /> : ok === false ? <Icon name="x" /> : '–'}</span><span><b>{label}</b>{detail && <small>{detail}</small>}</span></div>);
   return (<div className="form">
-    <div className="muted small">Settings for this project's renders. All options are <b>off by default</b>: the default path (CPU) is the one that always works.</div>
+    <div className="muted small">Settings for every render, in every project (saved once for the whole app). All options are <b>off by default</b>: the default path (CPU) is the one that always works.</div>
 
     <div className="grp">
       <div className="grp-t">Chromium — drawing the frames</div>
@@ -197,7 +194,7 @@ function HardwareSettings({ project, updateSettings }) {
       <div className="hw-compat">
         <div className="hw-compat-t"><span>Compatibility folder</span><button className="mini" disabled={prep || !nv} onClick={prepare}>{prep ? 'Preparing…' : compat?.prepared ? '↻ Rebuild' : 'Prepare now'}</button></div>
         <code className="hw-path">{compat?.dir || '…/nvenv_compatibility'}</code>
-        {compat?.ready && <div className="fhelp">Ready · {compat.ffmpegVersion?.replace(/ Copyright.*/, '')} copied from the system · zscale ✓ · NVENC test ✓{compat.stale ? ' · the system ffmpeg changed since: it is rebuilt before the next NVENC render' : ''}</div>}
+        {compat?.ready && <div className="fhelp">Ready · {compat.ffmpegVersion?.replace(/ Copyright.*/, '')} copied from the system · zscale OK · NVENC test OK{compat.stale ? ' · the system ffmpeg changed since: it is rebuilt before the next NVENC render' : ''}</div>}
         {compat?.prepared && !compat.ready && <div className="err">Not usable: {compat.error || 'verification failed'}</div>}
         {!compat?.prepared && <div className="fhelp">Not built yet. It is built (about a second, 23 MB) automatically before the first NVENC render, or press Prepare now. It holds Remotion's compositor and a <b>copy</b> of the system ffmpeg/ffprobe, so Remotion never touches /usr/bin.</div>}
         {cerr && <div className="err">{cerr}</div>}
@@ -212,7 +209,7 @@ function HardwareSettings({ project, updateSettings }) {
       {info && <div className="hw">
         {nvidia && <Row ok={info.gpu.found} label={info.gpu.found ? info.gpu.name : 'No NVIDIA GPU found'} detail={info.gpu.found ? `driver ${info.gpu.driver} · ${info.gpu.usedMB ?? '?'} / ${info.gpu.memoryMB ?? '?'} MiB in use` : info.gpu.detail} />}
         {view && <Row ok={view.row.ok} label={view.row.label} detail={view.row.detail} />}
-        {nvidia && <Row ok={nv} label="System ffmpeg · NVENC" detail={info.systemFfmpeg.test.state === 'ok' ? `H.264 ${info.systemFfmpeg.nvenc.h264 ? '✓' : '✕'} · HEVC ${info.systemFfmpeg.nvenc.hevc ? '✓' : '✕'} · AV1 ${info.systemFfmpeg.nvenc.av1 ? '✓' : '✕'} — ${info.systemFfmpeg.test.detail}` : info.systemFfmpeg.test.detail} />}
+        {nvidia && <Row ok={nv} label="System ffmpeg · NVENC" detail={info.systemFfmpeg.test.state === 'ok' ? `H.264 ${info.systemFfmpeg.nvenc.h264 ? 'yes' : 'no'} · HEVC ${info.systemFfmpeg.nvenc.hevc ? 'yes' : 'no'} · AV1 ${info.systemFfmpeg.nvenc.av1 ? 'yes' : 'no'} — ${info.systemFfmpeg.test.detail}` : info.systemFfmpeg.test.detail} />}
         {nvidia && <Row ok={info.remotionFfmpeg.nvenc} label="Remotion's bundled ffmpeg" detail={info.remotionFfmpeg.nvenc ? 'has NVENC' : `CPU only (${info.remotionFfmpeg.encoders.join(', ') || 'libx264'}), no NVENC`} />}
         {nvidia && <Row ok={info.remotion.nvencSupport} label={`Remotion ${info.remotion.version || '?'} · hardware encoding`} detail={info.remotion.nvencSupport ? 'this version can use NVENC' : 'this version cannot ask for NVENC by itself (newer releases can). The experimental option above works around it with the compatibility folder.'} />}
       </div>}
@@ -229,11 +226,49 @@ function HardwareSettings({ project, updateSettings }) {
   </div>);
 }
 
+// ---- Sound effects (per project): the pack agents use when no Sound Pack node chooses one, and whether agents add sounds at all ----
+function SfxSettings({ project, updateSettings }) {
+  const sfx = useSfx(); const cur = project.settings?.sfx || {};
+  const set = (patch) => updateSettings({ sfx: { ...cur, ...patch } });
+  if (!sfx) return <div className="muted small">Loading…</div>;
+  if (!sfx.available) return <div className="muted small">No sound library found. Run <code>node core/sfx/bake-sensory-ui.mjs</code> (Sensory UI) or <code>npm install uisfx</code> in core/.</div>;
+  const pack = cur.pack || DEFAULT_PACK; const groups = [...new Set(sfx.packs.map((p) => p.providerLabel))];
+  return (<>
+    <label className="check"><input type="checkbox" checked={cur.agents !== false} onChange={(e) => set({ agents: e.target.checked })} /> <b>Let the agents add sound effects</b></label>
+    <div className="muted small">The project's default pack. A Sound Pack node on a node (or on Start) overrides it.</div>
+    {groups.map((g) => (<div key={g}>
+      <div className="menu-group">{g}</div>
+      <div className="sfx-list">{sfx.packs.filter((p) => p.providerLabel === g).map((p) => (
+        <div key={p.id} className={`skill-row ${pack === p.id ? 'on' : ''}`} onClick={() => set({ pack: p.id })} title={p.bestFor}>
+          <button className="mini" title="Listen: tap → success → complete" onClick={(e) => { e.stopPropagation(); playPack(p.id); }}><Icon name="play" /></button>
+          <span className="grow"><b>{p.label}</b> <span className="muted small">{p.description}</span></span>{pack === p.id && <span><Icon name="check" /></span>}</div>))}</div>
+    </div>))}
+    <div className="muted small">Default: {packLabel(sfx, pack)}.</div>
+  </>);
+}
+
 // ---- Voice (ToolBox → VoiceBox) -------------------------------------------------------------------------
 function VoiceSettings({ project, updateSettings }) {
   const mode = project.settings?.voice?.mode === 'claude' ? 'claude' : 'direct';
   const set = (m) => updateSettings({ voice: { ...(project.settings?.voice || {}), mode: m } });
+  const [ep, setEp] = useState(null); const [status, setStatus] = useState(''); const [busy, setBusy] = useState(false);
+  useEffect(() => { api.voiceboxConfig().then(setEp).catch((e) => setStatus(e.message)); }, []);
+  const saveTest = async () => {
+    setBusy(true); setStatus('');
+    try {
+      const saved = await api.saveVoiceboxConfig({ host: ep.host, port: ep.port }); setEp((o) => ({ ...o, ...saved }));
+      const r = await api.voiceboxProfiles();
+      setStatus(r.ok ? `Connected to ${r.url} · ${r.profiles.length} voice profile${r.profiles.length === 1 ? '' : 's'}` : `Saved, but Voicebox is not reachable at ${r.url}: ${r.error}`);
+    } catch (e) { setStatus(e.message); } finally { setBusy(false); }
+  };
   return (<div className="form">
+    {ep && (<section className="agent"><header><i><Icon name="plug" /></i><div><b>Voicebox server</b><div className="muted small">Where Voicebox runs. Applies to every project and takes effect on the next call (no restart). Defaults: {ep.defaults.host}:{ep.defaults.port}. In Docker use host.docker.internal for a Voicebox on the host.</div></div></header>
+      <div className="row"><label className="grow">Host<input value={ep.host} placeholder={ep.defaults.host} onChange={(e) => setEp({ ...ep, host: e.target.value })} /></label>
+        <label style={{ width: 110 }}>Port<input type="number" min="1" max="65535" value={ep.port} placeholder={String(ep.defaults.port)} onChange={(e) => setEp({ ...ep, port: e.target.value })} /></label></div>
+      <div className="row"><button className="primary" disabled={busy} onClick={saveTest}>{busy ? 'Testing…' : 'Save & test'}</button>
+        <button disabled={busy} onClick={() => setEp({ ...ep, host: ep.defaults.host, port: ep.defaults.port })}>Reset to default</button></div>
+      {status && <div className={`small ${status.startsWith('Connected') ? '' : 'err'}`}>{status}</div>}
+    </section>)}
     <div className="muted small">How “Generate Speech in VoiceBox” talks to Voicebox (this project). The audio is imported into your project files either way.</div>
     <label>Import the generated audio into<select value={project.settings?.voice?.importTo === 'assets' ? 'assets' : 'videos'} onChange={(e) => updateSettings({ voice: { ...(project.settings?.voice || {}), importTo: e.target.value } })}>
       <option value="videos">Files → Media (default: usable as a node's source and transcribable)</option><option value="assets">Files → Assets (a file the scenes may use)</option></select></label>
@@ -261,15 +296,37 @@ function SkillPacks() {
     <div className="row"><button className="primary" disabled={!!busy || !installed.length} onClick={check}>{busy === 'check' ? 'Checking…' : 'Check for skills update'}</button></div>
     {err && <div className="err pre">{err}</div>}
     {(d?.catalog || []).map((c) => { const s = installed.find((x) => x.id === c.id); return (
-      <section key={c.id} className="agent"><header><i>🧩</i><div><b>{c.title}</b> <span className="muted small">{c.repo}</span><div className="muted small">{c.description}</div></div></header>
+      <section key={c.id} className="agent"><header><i><Icon name="puzzle" /></i><div><b>{c.title}</b> <span className="muted small">{c.repo}</span><div className="muted small">{c.description}</div></div></header>
         {s ? (<>
           <div className="small">Installed {s.entries.length} skills{s.version ? ` · v${s.version}` : ''} · commit <code>{s.sha.slice(0, 7)}</code> · updated {when(s.updatedAt)}</div>
           <div className="small muted">Last checked {when(s.checkedAt)}{s.checkError ? ` — ${s.checkError}` : ''}</div>
-          {s.updateAvailable && <div className="hint info">⬆ Update available (<code>{s.latestSha.slice(0, 7)}</code>)</div>}
+          {s.updateAvailable && <div className="hint info"><Icon name="upload" /> Update available (<code>{s.latestSha.slice(0, 7)}</code>)</div>}
           <details className="plain"><summary>{s.entries.length} skills in this pack</summary><ul className="cards">{s.entries.map((e) => <li key={e}><span className="grow small">{e}</span></li>)}</ul>{s.skipped?.length > 0 && <div className="muted small">Skipped (name already used by one of your files): {s.skipped.join(', ')}</div>}</details>
           <div className="row"><button className={s.updateAvailable ? 'primary grow' : 'grow'} disabled={!!busy} onClick={() => run(`u-${c.id}`, () => api.installSkillSource(c.id), () => toast('Skills updated', c.title))}>{busy === `u-${c.id}` ? 'Updating…' : s.updateAvailable ? 'Update now' : 'Reinstall'}</button>
             <button className="danger" disabled={!!busy} onClick={() => confirm(`Remove ${c.title}?`) && run(`r-${c.id}`, () => api.removeSkillSource(c.id))}>Remove</button></div>
         </>) : <button className="primary" disabled={!!busy} onClick={() => run(`i-${c.id}`, () => api.installSkillSource(c.id), () => toast('Skills installed', `${c.title} → global skills`))}>{busy === `i-${c.id}` ? 'Downloading…' : 'Install'}</button>}
       </section>); })}
+  </div>);
+}
+
+// ---- Remote rendering: let other SceneClaw instances render on THIS computer (their "Remote Rendering" box) ------
+function RemoteRendering() {
+  const [c, setC] = useState(null); const [err, setErr] = useState(''); const [copied, setCopied] = useState(false);
+  const load = () => fetch('/api/remote-render').then((x) => x.json()).then(setC).catch((e) => setErr(e.message));
+  useEffect(() => { load(); }, []);
+  const put = async (accept) => { setErr(''); try { const r = await fetch('/api/remote-render', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ accept }) }); const j = await r.json(); if (!r.ok) throw new Error(j.error); setC(j); } catch (e) { setErr(e.message); } };
+  if (!c) return <div className="form muted small">Loading…</div>;
+  return (<div className="form">
+    <div className="hint info">Lets another SceneClaw send its project here as a ZIP and have <b>this</b> computer render it (its media, assets and render settings come in the ZIP), then take the finished video back. To use another computer for your own renders, open <b>Render video</b> and tick <b>Remote Rendering</b>.</div>
+    <label className="check"><input type="checkbox" checked={!!c.accept.enabled} onChange={(e) => put({ enabled: e.target.checked })} /> <b>Accept remote renders</b> on port {c.port}</label>
+    {c.accept.enabled && <>
+      <div className="muted small">{c.listening ? <>Listening on port <b>{c.port}</b> on every network interface of this computer. Give the other SceneClaw this computer's address and the token below.</> : c.error ? <span className="err" style={{ margin: 0 }}>Not listening: {c.error}</span> : 'Starting…'}</div>
+      <label className="small muted">Access token</label>
+      <div className="row"><input readOnly value={c.accept.token} onFocus={(e) => e.target.select()} style={{ fontFamily: 'ui-monospace, Menlo, monospace' }} />
+        <button type="button" className="mini" onClick={async () => { if (!(await copyText(c.accept.token))) return toast('Could not copy the token', 'Select it and copy it by hand.', 'error'); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>{copied ? 'Copied' : 'Copy'}</button>
+        <button type="button" className="mini" title="Makes the old token stop working" onClick={() => put({ regenerate: true })}>New token</button></div>
+      <div className="hint warn">A remote project can contain code (its generated scenes run while rendering) and is sent without encryption. Only share the token with computers you trust, and use this on a private network or through a VPN / SSH tunnel, never open to the internet.</div>
+    </>}
+    {err && <div className="err">{err}</div>}
   </div>);
 }

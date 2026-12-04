@@ -1,0 +1,25 @@
+.te { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.te-player { display: flex; flex-direction: column; gap: 6px; }
+.te-player video { width: 100%; max-height: 220px; background: #000; border-radius: 6px; }
+.te-player video.audio-only { height: 40px; }
+.te-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.te-body { max-height: 46vh; overflow: auto; padding: 10px 12px; border: 1px solid var(--line, #2c3138); border-radius: 8px; line-height: 2; font-size: 15px; user-select: none; }
+.te-line { display: block; margin: 0 0 4px; }
+.te-time { font: 11px ui-monospace, monospace; opacity: .5; margin-right: 8px; cursor: pointer; }
+.te-time:hover { opacity: 1; }
+.tw { display: inline-block; padding: 0 3px; margin: 0 1px; border-radius: 4px; cursor: pointer; }
+.tw:hover { background: rgba(127, 127, 127, .22); }
+.tw.active { background: var(--accent, #4f8cff); color: #fff; }
+.tw.past { opacity: .62; }
+.tw.edited { box-shadow: inset 0 -2px 0 #e0a030; }
+.tw-input { font: inherit; padding: 0 4px; margin: 0 1px; border: 1px solid var(--accent, #4f8cff); border-radius: 4px; background: transparent; color: inherit; outline: none; }
+.te-cue { display: flex; gap: 8px; align-items: baseline; padding: 3px 6px; border-radius: 6px; cursor: text; }
+.te-cue:hover { background: rgba(127, 127, 127, .14); }
+.te-cue.active { background: color-mix(in srgb, var(--accent, #4f8cff) 22%, transparent); outline: 1px solid var(--accent, #4f8cff); }
+.te-cue.edited .te-text { box-shadow: inset 0 -2px 0 #e0a030; }
+.te-cue textarea { flex: 1; font: inherit; line-height: 1.4; resize: vertical; min-height: 2.2em; border: 1px solid var(--accent, #4f8cff); border-radius: 4px; background: transparent; color: inherit; padding: 2px 6px; outline: none; }
+.te-text { flex: 1; }
+.te-hint { font-size: 12px; opacity: .65; }
+
+/* Media Injector pause tag (<delay N>) inside the text */
+.te-delay { display: inline-block; margin: 0 3px; padding: 0 5px; border-radius: 6px; font-size: 0.85em; line-height: 1.5; background: rgba(251, 191, 36, 0.18); color: #fbbf24; border: 1px solid rgba(251, 191, 36, 0.45); white-space: nowrap; }

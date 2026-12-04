@@ -5,18 +5,20 @@ import Modal from './Modal.jsx';
 import { toast } from '../lib/notify.jsx';
 
 // Scene versions for one node: every Remotion Agent result is kept; view/diff against current, restore.
-export default function VersionsSection({ project, node, runsSig }) {
+export default function VersionsSection({ project, node, runsSig, onRestored }) {
   const [list, setList] = useState([]); const [view, setView] = useState(null); const [busy, setBusy] = useState(false);
   const load = () => api.versions(project.id, node.id).then(setList).catch(() => setList([]));
   useEffect(() => { load(); }, [project.id, node.id, runsSig]);
   const open = async (v) => {
-    const [{ code }, { code: current }] = await Promise.all([api.version(project.id, node.id, v.id), api.scene(project.id, node.id)]);
-    setView({ v, code, current: current || '' });
+    try {
+      const [{ code }, { code: current }] = await Promise.all([api.version(project.id, node.id, v.id), api.scene(project.id, node.id)]);
+      setView({ v, code, current: current || '' });
+    } catch (e) { toast('Could not open the version', e.message, 'error'); }
   };
   const restore = async (v) => {
     if (!confirm(`Restore version ${v.n}? The current scene is kept in history.`)) return;
     setBusy(true);
-    try { await api.restoreVersion(project.id, node.id, v.id); toast(`Restored version ${v.n}`, 'Re-render the node or check the live preview.'); setView(null); load(); }
+    try { await api.restoreVersion(project.id, node.id, v.id); onRestored?.(); toast(`Restored version ${v.n}`, 'Re-render the node or check the live preview.'); setView(null); load(); }
     catch (e) { toast('Restore failed', e.message, 'error'); } finally { setBusy(false); }
   };
   if (!list.length) return <div className="muted small">No versions yet — they appear after the Remotion Agent writes this node's scene.</div>;

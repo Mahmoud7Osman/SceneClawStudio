@@ -4,29 +4,52 @@ import VideoNode from '../components/VideoNode.jsx';
 import TransitionNode from '../components/TransitionNode.jsx';
 import TerminalNode from '../components/TerminalNode.jsx';
 import AttachNode from '../components/AttachNode.jsx';
+import FilterNode from '../components/FilterNode.jsx';
+import FilterSection from '../components/sections/FilterSection.jsx';
 import TimelineSection from '../components/sections/TimelineSection.jsx';
 import PromptSection from '../components/sections/PromptSection.jsx';
 import FilesSection from '../components/sections/FilesSection.jsx';
 import TransitionSection from '../components/sections/TransitionSection.jsx';
 import AttachmentsSection from '../components/sections/AttachmentsSection.jsx';
 import ContextSection from '../components/sections/ContextSection.jsx';
+import GlbMakerSection from '../components/sections/GlbMakerSection.jsx';
 import ToolNode from '../components/ToolNode.jsx';
 import MediaSection from '../components/sections/MediaSection.jsx';
 import StartFormatSection from '../components/sections/StartFormatSection.jsx';
 import BrandSection from '../components/sections/BrandSection.jsx';
+import TranscriptSplitSection from '../components/sections/TranscriptSplitSection.jsx';
+import MediaMergeSection from '../components/sections/MediaMergeSection.jsx';
+import MediaInjectSection from '../components/sections/MediaInjectSection.jsx';
+import MediaSplitSection from '../components/sections/MediaSplitSection.jsx';
 import { TranscribeSection, ResearchSection } from '../components/sections/ToolSections.jsx';
 import AutocutSection from '../components/sections/AutocutSection.jsx';
 import { WebContextSection } from '../components/sections/ToolSections.jsx';
+import TemplateSection from '../components/sections/TemplateSection.jsx';
+import TemplateGenSection from '../components/sections/TemplateGenSection.jsx';
+import RecorderSection from '../components/sections/RecorderSection.jsx';
 import PptxSection from '../components/sections/PptxSection.jsx';
+import PresentationTemplateSection from '../components/sections/PresentationTemplateSection.jsx';
+import WebhookInNode from '../components/WebhookInNode.jsx';
+import WebhookInSection from '../components/sections/WebhookInSection.jsx';
+import McpServerNode from '../components/McpServerNode.jsx';
+import McpToolNode from '../components/McpToolNode.jsx';
+import McpServerSection from '../components/sections/McpServerSection.jsx';
+import McpToolSection from '../components/sections/McpToolSection.jsx';
+import { StartupSection, VariableSection, CompareSection, ArithmeticSection } from '../components/sections/LogicSections.jsx';
+import DelaySection from '../components/sections/DelaySection.jsx';
+import ShellCmdSection from '../components/sections/ShellCmdSection.jsx';
+import WebhookOutSection from '../components/sections/WebhookOutSection.jsx';
+import WebhookSection from '../components/sections/WebhookSection.jsx';
 import VoiceBoxSection from '../components/sections/VoiceBoxSection.jsx';
+import ScriptWriterSection from '../components/sections/ScriptWriterSection.jsx';
 import { MusicSection, SfxSection } from '../components/sections/AudioNodeSections.jsx';
 import { transitionTitle } from './graph.js';
 
 export const nodeTypes = {
   video: VideoNode, transition: TransitionNode, start: TerminalNode, finish: TerminalNode, scene: VideoNode /* legacy */,
   prompt: AttachNode, examples: AttachNode, assets: AttachNode, skill: AttachNode, context: AttachNode, music: AttachNode, sfx: AttachNode,
-  voicebox: ToolNode, transcribe: ToolNode, research: ToolNode, autocut: ToolNode, webcontext: ToolNode, pptx: ToolNode,
-  media: AttachNode, transcript: AttachNode, brand: AttachNode,
+  scriptwriter: ToolNode, voicebox: ToolNode, transcribe: ToolNode, research: ToolNode, autocut: ToolNode, webcontext: ToolNode, pptx: ToolNode, pptemplate: ToolNode, recorder: ToolNode, templategen: ToolNode, glbmaker: ToolNode, inwebhook: WebhookInNode, outwebhook: ToolNode, shellcmd: ToolNode, delay: ToolNode, startup: ToolNode, variable: ToolNode, compare: ToolNode, arithmetic: ToolNode, mediasplit: ToolNode, mediamerge: ToolNode, transcriptsplit: ToolNode, mediainject: ToolNode, mcpserver: McpServerNode, mcptool: McpToolNode,
+  media: AttachNode, transcript: AttachNode, brand: AttachNode, template: AttachNode, filter: FilterNode,
 };
 export const defaultNodeData = {
   video: { title: 'Video Node' },
@@ -39,16 +62,36 @@ export const defaultNodeData = {
   context: { text: '', urls: '', images: [] },
   music: { file: '', volume: 0.3, duck: 0.35, loop: true, delaySec: 0, fadeInSec: 1, fadeOutSec: 2, span: 'rest' },
   transcribe: { title: 'Transcribe', file: '' },
-  research: { title: 'Research', model: '' },
-  autocut: { title: 'WebAV Autocut', model: '' },
-  webcontext: { title: 'Context from web', model: '', url: '', width: 1280, height: 720, maxSteps: 12 },
-  pptx: { title: 'PowerPoint', file: '' },
-  media: { file: '' }, transcript: { file: '' },
+  research: { title: 'Research Agent', model: '' },
+  autocut: { title: 'WebAV Autocut Agent', model: '' },
+  webcontext: { title: 'Web Context Agent', model: '', url: '', width: 1280, height: 720, maxSteps: 12 },
+  pptx: { title: 'Presentation Parser → Video Nodes', file: '' },
+  pptemplate: { title: 'Presentation as Template', file: '' },
+  templategen: { title: 'Template Generator Agent', durationSec: 5 },
+  glbmaker: { title: 'GLB Agent', durationSec: 5, model: '' },
+  inwebhook: { title: 'Incoming Webhook', outputs: [] },
+  outwebhook: { title: 'Outgoing Webhook', url: '', method: 'POST', headers: [], body: 'json', fields: [{ id: 'f1', key: 'project', type: 'text', value: '$$project$$' }], retries: 0 },
+  transcriptsplit: { title: 'Transcript Splitter Agent', file: '', splits: [] },
+  mediamerge: { title: 'Media Merger', gap: 1, inputs: [{ id: 'a' }, { id: 'b' }] },
+  mediainject: { title: 'Media Injector Agent', auto: false, prompt: '', model: '', media: '' },
+  mediasplit: { title: 'Media Splitter', file: '', splits: [{ id: 's1', name: 'split 1', range: '(0-30)' }] },
+  shellcmd: { title: 'Run Shell Command', command: '' },
+  delay: { title: 'Delay', amount: 10, unit: 's' },
+  startup: { title: 'Startup Trigger' },
+  variable: { title: 'Variable', type: 'text', value: '', choices: [] },
+  compare: { title: 'Comparison Operator', op: '==', inputs: [{ id: 'a' }, { id: 'b' }] },
+  arithmetic: { title: 'Arithmetic Operator', op: '+', inputs: [{ id: 'a' }, { id: 'b' }] },
+  mcpserver: { title: 'MCP Server', enabled: true, instructions: '' },
+  mcptool: { name: 'my_tool', description: '', params: [], result: 'OK', returnVideo: 'none' },
+  recorder: { title: 'Recorder', audio: true, video: false, file: '' },
+  filter: { filter: 'chromakey', enabled: true, keyColor: '#00ff00', similarity: 0.18, smoothness: 0.08, spillSuppression: 0.25 },
+  media: { file: '' }, transcript: { file: '' }, template: { mode: 'clip', clipId: '', clipName: '', code: '' },
   brand: { name: '', colors: [], fonts: { heading: '', body: '' }, logo: '', notes: '' },
-  voicebox: { title: 'VoiceBox', target: '', ctxNodes: [], own: false, script: '', profile: '', import: true },
+  scriptwriter: { title: 'Script Writer Agent', target: '', ctxNodes: [], model: '', script: '' },
+  voicebox: { title: 'VoiceBox', script: '', profile: '', import: true, unloadAfter: true, deleteAfter: true },
   sfx: { pack: 'sensory-ui/crisp', volume: 0.5 }, // a sound PACK: the agents choose the individual sounds from it
 };
-export const nodeKindLabel = (n) => ({ transition: 'Transition node', start: 'Start node', finish: 'Finish node', prompt: 'Prompt node', examples: 'Examples node', assets: 'Assets node', skill: 'Skill node', context: 'Context node', music: 'Background Music node', sfx: 'Sound Pack node', voicebox: 'ToolBox · VoiceBox', transcribe: 'ToolBox · Transcribe', research: 'ToolBox · Research', autocut: 'ToolBox · WebAV Autocut', webcontext: 'ToolBox · Context from web', pptx: 'ToolBox · PowerPoint', media: 'Media node', transcript: 'Transcript node', brand: 'Brand node' }[n.type] || 'Video node');
+export const nodeKindLabel = (n) => (n?.data?.engine === 'manim' && (n.type === 'video' || n.type === 'scene') ? 'Manim node' : ({ transition: 'Transition node', start: 'Start node', finish: 'Finish node', prompt: 'Prompt node', examples: 'Examples node', assets: 'Assets node', skill: 'Skill node', context: 'Context node', music: 'Background Track node', sfx: 'Sound Pack node', recorder: 'ToolBox · Recorder', inwebhook: 'ToolBox · Incoming Webhook', outwebhook: 'ToolBox · Outgoing Webhook', shellcmd: 'ToolBox · Run Shell Command', delay: 'ToolBox · Delay', startup: 'ToolBox · Startup Trigger', variable: 'ToolBox · Variable', compare: 'ToolBox · Comparison Operator', arithmetic: 'ToolBox · Arithmetic Operator', mediasplit: 'ToolBox · Media Splitter', mediamerge: 'ToolBox · Media Merger', mediainject: 'Agent · Media Injector Agent', transcriptsplit: 'Agent · Transcript Splitter Agent', mcpserver: 'ToolBox · MCP Server', mcptool: 'MCP Tool node', glbmaker: 'Agent · GLB Agent', templategen: 'Agent · Template Generator Agent', template: 'Template node', scriptwriter: 'Agent · Script Writer Agent', voicebox: 'ToolBox · VoiceBox', transcribe: 'ToolBox · Transcribe', research: 'Agent · Research Agent', autocut: 'Agent · WebAV Autocut Agent', webcontext: 'Agent · Web Context Agent', pptx: 'ToolBox · Presentation Parser → Video Nodes', pptemplate: 'ToolBox · Presentation as Template', media: 'Media node', transcript: 'Transcript node', brand: 'Brand node', filter: 'Filter node' }[n.type] || 'Video node'));
 
 // Settings sections shown per node type, in order. Each gets { project, node, update, selectNode, addAttachment }.
 export const settingsSections = {
@@ -65,17 +108,38 @@ export const settingsSections = {
   assets: [{ id: 'files', title: 'Assets', Component: FilesSection }],
   skill: [{ id: 'files', title: 'Skills', Component: FilesSection }],
   context: [{ id: 'context', title: 'Context', Component: ContextSection }],
-  music: [{ id: 'music', title: 'Background music', Component: MusicSection }],
+  music: [{ id: 'music', title: 'Background track', Component: MusicSection }],
   sfx: [{ id: 'sfx', title: 'Sound pack', Component: SfxSection }],
-  voicebox: [{ id: 'voicebox', title: 'VoiceBox', Component: VoiceBoxSection }, { id: 'attach', title: 'Inputs (attached nodes)', Component: AttachmentsSection }],
+  scriptwriter: [{ id: 'scriptwriter', title: 'Script Writer', Component: ScriptWriterSection }, { id: 'attach', title: 'Inputs (attached nodes)', Component: AttachmentsSection }],
+  voicebox: [{ id: 'voicebox', title: 'VoiceBox', Component: VoiceBoxSection }],
   transcribe: [{ id: 'transcribe', title: 'Transcribe', Component: TranscribeSection }, { id: 'attach', title: 'Inputs (attached nodes)', Component: AttachmentsSection }],
+  glbmaker: [{ id: 'glbmaker', title: 'GLB Maker', Component: GlbMakerSection }, { id: 'attach', title: 'Inputs (attached nodes)', Component: AttachmentsSection }],
   research: [{ id: 'research', title: 'Research', Component: ResearchSection }, { id: 'attach', title: 'Inputs (attached nodes)', Component: AttachmentsSection }],
   autocut: [{ id: 'autocut', title: 'WebAV Autocut', Component: AutocutSection }, { id: 'attach', title: 'Inputs (attached nodes)', Component: AttachmentsSection }],
   webcontext: [{ id: 'webcontext', title: 'Context from web', Component: WebContextSection }, { id: 'attach', title: 'Inputs (attached nodes)', Component: AttachmentsSection }],
-  pptx: [{ id: 'pptx', title: 'PowerPoint', Component: PptxSection }],
+  templategen: [{ id: 'templategen', title: 'Template Generator', Component: TemplateGenSection }, { id: 'attach', title: 'Inputs (attached nodes)', Component: AttachmentsSection }],
+  inwebhook: [{ id: 'inwebhook', title: 'Incoming Webhook', Component: WebhookInSection }],
+  mcpserver: [{ id: 'mcpserver', title: 'MCP Server', Component: McpServerSection }, { id: 'attach', title: 'Tools (attached MCP Tool nodes)', Component: AttachmentsSection }],
+  mcptool: [{ id: 'mcptool', title: 'MCP Tool', Component: McpToolSection }],
+  startup: [{ id: 'startup', title: 'Startup Trigger', Component: StartupSection }],
+  variable: [{ id: 'variable', title: 'Variable', Component: VariableSection }],
+  compare: [{ id: 'compare', title: 'Comparison Operator', Component: CompareSection }],
+  arithmetic: [{ id: 'arithmetic', title: 'Arithmetic Operator', Component: ArithmeticSection }],
+  delay: [{ id: 'delay', title: 'Delay', Component: DelaySection }],
+  shellcmd: [{ id: 'shellcmd', title: 'Run Shell Command', Component: ShellCmdSection }],
+  outwebhook: [{ id: 'outwebhook', title: 'Outgoing Webhook', Component: WebhookOutSection }],
+  transcriptsplit: [{ id: 'transcriptsplit', title: 'Transcript Splitter', Component: TranscriptSplitSection }, { id: 'attach', title: 'Inputs (attached Transcript / Prompt)', Component: AttachmentsSection }],
+  mediamerge: [{ id: 'mediamerge', title: 'Media Merger', Component: MediaMergeSection }],
+  mediainject: [{ id: 'mediainject', title: 'Media Injector', Component: MediaInjectSection }],
+  mediasplit: [{ id: 'mediasplit', title: 'Media Splitter', Component: MediaSplitSection }, { id: 'attach', title: 'Input (attached Media / Transcript node)', Component: AttachmentsSection }],
+  recorder: [{ id: 'recorder', title: 'Recorder', Component: RecorderSection }],
+  pptx: [{ id: 'pptx', title: 'Presentation Parser → Video Nodes', Component: PptxSection }],
+  pptemplate: [{ id: 'pptemplate', title: 'Presentation as Template', Component: PresentationTemplateSection }],
+  filter: [{ id: 'filter', title: 'Chroma key', Component: FilterSection }, { id: 'attach', title: 'Media (source)', Component: AttachmentsSection }],
   media: [{ id: 'media', title: 'Media', Component: MediaSection }],
   transcript: [{ id: 'transcript', title: 'Transcript', Component: MediaSection }],
   brand: [{ id: 'brand', title: 'Brand', Component: BrandSection }],
-  start: [{ id: 'format', title: 'Video format (aspect ratio)', Component: StartFormatSection }, { id: 'attach', title: 'Shared with every node', Component: AttachmentsSection }], finish: [],
+  template: [{ id: 'template', title: 'Template', Component: TemplateSection }],
+  start: [{ id: 'format', title: 'Video format (aspect ratio)', Component: StartFormatSection }, { id: 'attach', title: 'Shared with every node', Component: AttachmentsSection }], finish: [{ id: 'webhook', title: 'Send to a webhook', Component: WebhookSection }],
 };
 settingsSections.scene = settingsSections.video;

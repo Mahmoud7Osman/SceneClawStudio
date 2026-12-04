@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { api } from '../../lib/api.js';
+import Icon from '../Icon.jsx';
+import EffortSelect from '../EffortSelect.jsx';
+import { api, mediaUrl } from '../../lib/api.js';
 import { useFilesVersion } from '../../lib/hooks.js';
 import { attachmentsOf } from '../../lib/graph.js';
 import { MdModal } from '../Markdown.jsx';
+import NumberField from './NumberField.jsx';
 
 const lastRun = (runs, node, kinds) => (runs || []).find((r) => r.node === node.id && kinds.includes(r.kind));
 const RunLine = ({ r, openRun }) => r && <div className="muted small">Last run: <a onClick={() => openRun(r.id)}>{r.status}</a>{r.costUsd != null ? ` · $${r.costUsd.toFixed(3)}` : ''}</div>;
@@ -16,15 +19,15 @@ export function TranscribeSection({ project, node, update, runs, startRun, openR
   const tool = tools.find((t) => t.id === 'parakeet') || tools.find((t) => /transcri/i.test(t.description || ''));
   const r = lastRun(runs, node, ['tool']); const busy = r?.status === 'running';
   const base = file.replace(/\.[^.]+$/, ''); const words = !!node.data.words && tools.some((t) => t.id === 'parakeet-words');
-  const go = async () => { setErr(''); try { await startRun(node.id, { kind: 'tool', tool: tool.id, node: node.id, file: `videos/${file}`, saveAs: `${base}.srt`, ...(words ? { alsoTool: 'parakeet-words', alsoSaveAs: `${base}.words.json` } : {}) }); } catch (e) { setErr(e.message); } };
+  const go = async () => { setErr(''); try { await startRun(node.id, { kind: 'tool', tool: tool.id, node: node.id, file: `videos/${file}`, saveAs: `${base}.srt`, ...(words ? { alsoTool: 'parakeet-words', alsoSaveAs: `${base}.words.srt` } : {}) }); } catch (e) { setErr(e.message); } };
   return (<>
     <div className="muted small">Input: a Media node attached to this node (hover the dot at its bottom) — or pick a file here. The transcript is saved in Files → Transcripts and also appears as a new <b>Transcript</b> node you can attach to a Video, VoiceBox or Research node.</div>
     <label className="small muted">Media file</label>
-    {media ? <div className="muted small">🎞 {media.data.file} (from the attached Media node)</div>
+    {media ? <div className="muted small"><Icon name="media" /> {media.data.file} (from the attached Media node)</div>
       : <select value={node.data.file || ''} onChange={(e) => update({ file: e.target.value })}><option value="">— none —</option>{files.map((f) => <option key={f.name}>{f.name}</option>)}</select>}
-    <label className="check" title="Also writes <name>.words.json: every word with its own start/end time (parakeet-words.sh). Needed by WebAV Autocut. Adds a few seconds."><input type="checkbox" checked={!!node.data.words} disabled={!tools.some((t) => t.id === 'parakeet-words')} onChange={(e) => update({ words: e.target.checked })} /> Generate exact word-to-timeline JSON (parakeet-words.sh)</label>
+    <label className="check" title="Also writes <name>.words.srt: one cue per word, each with its own start/end time (parakeet-words.sh). Needed by WebAV Autocut. Adds a few seconds."><input type="checkbox" checked={!!node.data.words} disabled={!tools.some((t) => t.id === 'parakeet-words')} onChange={(e) => update({ words: e.target.checked })} /> Generate exact word-level transcript (.words.srt)</label>
     {!tool && <div className="muted small">No transcription tool found (core/tools).</div>}
-    <button className="primary wide" disabled={!file || !tool || busy} onClick={go}>{busy ? 'Transcribing…' : '📝 Transcribe'}</button>
+    <button className="primary wide" disabled={!file || !tool || busy} onClick={go}>{busy ? 'Transcribing…' : <><Icon name="transcript" /> Transcribe</>}</button>
     {err && <div className="err">{err}</div>}<RunLine r={r} openRun={openRun} />
   </>);
 }
@@ -42,11 +45,12 @@ export function ResearchSection({ project, node, update, runs, startRun, openRun
     <div className="muted small">Inputs: attach a <b>Prompt</b> (the topic or question), <b>Context</b> nodes (text and links to open) and/or a Transcript. The notes come back as a new <b>Context</b> node that you can attach to any video node, and are kept in outputs/.</div>
     <div className="row">
       <select value={model} onChange={(e) => update({ model: e.target.value })}>{models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</select>
-      <button className="primary grow" disabled={busy || !has} title={has ? '' : 'Attach a Prompt, Context or Transcript first'} onClick={async () => { setErr(''); try { await startRun(node.id, { kind: 'research', node: node.id, model }); } catch (e) { setErr(e.message); } }}>{busy ? 'Researching…' : '🔎 Research'}</button>
+      <EffortSelect value={node.data.effort} onChange={(v) => update({ effort: v })} />
+      <button className="primary grow" disabled={busy || !has} title={has ? '' : 'Attach a Prompt, Context or Transcript first'} onClick={async () => { setErr(''); try { await startRun(node.id, { kind: 'research', node: node.id, model, effort: node.data.effort || undefined }); } catch (e) { setErr(e.message); } }}>{busy ? 'Researching…' : <><Icon name="search" /> Research</>}</button>
     </div>
     {err && <div className="err">{err}</div>}<RunLine r={r} openRun={openRun} />
-    {done && <button className="mini" onClick={() => setMd({ file: done.output })}>📄 View the latest notes</button>}
-    {md && <MdModal title="Research notes" url={`/media/${project.id}/${md.file}`} filename={md.file.split('/').pop()} onClose={() => setMd(null)} />}
+    {done && <button className="mini" onClick={() => setMd({ file: done.output })}><Icon name="file" /> View the latest notes</button>}
+    {md && <MdModal title="Research notes" url={mediaUrl(project.id, md.file)} filename={md.file.split('/').pop()} onClose={() => setMd(null)} />}
   </>);
 }
 
@@ -67,15 +71,16 @@ export function WebContextSection({ project, node, update, runs, startRun, openR
     <div className="muted small">Give it a <b>link</b>, and optionally a <b>Prompt</b> node saying what to find (“the pricing tiers and what each includes”). Claude reads the page in a headless browser (scrolling and opening the key links if needed) and writes down the information as notes. They come back as a new <b>Context</b> node you can attach to any node. No screenshots or page copies are kept. The page’s text is sent to Claude; do not point it at pages with private data.</div>
     <label className="small muted">Link to read</label>
     <input value={d.url || ''} placeholder={ctxLink ? `${ctxLink} (from the attached Context node)` : 'https://…'} onChange={(e) => update({ url: e.target.value })} />
-    <div className="small">{hasPrompt ? '✎ Prompt attached' : <span className="muted">No Prompt attached: it will read the page and note everything useful. Hover the dot below the node to add one.</span>}</div>
+    <div className="small">{hasPrompt ? <><Icon name="edit" /> Prompt attached</> : <span className="muted">No Prompt attached: it will read the page and note everything useful. Hover the dot below the node to add one.</span>}</div>
     <div className="row">
       <select value={model} onChange={(e) => update({ model: e.target.value })}>{models.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
-      <label className="small muted" title="Claude reads the page at most this many times (each scroll, click or new page is one view)">max views <input type="number" min="1" max="25" style={{ width: 54 }} value={d.maxSteps || 8} onChange={(e) => update({ maxSteps: Math.max(1, Math.min(25, +e.target.value || 8)) })} /></label>
+      <EffortSelect value={d.effort} onChange={(v) => update({ effort: v })} />
+      <label className="small muted" title="Claude reads the page at most this many times (each scroll, click or new page is one view)">max views <NumberField min={1} max={25} step="1" empty={8} style={{ width: 54 }} value={d.maxSteps || 8} onCommit={(v) => update({ maxSteps: Math.round(v) })} /></label>
     </div>
-    <button className="primary wide" disabled={busy || !url} title={url ? '' : 'Type a link, or attach a Context node with one'} onClick={async () => { setErr(''); try { await startRun(node.id, { kind: 'webcontext', node: node.id, model, maxSteps: d.maxSteps || undefined }); } catch (e) { setErr(e.message); } }}>{busy ? 'Reading the page…' : '🌐 Get context'}</button>
+    <button className="primary wide" disabled={busy || !url} title={url ? '' : 'Type a link, or attach a Context node with one'} onClick={async () => { setErr(''); try { await startRun(node.id, { kind: 'webcontext', node: node.id, model, effort: d.effort || undefined, maxSteps: d.maxSteps || undefined }); } catch (e) { setErr(e.message); } }}>{busy ? 'Reading the page…' : <><Icon name="globe" /> Get context</>}</button>
     {err && <div className="err">{err}</div>}<RunLine r={r} openRun={openRun} />
     {r?.status === 'failed' && r.error && <div className="err">{r.error}</div>}
-    {done && <button className="mini" onClick={() => setMd({ file: done.output })}>📄 View the latest notes</button>}
-    {md && <MdModal title="Context from web" url={`/media/${project.id}/${md.file}`} filename={md.file.split('/').pop()} onClose={() => setMd(null)} />}
+    {done && <button className="mini" onClick={() => setMd({ file: done.output })}><Icon name="file" /> View the latest notes</button>}
+    {md && <MdModal title="Context from web" url={mediaUrl(project.id, md.file)} filename={md.file.split('/').pop()} onClose={() => setMd(null)} />}
   </>);
 }

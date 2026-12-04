@@ -1,5 +1,5 @@
 // ToolBox: tools the user runs by hand on a node (not agents, not part of "Generate preview").
-// Plain JSON in backend/toolbox/ (built-ins) and ~/sceneflow-studio/toolbox/ (same id = override, e.g. a custom system prompt).
+// Plain JSON in backend/toolbox/ (built-ins) and ~/sceneclaw-studio/toolbox/ (same id = override, e.g. a custom system prompt).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

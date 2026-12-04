@@ -34,11 +34,20 @@ export function compatStatus() {
   if (!m) return { dir: COMPAT_DIR, prepared: false, ready: false };
   const here = fs.existsSync(path.join(COMPAT_DIR, 'ffmpeg')) && fs.existsSync(path.join(COMPAT_DIR, 'remotion'));
   const sys = findOnPath('ffmpeg');
-  return { ...m, dir: COMPAT_DIR, prepared: true, ready: !!(m.ready && here), stale: !!(sys && m.ffmpegSourceStat && stat(sys) !== m.ffmpegSourceStat) }; // stale = the system ffmpeg changed since the copy
+  return { ...m, dir: COMPAT_DIR, prepared: true, ready: !!(m.ready && here), missing: !here, stale: !!(sys && m.ffmpegSourceStat && stat(sys) !== m.ffmpegSourceStat) }; // stale = the system ffmpeg changed since the copy
 }
 
+// Renders using the folder right now: it is never deleted and rebuilt under them.
+let users = 0; let building = null;
+export function useCompat() { users++; let on = true; return () => { if (on) { on = false; users--; } }; }
 // Build (or rebuild) the folder and verify it. Never throws for a failed verification: the result says why it is not ready.
-export async function prepareCompat() {
+export function prepareCompat() {
+  if (building) return building; // one build at a time: a second caller waits for the same one
+  if (users > 0) return Promise.reject(bad('The NVENC compatibility folder is in use by a running render. Try again when it has finished.'));
+  building = buildCompat().finally(() => { building = null; });
+  return building;
+}
+async function buildCompat() {
   if (process.platform !== 'linux') throw bad('The NVENC compatibility folder is only supported on Linux.');
   const src = compositorDir();
   const sysFfmpeg = findOnPath('ffmpeg'), sysFfprobe = findOnPath('ffprobe');
@@ -62,7 +71,14 @@ export async function prepareCompat() {
   fs.writeFileSync(MANIFEST, JSON.stringify(m, null, 2));
   return compatStatus();
 }
-export async function ensureCompat() { const s = compatStatus(); return s.ready && !s.stale ? s : prepareCompat(); }
+// For a render: rebuilt only when never prepared, when files are missing or when the system ffmpeg changed. A folder that was built and failed
+// its checks is NOT rebuilt on every render (that is what "Prepare" in Settings → Hardware is for), and never while another render uses it.
+export async function ensureCompat() {
+  const s = compatStatus();
+  if (s.prepared && !s.stale && !s.missing) return s;
+  if (users > 0) return { ...s, ready: false, error: 'the compatibility folder is being used by another render' };
+  return prepareCompat();
+}
 
 // Per-project Remotion config for the NVENC render: the project's own remotion.config.ts + the ffmpeg override.
 // Remotion's h264 arguments: `-c:v libx264 ... -crf N [-preset x264-name]`; NVENC has no -crf and different preset names.
@@ -70,7 +86,7 @@ export function writeNvencConfig(projectDir) {
   const rel = 'remotion.nvenc.config.ts';
   let base = ''; try { base = fs.readFileSync(path.join(projectDir, 'remotion.config.ts'), 'utf8'); } catch { /* none */ }
   fs.writeFileSync(path.join(projectDir, rel), `${base}
-// ---- added by SceneFlow: experimental NVENC encoding (Settings → Hardware). Generated; do not edit. ----
+// ---- added by SceneClaw: experimental NVENC encoding (Settings → Hardware). Generated; do not edit. ----
 const toNvenc = (args: string[]): string[] => {
   const out: string[] = [];
   for (let i = 0; i < args.length; i++) {

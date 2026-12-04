@@ -11,8 +11,8 @@ export default class ErrorBoundary extends React.Component {
     const retry = () => this.setState({ error: null });
     if (this.props.compact) return <div className="err small pre">Something went wrong here: {String(error.message || error)} <a onClick={retry}>retry</a></div>;
     return (<div className="center" style={{ flexDirection: 'column', gap: 12, padding: 24, textAlign: 'center' }}>
-      <b>SceneFlow hit an error</b><div className="err pre" style={{ maxWidth: 640 }}>{String(error.message || error)}</div>
+      <b>SceneClaw hit an error</b><div className="err pre" style={{ maxWidth: 640 }}>{String(error.message || error)}</div>
       <div className="row"><button className="primary" onClick={() => location.reload()}>Reload</button><button onClick={retry}>Try again</button></div>
-      <div className="muted small">Details are in logs/sceneflow.jsonl in your SceneFlow data folder (~/sceneflow-studio)</div></div>);
+      <div className="muted small">Details are in logs/sceneclaw.jsonl in your SceneClaw data folder (~/sceneclaw-studio)</div></div>);
   }
 }

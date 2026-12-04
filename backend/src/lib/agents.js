@@ -1,5 +1,5 @@
 // Agents are plain JSON files. Built-ins live in backend/agents/; user agents (and overrides of built-ins,
-// same id) live in ~/sceneflow-studio/agents/ and can be edited from the UI.
+// same id) live in ~/sceneclaw-studio/agents/ and can be edited from the UI.
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from '../config.js';
@@ -35,9 +35,10 @@ export function saveAgent(input) {
     description: String(input.description || '').slice(0, 300), stage: Number.isFinite(+input.stage) ? +input.stage : 9,
     enabled: input.enabled !== false, models, defaultModel: models.some((m) => m.id === input.defaultModel) ? input.defaultModel : models[0].id,
     allowedTools: (input.allowedTools || []).filter((t) => TOOLS.includes(t)),
-    permissionMode: PERMISSION_MODES.includes(input.permissionMode) && input.permissionMode !== 'default' ? input.permissionMode : undefined,
-    producesScene: !!input.producesScene, autoSkills: Array.isArray(input.autoSkills) && input.autoSkills.length ? input.autoSkills.map(String).filter((x) => /^(global\/)?[\w. -]+\.md$/.test(x)).slice(0, 10) : undefined, useTranscript: input.useTranscript === false ? false : undefined, brand: input.brand === false ? false : undefined, maxTurns: Number.isFinite(+input.maxTurns) && +input.maxTurns > 0 ? Math.min(40, Math.round(+input.maxTurns)) : undefined, promptProfile: ['text', 'design'].includes(input.promptProfile) ? input.promptProfile : undefined, inputsFrom: Array.isArray(input.inputsFrom) ? input.inputsFrom.map(String).slice(0, 12) : undefined, requiresContext: input.requiresContext ? true : undefined,
-    action: input.action?.kind === 'speech' ? { kind: 'speech', label: String(input.action.label || 'Generate Speech in VoiceBox').slice(0, 60) } : undefined, systemPrompt: String(input.systemPrompt).slice(0, 20000),
+    // "Off" values are stored explicitly (never undefined, which JSON drops): the user file is merged over the built-in one, so a missing key would bring the built-in value back.
+    permissionMode: PERMISSION_MODES.includes(input.permissionMode) ? input.permissionMode : 'default',
+    producesScene: !!input.producesScene, autoSkills: Array.isArray(input.autoSkills) ? input.autoSkills.map(String).filter((x) => /^(global\/)?[\w. -]+\.md$/.test(x)).slice(0, 10) : [], useTranscript: input.useTranscript !== false, brand: input.brand !== false, maxTurns: Number.isFinite(+input.maxTurns) && +input.maxTurns > 0 ? Math.min(40, Math.round(+input.maxTurns)) : null, promptProfile: ['text', 'design'].includes(input.promptProfile) ? input.promptProfile : null, inputsFrom: Array.isArray(input.inputsFrom) ? input.inputsFrom.map(String).slice(0, 12) : null, requiresContext: !!input.requiresContext,
+    action: input.action?.kind === 'speech' ? { kind: 'speech', label: String(input.action.label || 'Generate Speech in VoiceBox').slice(0, 60) } : null, systemPrompt: String(input.systemPrompt).slice(0, 20000),
   };
   writeJson(path.join(config.userAgentsDir, `${id}.json`), a);
   return getAgent(id);

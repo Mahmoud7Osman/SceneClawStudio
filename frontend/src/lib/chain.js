@@ -1,22 +1,25 @@
 // Pure edits of the timeline chain (no React): used by the canvas and unit-tested in isolation.
 import { addEdge } from '@xyflow/system';
-import { orderNodes } from './order.js';
-import { isAttachment, isVideo, isTransition, nodeTitle } from './graph.js';
+import { orderNodes, chainFrom } from './order.js';
+import { isAttachment, isMain, isVideo, isTransition, nodeTitle, mainEdges, parentOf } from './graph.js';
 
   // Splice new nodes into the chain after `afterId` (or just before Finish), rewiring after → new… → next and
   // shifting everything downstream to the right so the canvas stays tidy.
 export function spliceIn(p, afterId, newNodes) {
     const byId = (id) => p.nodes.find((n) => n.id === id);
+    const chainEdges = mainEdges(p.nodes, p.edges); // only timeline wires: never an attach / output / trigger wire
     let after = afterId && byId(afterId);
+    for (let k = 0; after && !isMain(after) && k < 5; k++) after = parentOf(p.nodes, p.edges, after.id); // a sub-node (or a Media under a Filter): its timeline node
+    if (after && !isMain(after)) after = null; // a ToolBox node is not on the timeline: insert before Finish
     const finish = p.nodes.find((n) => n.type === 'finish');
-    if (!after || after.type === 'finish') after = finish ? byId(p.edges.find((e) => e.target === finish.id)?.source) : orderNodes(p.nodes, p.edges).at(-1);
-    const outEdge = after ? p.edges.find((e) => e.source === after.id) : null;
+    if (!after || after.type === 'finish') after = finish ? byId(chainEdges.find((e) => e.target === finish.id)?.source) : orderNodes(p.nodes, p.edges).at(-1);
+    const outEdge = after ? chainEdges.find((e) => e.source === after.id) : null;
     const nextId = outEdge?.target ?? (after ? null : finish?.id ?? null); // nothing before Finish yet → link straight into it
     const k = newNodes.length; const base = after ? after.position : finish ? { x: finish.position.x - 300, y: finish.position.y } : { x: 0, y: 0 };
     const placed = newNodes.map((n, i) => ({ ...n, position: { x: base.x + 300 * (i + 1), y: base.y } }));
     // shift downstream nodes right by k slots
-    const shift = new Set(); let cur = nextId; while (cur && !shift.has(cur)) { shift.add(cur); cur = p.edges.find((e) => e.source === cur)?.target; }
-    const parentIdOf = (n) => p.edges.find((e) => e.source === n.id)?.target; // attachments move with their parent
+    const shift = new Set(); let cur = nextId; while (cur && !shift.has(cur)) { shift.add(cur); cur = chainEdges.find((e) => e.source === cur)?.target; } // along the timeline only (not Finish's trigger wires to tools)
+    const parentIdOf = (n) => p.edges.find((e) => e.source === n.id && !e.sourceHandle)?.target; // attachments move with their parent
     const moves = (n) => shift.has(n.id) || (isAttachment(n) && shift.has(parentIdOf(n)));
     const nodes = [...p.nodes.map((n) => ({ ...n, selected: false, position: moves(n) ? { ...n.position, x: n.position.x + 300 * k } : n.position })), ...placed];
     let edges = outEdge ? p.edges.filter((e) => e !== outEdge) : p.edges;
@@ -39,7 +42,7 @@ export function continueRest(p, id, oldOut, videoDefaults = {}) {
   if (!node || !isVideo(node) || d.splitRest === false || !d.videoFile || d.out == null || !d.duration) return { project: p };
   const end = d.duration; const EPS = 0.05;
   if (end - d.out < MIN_REST) return { project: p }; // (almost) nothing left: no new node, no changes
-  const chain = orderNodes(p.nodes, p.edges); const i = chain.findIndex((n) => n.id === id);
+  const chain = chainFrom(p.nodes, p.edges, id); const i = 0; // this node and what is actually wired after it (never a loose node that merely sorts next)
   let j = i + 1; while (chain[j] && isTransition(chain[j])) j++;
   const nv = chain[j] && isVideo(chain[j]) ? chain[j] : null;
   const rest = { videoFile: d.videoFile, transcriptFile: d.transcriptFile, duration: end };

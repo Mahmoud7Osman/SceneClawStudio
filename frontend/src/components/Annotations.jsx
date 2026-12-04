@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import Icon from './Icon.jsx';
 import { ViewportPortal, useReactFlow } from '@xyflow/react';
 
 // Painting layer for the node canvas: Text, Rectangle, Circle, Pen. Shapes live in flow coordinates (they pan/zoom with the
@@ -30,7 +31,7 @@ export default function Annotations({ items, onChange, onSelectShape, tool, setT
   const rf = useReactFlow();
   const [color, setColor] = useState(COLORS[0]);
   const [draft, setDraft] = useState(null); const [sel, setSel] = useState(null); const [drag, setDrag] = useState(null); const [typing, setTyping] = useState(null);
-  const origin = useRef(null); const textAt = useRef(null);
+  const origin = useRef(null); const textAt = useRef(null); const cancelText = useRef(false);
   const flowPos = (e) => rf.screenToFlowPosition({ x: e.clientX, y: e.clientY });
   const rel = (e) => { const r = e.currentTarget.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
 
@@ -43,6 +44,12 @@ export default function Annotations({ items, onChange, onSelectShape, tool, setT
     window.addEventListener('keydown', k, true); return () => window.removeEventListener('keydown', k, true);
   }, [sel, items, onChange]);
   useEffect(() => { if (sel && !items.some((a) => a.id === sel)) setSel(null); }, [items, sel]); // e.g. after undo
+  // a click anywhere else (a node, the canvas, a panel) drops the shape selection, so Delete acts on the node again
+  useEffect(() => {
+    if (!sel) return undefined;
+    const d = (e) => { if (!e.target.closest?.('.paint-svg, .paint-bar')) setSel(null); };
+    window.addEventListener('pointerdown', d, true); return () => window.removeEventListener('pointerdown', d, true);
+  }, [sel]);
 
   // ---- drawing (capture layer, active for every tool except select) ----
   const down = (e) => {
@@ -60,13 +67,13 @@ export default function Annotations({ items, onChange, onSelectShape, tool, setT
     setDraft({ ...draft, x: Math.min(o.x, o.x + dx), y: Math.min(o.y, o.y + dy), w: Math.abs(dx), h: Math.abs(dy) });
   };
   const up = () => {
-    if (tool === 'text' && textAt.current) { setTyping(textAt.current); textAt.current = null; return; }
+    if (tool === 'text' && textAt.current) { cancelText.current = false; setTyping(textAt.current); textAt.current = null; return; }
     if (!draft) return; const d = draft; setDraft(null);
     const tiny = d.type === 'pen' ? d.points.length < 2 : d.w < 4 && d.h < 4; if (tiny) return;
     onChange([...items, d]); setSel(d.id); setTool('select');
   };
   const commitText = () => {
-    const t = typing; setTyping(null); if (!t || !t.value.trim()) return;
+    const t = typing; setTyping(null); if (cancelText.current || !t || !t.value.trim()) return; // Esc cancels (the blur that follows must not commit)
     const a = { id: uid(), type: 'text', x: t.fx, y: t.fy, text: t.value.trim(), color, size: SIZE }; onChange([...items, a]); setSel(a.id); setTool('select');
   };
   const wheel = (e) => { rf.zoomTo(Math.min(2, Math.max(0.2, rf.getZoom() * (e.deltaY < 0 ? 1.1 : 0.9))), { duration: 0 }); };
@@ -96,15 +103,15 @@ export default function Annotations({ items, onChange, onSelectShape, tool, setT
     {tool !== 'select' && <div className={`paint-capture ${tool}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onWheel={wheel}>
       {typing && <input autoFocus className="paint-input" style={{ left: typing.x, top: typing.y, color }} value={typing.value} placeholder="Type, Enter to place"
         onPointerDown={(e) => e.stopPropagation()} onChange={(e) => setTyping({ ...typing, value: e.target.value })} onBlur={commitText}
-        onKeyDown={(e) => { if (e.key === 'Enter') commitText(); else if (e.key === 'Escape') setTyping(null); }} />}
+        onKeyDown={(e) => { if (e.key === 'Enter') commitText(); else if (e.key === 'Escape') { cancelText.current = true; setTyping(null); } }} />}
     </div>}
     {(tool !== 'select' || sel) && <div className="paint-bar" onPointerDown={(e) => e.stopPropagation()}>
       <span className="pb-hint">{tool !== 'select' ? HINT[tool] : 'Drag to move · Delete to remove'}</span>
       <span className="pb-sep" />
       {COLORS.map((c) => <button key={c} className={`pb-col ${c === color ? 'on' : ''}`} style={{ background: c }} title="Color" onClick={() => { setColor(c); if (sel) onChange(items.map((a) => (a.id === sel ? { ...a, color: c } : a))); }} />)}
       <span className="pb-sep" />
-      <button className="pb" title="Delete selected (Delete)" disabled={!sel} onClick={() => { onChange(items.filter((a) => a.id !== sel)); setSel(null); }}>🗑</button>
-      <button className="pb pb-done" title="Done (Esc)" onClick={() => { setTool('select'); setSel(null); setTyping(null); }}>✓ Done</button>
+      <button className="pb" title="Delete selected (Delete)" disabled={!sel} onClick={() => { onChange(items.filter((a) => a.id !== sel)); setSel(null); }}><Icon name="trash" /></button>
+      <button className="pb pb-done" title="Done (Esc)" onClick={() => { setTool('select'); setSel(null); setTyping(null); }}><Icon name="check" /> Done</button>
     </div>}
   </>);
 }

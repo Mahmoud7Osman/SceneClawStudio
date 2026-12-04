@@ -9,18 +9,16 @@ import { getTool } from '../toolbox.js';
 import { getProject, projectDir } from '../storage.js';
 import { attachmentsOf } from '../graph.js';
 import { safeJoin } from '../fsx.js';
-import { runClaude } from '../claude.js';
+import { srtToWords } from '../wordsSrt.js';
+import { runClaude, pickEffort } from '../claude.js';
 
 const CHUNK = 1500;
 
-// Word-level transcript = JSON [{word,start,end}] (core/tools/parakeet-words.sh). SRT/segment files cannot be cut word by word.
+// Word-level transcript = an SRT with ONE WORD PER CUE (<name>.words.srt, made by core/tools/parakeet-words.sh). Ordinary subtitle SRTs cannot be cut word by word.
 export function readWords(file) {
-  let j; try { j = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { j = null; }
-  const arr = Array.isArray(j) ? j : j?.words;
-  if (!Array.isArray(arr) || !arr.length || arr.some((w) => typeof w.word !== 'string' || !Number.isFinite(+w.start) || !Number.isFinite(+w.end))) {
-    throw new Error('This transcript is not word-level. Autocut needs a JSON file of [{word,start,end}]: use “Create word-level transcript” in the Autocut node (parakeet-words).');
-  }
-  return arr.map((w) => ({ word: w.word, start: +w.start, end: +w.end }));
+  const words = srtToWords(fs.readFileSync(file, 'utf8'));
+  if (!words) throw new Error('This transcript is not word-level. Autocut needs an SRT with one word per cue (.words.srt): use “Create word-level transcript” in the Autocut node.');
+  return words;
 }
 
 // Pull a JSON array out of the model's reply (tolerates ```fences``` or a sentence around it).
@@ -43,7 +41,7 @@ export default async function autocutExecutor({ projectId, meta, params, emit, s
   const media = atts.find((a) => a.type === 'media' && a.data?.file)?.data.file;
   const transcript = atts.find((a) => a.type === 'transcript' && a.data?.file)?.data.file;
   if (!media) throw new Error('Attach a Media node (audio or video) to this node.');
-  if (!transcript) throw new Error('Attach a Transcript node (word-level JSON) to this node.');
+  if (!transcript) throw new Error('Attach a Transcript node (word-level .words.srt) to this node.');
   const words = readWords(safeJoin(cwd, `transcripts/${transcript}`));
   emit({ type: 'phase', phase: 'thinking' });
   emit({ type: 'log', text: `${words.length} words → ${model}, ${Math.ceil(words.length / CHUNK)} request(s). The model sees only the numbered words.` });
@@ -51,7 +49,7 @@ export default async function autocutExecutor({ projectId, meta, params, emit, s
   for (let off = 0; off < words.length; off += CHUNK) {
     const prompt = words.slice(off, off + CHUNK).map((w, i) => `${off + i}|${w.word}`).join('\n');
     emit({ type: 'prompt', text: `----- system prompt -----\n${tool.systemPrompt}\n\n----- prompt (words ${off}–${Math.min(off + CHUNK, words.length) - 1}) -----\n${prompt}` });
-    const reply = await runClaude({ cwd, prompt, system: tool.systemPrompt, model, allowedTools: [], signal, maxTurns: 1, onEvent: emit });
+    const reply = await runClaude({ cwd, prompt, system: tool.systemPrompt, model, effort: pickEffort(params.effort), allowedTools: [], signal, maxTurns: 1, onEvent: emit });
     for (const c of parseCuts(reply, words.length)) if (c.from >= off && c.to < off + CHUNK) cuts.push(c); // a range must stay inside its chunk
   }
   const rel = `outputs/${params.node}-autocut-${meta.id}.json`;

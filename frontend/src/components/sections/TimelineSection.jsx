@@ -1,7 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
+import Icon from '../Icon.jsx';
 import { api, mediaUrl, fmt } from '../../lib/api.js';
 import { useFilesVersion } from '../../lib/hooks.js';
-import { attachmentsOf } from '../../lib/graph.js';
+import { attachmentsOf, mediaOf } from '../../lib/graph.js';
+import TranscriptPicker from '../TranscriptPicker.jsx';
+import NumberField from './NumberField.jsx';
+import FloatingControls from './FloatingControls.jsx';
 
 const base = (f) => f?.replace(/\.[^.]+$/, '');
 const isAudio = (f) => /\.(mp3|wav|m4a|aac|ogg|oga|opus|flac)$/i.test(f || '');
@@ -15,7 +19,7 @@ export default function TimelineSection({ project, node, update }) {
   const hasWin = d.in != null && d.out != null;
   const audio = isAudio(d.videoFile);
 
-  useEffect(() => { api.files(project.id, 'videos').then(setVideos); api.files(project.id, 'transcripts').then(setTrs); }, [project.id, filesVersion]);
+  useEffect(() => { api.files(project.id, 'videos').then(setVideos).catch(() => setVideos([])); api.files(project.id, 'transcripts').then(setTrs).catch(() => setTrs([])); }, [project.id, filesVersion]);
 
   useEffect(() => {
     if (!d.transcriptFile || !hasWin) return setSlice(null);
@@ -40,12 +44,22 @@ export default function TimelineSection({ project, node, update }) {
     return () => { cancelAnimationFrame(raf); el.removeEventListener('play', onPlay); el.removeEventListener('seeked', tick); };
   }, [d.videoFile]);
 
-  const seek = (s) => { if (v.current) { v.current.currentTime = s; setT(s); } };
+  const seek = (s) => { if (v.current && Number.isFinite(s)) { v.current.currentTime = s; setT(s); } };
+  // Browser recordings (Recorder takes, webm/ogg) carry no duration in their header: duration is Infinity until the browser has scanned to the end,
+  // so seek far past the end once, keep the real length when it shows up, and come back to 0. Never store a non-finite duration.
+  const takeDuration = (el) => {
+    const keep = (x) => { if (Number.isFinite(x) && x > 0 && Math.abs((d.duration || 0) - x) > 0.01) update({ duration: x }); };
+    if (Number.isFinite(el.duration)) return keep(el.duration);
+    if (el.dataset.probing) return;
+    el.dataset.probing = '1';
+    const done = () => { if (!Number.isFinite(el.duration)) return; el.removeEventListener('durationchange', done); delete el.dataset.probing; el.currentTime = 0; setT(0); keep(el.duration); };
+    el.addEventListener('durationchange', done); el.currentTime = 1e101;
+  };
   const pct = (s) => `${(s / (dur || 1)) * 100}%`;
   const timeAt = (clientX) => { const r = bar.current.getBoundingClientRect(); return Math.min(dur, Math.max(0, ((clientX - r.left) / r.width) * dur)); };
-  const markIn = (at = t) => update({ in: at, out: d.out != null && d.out > at ? d.out : Math.min(dur, at + 5) });
+  const markIn = (at = t) => update({ in: at, out: d.out != null && d.out > at ? d.out : dur > at ? Math.min(dur, at + 5) : at + 5 }); // length not known yet: never an inverted window
   const markOut = (at = t) => update({ out: at, in: d.in != null && d.in < at ? d.in : Math.max(0, at - 5) });
-  const playWindow = () => { if (!hasWin || !v.current) return; seek(d.in); stopAt.current = d.out; v.current.play(); };
+  const playWindow = () => { if (!hasWin || !v.current) return; seek(d.in); stopAt.current = d.out; v.current.play().catch(() => { stopAt.current = null; }); };
 
   // Drag the window's edges (or click the bar to seek).
   const drag = (edge) => (e) => {
@@ -59,7 +73,7 @@ export default function TimelineSection({ project, node, update }) {
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
   };
 
-  const atts = attachmentsOf(project.nodes, project.edges, node.id); const mediaNode = atts.find((a) => a.type === 'media' && a.data?.file); const trNode = atts.find((a) => a.type === 'transcript' && a.data?.file);
+  const atts = attachmentsOf(project.nodes, project.edges, node.id); const mediaNode = mediaOf(project.nodes, project.edges, node.id); const trNode = atts.find((a) => a.type === 'transcript' && a.data?.file);
   const pickVideo = (name) => {
     const match = trs.find((f) => base(f.name) === base(name)); // auto-link "talk.srt" when picking "talk.mp4"
     // A transcript that was auto-linked to the PREVIOUS media must not stay on the new one (agents would work from the wrong words).
@@ -68,6 +82,8 @@ export default function TimelineSection({ project, node, update }) {
   };
 
   return (<>
+    <label>Animation engine<select value={d.engine === 'manim' ? 'manim' : 'remotion'} onChange={(e) => update({ engine: e.target.value === 'manim' ? 'manim' : undefined, ...(e.target.value === 'manim' && (!d.title || d.title === 'Video Node') ? { title: 'Manim Node' } : {}) })}>
+      <option value="remotion">Remotion (React scene over the video)</option><option value="manim">Manim (Python animation, replaces the picture)</option></select></label>
     <label>Title
       <input value={d.title ?? ''} placeholder="Video Node" onChange={(e) => update({ title: e.target.value })} />
     </label>
@@ -81,7 +97,7 @@ export default function TimelineSection({ project, node, update }) {
       {React.createElement(audio ? 'audio' : 'video', { ref: v, src: mediaUrl(project.id, `videos/${d.videoFile}`), controls: true, className: audio ? 'audio-el' : 'video', tabIndex: 0,
         title: 'Keys: I = mark in, O = mark out, P = play window',
         onKeyDown: (e) => { if (e.key === 'i') markIn(); else if (e.key === 'o') markOut(); else if (e.key === 'p') playWindow(); },
-        onLoadedMetadata: (e) => { if (Math.abs((d.duration || 0) - e.target.duration) > 0.01) update({ duration: e.target.duration }); },
+        onLoadedMetadata: (e) => takeDuration(e.target),
         onTimeUpdate: (e) => { if (e.target.paused) setT(e.target.currentTime); } })}
       <div className="bar" ref={bar} onPointerDown={(e) => seek(timeAt(e.clientX))}>
         {hasWin && <div className="range" style={{ left: pct(d.in), width: pct(d.out - d.in) }}>
@@ -93,7 +109,7 @@ export default function TimelineSection({ project, node, update }) {
       <div className="row">
         <button onClick={() => markIn()} title="Key: I">[ In {fmt(t)}</button>
         <button onClick={() => markOut()} title="Key: O">Out ] {fmt(t)}</button>
-        <button disabled={!hasWin} onClick={playWindow} title="Key: P">▶ Play window</button>
+        <button disabled={!hasWin} onClick={playWindow} title="Key: P"><Icon name="play" /> Play window</button>
         <button className="ghost" disabled={!hasWin} onClick={() => update({ in: undefined, out: undefined })}>Clear</button>
       </div>
       <label className="check" title="When you set the out point, the next node is filled with everything after it"><input type="checkbox" checked={d.splitRest !== false} onChange={(e) => update({ splitRest: e.target.checked })} /> Send the rest of the video (out → end) to the next node</label>
@@ -104,14 +120,21 @@ export default function TimelineSection({ project, node, update }) {
       </div>
     </>)}
     {!d.videoFile && <label>Duration (seconds)<span className="muted small"> · no media attached</span>
-      <input type="number" min="0.5" max="3600" step="0.5" value={d.durationSec ?? ''} placeholder={String(d.clipId && d.clipDuration ? d.clipDuration : 5)} onChange={(e) => update({ durationSec: e.target.value === '' ? undefined : Math.max(0.5, +e.target.value) })} />
+      <NumberField min={0.5} max={3600} step="0.5" value={d.durationSec} placeholder={String(d.clipId && d.clipDuration ? d.clipDuration : 5)} onCommit={(v) => update({ durationSec: v })} />
     </label>}
+    {d.videoFile && !audio && d.engine !== 'manim' && (mediaNode
+      ? <div className="muted small">Floating Object: {mediaNode.data.floating?.enabled ? 'on' : 'off'} · set it in the attached Media node.</div>
+      : <FloatingControls project={project} node={node} value={d.floating} onChange={(floating) => update({ floating })} />)}
     {d.videoFile && <label>Source audio volume: {Math.round((d.videoVolume ?? 1) * 100)}%<input type="range" min="0" max="1" step="0.05" value={d.videoVolume ?? 1} onChange={(e) => update({ videoVolume: +e.target.value })} /></label>}
     <label>Transcript
       <select value={d.transcriptFile || ''} disabled={!!trNode} title={trNode ? 'Set by the attached Transcript node' : ''} onChange={(e) => update({ transcriptFile: e.target.value || undefined })}>
         <option value="">— none —</option>{trs.map((f) => <option key={f.name}>{f.name}</option>)}
       </select>
     </label>
+    {d.transcriptFile && d.videoFile && (<>
+      <label className="muted small">Mark IN / OUT from the transcript <span className="muted">· or set exact times above, both work</span></label>
+      <TranscriptPicker project={project} file={d.transcriptFile} mark={hasWin ? d : null} applyLabel="Set IN / OUT" onApply={(r) => { update({ in: +r.in.toFixed(3), out: +r.out.toFixed(3) }); seek(r.in); }} />
+    </>)}
     {slice && (<div className="slice">
       {!slice.exact && <em>Plain-text transcript: timing is approximate. Use .srt/.vtt/.json for exact mapping.<br /></em>}
       {slice.exact && slice.segments.length > 0 && (

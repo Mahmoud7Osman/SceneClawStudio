@@ -18,7 +18,8 @@ fi
 
 INPUT="$1"
 TMP_WAV=$(mktemp /tmp/parakeet_XXXXXX.wav)
-trap 'rm -f "$TMP_WAV"' EXIT
+ERR_LOG=$(mktemp /tmp/parakeet_XXXXXX.log)
+trap 'rm -f "$TMP_WAV" "$ERR_LOG"' EXIT
 
 # onnxruntime rejects external-data files that resolve (via HF cache symlinks)
 # outside the model dir, so keep a dereferenced copy of the model.
@@ -57,4 +58,6 @@ for i, seg in enumerate(model.recognize(sys.argv[1]), 1):
     print(ts(seg.start) + " --> " + ts(seg.end))
     print(seg.text.strip())
     print(flush=True)
-' "$TMP_WAV" "$MODEL_DIR" 2>/dev/null
+' "$TMP_WAV" "$MODEL_DIR" 2>"$ERR_LOG" || { status=$?; echo "parakeet: transcription failed (exit $status):" >&2; cat "$ERR_LOG" >&2; exit $status; }
+# the Python run is noisy (onnxruntime warnings) and is only shown in full when it fails; our own notes are passed on
+grep -h '^CUDA init failed' "$ERR_LOG" >&2 || true

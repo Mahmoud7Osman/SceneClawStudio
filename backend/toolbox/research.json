@@ -1,6 +1,6 @@
 {
   "id": "research",
-  "name": "Research",
+  "name": "Research Agent",
   "version": "1",
   "description": "Quick web research from the Prompt (topic or question), Context (text, links) and Transcript nodes attached to a Research node. Writes sourced notes that become a new Context node.",
   "models": [

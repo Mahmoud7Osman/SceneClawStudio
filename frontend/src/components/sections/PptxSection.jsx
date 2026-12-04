@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
+import Icon from '../Icon.jsx';
 import { api, runsApi } from '../../lib/api.js';
 import { useFilesVersion } from '../../lib/hooks.js';
 
-// PowerPoint tool: a .pptx from Files → Assets in → a chain of Video nodes out (one per slide), placed beside this node and linked to each other
+// Presentation Parser → Video Nodes tool: a .pptx from Files → Assets in → a chain of Video nodes out (one per slide), placed beside this node and linked to each other
 // but NOT to Start/Finish. Each has an Examples sub-node (the slide picture) and a Context sub-node (the speaker notes).
 export default function PptxSection({ project, node, update, runs, openRun, addSlideChain }) {
   const [files, setFiles] = useState([]); const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const fv = useFilesVersion();
@@ -21,7 +22,7 @@ export default function PptxSection({ project, node, update, runs, openRun, addS
     <label className="small muted">PowerPoint file</label>
     <select value={file} onChange={(e) => update({ file: e.target.value })}><option value="">— none —</option>{files.map((f) => <option key={f.name}>{f.name}</option>)}</select>
     {!files.length && <div className="muted small">No .pptx in Assets yet.</div>}
-    <button className="primary wide" disabled={!file || busy} onClick={go}>{busy ? 'Converting…' : '📊 Make video nodes'}</button>
+    <button className="primary wide" disabled={!file || busy} onClick={go}>{busy ? 'Converting…' : <><Icon name="chart" /> Make video nodes</>}</button>
     <div className="muted small">Slide pictures need LibreOffice, or a PDF export of the deck with the same name next to the .pptx. Hidden slides are skipped.</div>
     {err && <div className="err">{err}</div>}
     {r && <div className="muted small">Last run: <a onClick={() => openRun(r.id)}>{r.status}</a></div>}

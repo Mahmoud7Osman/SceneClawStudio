@@ -1,4 +1,4 @@
-// What the Settings → Hardware panel shows for "Chromium on the GPU", decided by the OS SceneFlow runs on (info comes from /api/hardware).
+// What the Settings → Hardware panel shows for "Chromium on the GPU", decided by the OS SceneClaw runs on (info comes from /api/hardware).
 // Linux: Vulkan only. macOS: Metal only. Windows: Direct3D 11 only. Pure functions (tested without a browser).
 const HELP = {
   vulkan: 'Renders every frame through Vulkan (--gl=vulkan), the only backend that really puts Chromium on the GPU on Linux. If Vulkan is not available (for example in Docker without --gpus and the graphics capability) the render is retried on the CPU automatically; the log says so.',

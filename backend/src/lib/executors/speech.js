@@ -6,11 +6,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { projectDir, cleanMediaName } from '../storage.js';
-import { VOICEBOX, withVoicebox, unloadModels } from '../voicebox.js';
+import { VOICEBOX, withVoicebox, unloadModels, generateWithInstruct, restProfiles, profileEngine } from '../voicebox.js';
 import { getProject } from '../storage.js';
-import { runClaude } from '../claude.js';
+import { runClaude, pickEffort } from '../claude.js';
 
-const base = VOICEBOX.url.replace(/\/mcp\/$/, '');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // GET /generate/<id>/status is a Server-Sent-Events stream ("data: {json}"), not plain JSON. Read it until a final status shows up
 // (or 8 s pass) and return the latest status object.
@@ -18,7 +17,7 @@ const FINAL = ['completed', 'complete', 'done', 'ready', 'failed', 'error', 'can
 async function voiceboxStatus(id, signal) {
   let last = {};
   try {
-    const r = await fetch(`${base}/generate/${id}/status`, { headers: VOICEBOX.headers, signal: AbortSignal.timeout(8000) });
+    const r = await fetch(`${VOICEBOX.base}/generate/${id}/status`, { headers: VOICEBOX.headers, signal: AbortSignal.timeout(8000) });
     if (!r.ok) return last;
     if (/json/.test(r.headers.get('content-type') || '')) return await r.json();
     const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = '';
@@ -34,16 +33,19 @@ async function voiceboxStatus(id, signal) {
 }
 // Wait for Voicebox to finish the generation, then download the audio into the project's assets.
 async function importAudio({ cwd, id, node, emit, signal, dir = 'videos', name }) {
+  let finished = false; let s = '';
   for (let i = 0; i < 180; i++) {
     if (signal?.aborted) throw new Error('cancelled');
     const st = await voiceboxStatus(id, signal);
-    const s = String(st.status || '').toLowerCase();
+    s = String(st.status || '').toLowerCase();
     if (['failed', 'error', 'cancelled'].includes(s)) throw new Error(`Voicebox generation ${s}${st.error ? `: ${st.error}` : ''}`);
-    if (['completed', 'complete', 'done', 'ready'].includes(s)) break;
+    if (['completed', 'complete', 'done', 'ready'].includes(s)) { finished = true; break; }
     if (i % 5 === 0) emit({ type: 'log', text: `waiting for Voicebox… ${s || 'pending'}` });
     await sleep(1000);
   }
-  const r = await fetch(`${base}/audio/${id}`, { headers: VOICEBOX.headers });
+  // never download a half-made (or missing) file as if it were the narration
+  if (!finished) throw new Error(`Voicebox did not finish the audio in time (last status: ${s || 'unknown'}). It may still appear in Voicebox's history.`);
+  const r = await fetch(`${VOICEBOX.base}/audio/${id}`, { headers: VOICEBOX.headers });
   if (!r.ok) throw new Error(`Could not download the audio (HTTP ${r.status})`);
   const ct = r.headers.get('content-type') || '';
   const ext = /mpeg|mp3/.test(ct) ? 'mp3' : /ogg/.test(ct) ? 'ogg' : /flac/.test(ct) ? 'flac' : 'wav';
@@ -67,6 +69,9 @@ const latestNarration = (cwd, node) => {
 const spoken = (t) => t.replace(/```[\s\S]*?```/g, '').replace(/^#+\s.*$/gm, '').replace(/[*_`>]/g, '').replace(/\s+\n/g, '\n').trim();
 
 export default async function speechExecutor({ projectId, meta, params, emit, signal }) {
+  // params.node comes from the request body and is used in file names (outputs/<node>-…, videos/narration-<node>-…):
+  // strip anything but id characters so it can never contain a path separator.
+  params = { ...params, node: params.node == null ? params.node : String(params.node).replace(/[^\w.-]/g, '_') };
   const cwd = projectDir(projectId);
   let rel = params.file && /^outputs\/[\w.-]+\.md$/.test(params.file) ? params.file : latestNarration(cwd, params.node);
   let text = String(params.text || '').trim();
@@ -85,7 +90,14 @@ export default async function speechExecutor({ projectId, meta, params, emit, si
   const mode = ['direct', 'claude'].includes(params.mode) ? params.mode : (getProject(projectId).settings?.voice?.mode === 'claude' ? 'claude' : 'direct');
   emit({ type: 'log', text: `speech mode: ${mode}` });
   let res = {};
-  if (mode === 'direct') {
+  // Tone / emotion applies only to Qwen CustomVoice profiles; the MCP speak tool can't carry it, so those calls go through REST /generate.
+  const tone = String(params.instruct || '').trim();
+  const custom = tone && params.profile && profileEngine((await restProfiles().catch(() => [])).find((x) => x.name === params.profile)) === 'qwen_custom_voice';
+  if (custom) {
+    emit({ type: 'log', text: `Qwen CustomVoice tone: ${tone}` });
+    res = await generateWithInstruct({ profile: params.profile, text, instruct: tone });
+    emit({ type: 'log', text: `Voicebox: ${JSON.stringify(res).slice(0, 300)}` });
+  } else if (mode === 'direct') {
     res = await withVoicebox((call) => call('voicebox.speak', { text, ...(params.profile ? { profile: params.profile } : {}) }));
     emit({ type: 'log', text: `Voicebox: ${JSON.stringify(res).slice(0, 300)}` });
   } else {
@@ -95,7 +107,7 @@ export default async function speechExecutor({ projectId, meta, params, emit, si
     const prompt = `Speak this text with Voicebox${params.profile ? ` using the voice profile "${params.profile}"` : ' using the default voice'}.\n\nTEXT:\n<<<\n${text}\n>>>`;
     emit({ type: 'prompt', text: `----- system prompt -----\n${system}\n\n----- prompt -----\n${prompt}` });
     const final = await runClaude({
-      cwd, prompt, system, model: meta.model, allowedTools: ['mcp__voicebox'], signal, maxTurns: 4,
+      cwd, prompt, system, model: meta.model, effort: pickEffort(params.effort), allowedTools: ['mcp__voicebox'], signal, maxTurns: 4,
       mcpServers: { voicebox: { type: 'http', url: VOICEBOX.url, headers: VOICEBOX.headers } }, // user-level MCP config is ignored (strict), so pass it here
       onEvent: (e) => {
         emit(e);
@@ -111,17 +123,24 @@ export default async function speechExecutor({ projectId, meta, params, emit, si
   let audio;
   const gid = res.generation_id || res.id || res.generation?.id;
   if (params.importAudio !== false) {
-    if (!gid) emit({ type: 'log', text: '⚠ Voicebox returned no generation id — audio was not imported (it is still in Voicebox → History).' });
+    if (!gid) emit({ type: 'log', text: 'Voicebox returned no generation id — audio was not imported (it is still in Voicebox → History).' });
     else {
       emit({ type: 'phase', phase: 'importing audio' });
       const dir = ['videos', 'assets'].includes(params.importTo) ? params.importTo : (getProject(projectId).settings?.voice?.importTo === 'assets' ? 'assets' : 'videos');
-      try { audio = await importAudio({ cwd, id: gid, node: params.node, emit, signal, dir, name: params.fileName }); emit({ type: 'file', path: audio, action: 'Audio' }); emit({ type: 'log', text: `✓ imported ${audio}` }); }
-      catch (e) { emit({ type: 'log', text: `⚠ audio import failed: ${e.message}` }); }
+      try { audio = await importAudio({ cwd, id: gid, node: params.node, emit, signal, dir, name: params.fileName }); emit({ type: 'file', path: audio, action: 'Audio' }); emit({ type: 'log', text: `imported ${audio}` }); }
+      catch (e) { emit({ type: 'log', text: `audio import failed: ${e.message}` }); }
+      // Only after a verified local copy: remove the generation (audio file + history row) from Voicebox's storage (REST DELETE /history/<id>; the MCP has no delete tool).
+      if (audio && params.deleteAfter) {
+        try {
+          const d = await fetch(`${VOICEBOX.base}/history/${encodeURIComponent(gid)}`, { method: 'DELETE', headers: VOICEBOX.headers, signal: AbortSignal.timeout(10000) });
+          emit({ type: 'log', text: d.ok ? 'deleted the generation from Voicebox storage' : `could not delete it from Voicebox (HTTP ${d.status})` });
+        } catch (e) { emit({ type: 'log', text: `could not delete it from Voicebox: ${e.message}` }); }
+      }
     }
   }
   if (params.unloadAfter) { // free the GPU for Parakeet / rendering; Voicebox reloads the model on its next use
-    try { const u = await unloadModels(); emit({ type: 'log', text: u.length ? `✓ unloaded from memory: ${u.join(', ')}` : 'No Voicebox model was loaded.' }); }
-    catch (e) { emit({ type: 'log', text: `⚠ could not unload Voicebox models: ${e.message}` }); }
+    try { const u = await unloadModels(); emit({ type: 'log', text: u.length ? `unloaded from memory: ${u.join(', ')}` : 'No Voicebox model was loaded.' }); }
+    catch (e) { emit({ type: 'log', text: `could not unload Voicebox models: ${e.message}` }); }
   }
   const out = `outputs/${params.node}-speech-${meta.id}.md`;
   fs.writeFileSync(path.join(cwd, out), `# Spoken in Voicebox\n\n${params.profile ? `Voice profile: **${params.profile}**\n\n` : ''}${text}\n\n\`\`\`json\n${JSON.stringify(res, null, 2)}\n\`\`\`\n`);

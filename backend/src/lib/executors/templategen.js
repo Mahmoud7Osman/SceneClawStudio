@@ -3,6 +3,7 @@
 // params: { node, models?: {agentId: model}, efforts?: {agentId: effort} }
 // Suggest changes on a generated Template node: { node: generatorId, template: templateNodeId, feedback, feedbackAt?, includeFrame?, agents?: [ids] }.
 //   The template's current code is put back into the generator's scene file so the agent REVISES it; the editor then writes the result into the SAME Template node.
+import { agentEngine } from '../engines.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getProject, projectDir } from '../storage.js';
@@ -16,7 +17,7 @@ export default async function templategenExecutor({ projectId, meta, params, emi
   const scene = path.join(projectDir(projectId), 'src/scenes', `${node.id}.tsx`);
   const unlock = await acquireLock(`tpl:${scene}`, { signal, emit });
   try {
-  let agents = listAgents().filter((a) => a.enabled !== false && a.engine !== 'manim').sort((a, b) => (a.stage ?? 9) - (b.stage ?? 9));
+  let agents = listAgents().filter((a) => a.enabled !== false && agentEngine(a) === 'remotion').sort((a, b) => (a.stage ?? 9) - (b.stage ?? 9));
   const revising = !!(params.template && params.feedback);
   if (revising) {
     const tpl = project.nodes.find((n) => n.id === params.template && n.type === 'template'); const code = tpl?.data?.code;

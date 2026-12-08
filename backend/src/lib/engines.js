@@ -1,0 +1,18 @@
+// Which animation engine a node uses, and which scene-writing agent may work on it.
+//   Remotion (default): a video node with a transparent React overlay.   Manim: data.engine 'manim'.   ThreeD: data.engine 'three'.
+// Isolation rule: a scene-writing agent works ONLY on nodes of its own engine (the Remotion agent never touches a Manim or ThreeD node and vice versa).
+// Agents that do not write scenes (planners, narrators…) work on any node.
+export const SCENE_ENGINES = ['manim', 'three'];
+export const nodeEngine = (n) => (SCENE_ENGINES.includes(n?.data?.engine) ? n.data.engine : 'remotion');
+export const agentEngine = (a) => (SCENE_ENGINES.includes(a?.engine) ? a.engine : 'remotion');
+export const isThreeNode = (n) => nodeEngine(n) === 'three';
+export const agentFitsNode = (a, n) => !a?.producesScene || agentEngine(a) === nodeEngine(n);
+export const projectHasThree = (project) => (project?.nodes || []).some(isThreeNode);
+
+// Does any scene of this project use WebGL (react-three-fiber / @remotion/three)? Then Chromium needs a WebGL backend (--gl).
+import fs from 'node:fs';
+import path from 'node:path';
+export const WEBGL_RE = /@remotion\/three|@react-three\/|\.\.\/three\//;
+export function usesWebGl(cwd) {
+  try { const sd = path.join(cwd, 'src/scenes'); return fs.existsSync(sd) && fs.readdirSync(sd).some((f) => WEBGL_RE.test(fs.readFileSync(path.join(sd, f), 'utf8'))); } catch { return false; }
+}

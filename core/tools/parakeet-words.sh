@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -e
-# description: Transcribe a video/audio file to WORD-level transcript, one word per timed cue (parakeet token timestamps; needed by WebAV Autocut). The app saves it as <name>.words.srt
+# description: Transcribe a video/audio file to WORD-level transcript, one word per timed cue (parakeet token timestamps; needed by the Autocut Agent). The app saves it as <name>.words.srt
 # input: file
 # Same environment handling as ../parakeet.sh. stdout = JSON only; diagnostics go to stderr.
 if [ -n "${PARAKEET_PYTHON:-}" ]; then

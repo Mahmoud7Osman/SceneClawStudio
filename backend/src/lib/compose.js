@@ -5,6 +5,8 @@
 //             "transition" (sits between two video nodes: preset style + optional agent-written overlay)
 import { getRenderPrefs } from './renderprefs.js';
 import { manimOutput } from './manim.js';
+import { projectHasThree } from './engines.js';
+import { writeThreeFiles } from './threed/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -14,7 +16,7 @@ import { config } from '../config.js';
 import { ensureDir } from './fsx.js';
 import { sfxAvailable, sfxPacks, sfxFile, providerRoot, packFor, normPack } from './sfx.js';
 import { projectDir } from './storage.js';
-import { isTransition, isTerminal, isMain, isTool, isAttachment, mainNodes, mainEdges, attachmentsOf, effective, PLAYBACK, refPath, nodeTitle, PARENTS, ATTACH_LABEL, filtersOf, mediaFilterOf, keyedAssetsOf, chromaParams } from './graph.js';
+import { isTransition, isTerminal, isMain, isTool, isAttachment, mainNodes, mainEdges, attachmentsOf, effective, PLAYBACK, refPath, nodeTitle, PARENTS, ATTACH_LABEL, mediaFilterOf, chromaParams } from './graph.js';
 export { isTransition, isTerminal };
 
 // The timeline must be ONE chain: Start → … → Finish, containing every node and at least one video node.
@@ -61,7 +63,7 @@ export function attachmentWarnings(project) {
   for (const a of project.nodes.filter(isAttachment)) {
     if (a.type === 'template' && a.data?.madeBy) continue;
     if (project.edges.some((x) => x.source === a.id && x.sourceHandle === 'give')) continue; // feeds a tool's input through its give port: in use // a generated template waits, unconnected, until the user attaches it
-    const e = project.edges.find((x) => x.source === a.id && !x.sourceHandle); const parent = e && project.nodes.find((n) => n.id === e.target && (isMain(n) || isTool(n) || n.type === 'filter'));
+    const e = project.edges.find((x) => x.source === a.id && !x.sourceHandle); const parent = e && project.nodes.find((n) => n.id === e.target && (isMain(n) || isTool(n)));
     if (!parent) out.push(`${ATTACH_LABEL[a.type]} node isn't connected to a video or transition node — ignored.`);
     else if (!PARENTS[a.type].includes(parent.type === 'scene' ? 'video' : parent.type)) out.push(`${ATTACH_LABEL[a.type]} can't be attached to a ${parent.type} node — ignored.`);
   }
@@ -200,9 +202,8 @@ const FLOAT_FADE = 8;
 const num01 = (v) => (Number.isFinite(+v) && v !== null && v !== '' ? +v : undefined);
 function floatSource(project, n, keyed) {
   const media = (id) => attachmentsOf(project, id).filter((a) => a.type === 'media' && a.data?.file);
-  const viaFilter = () => filtersOf(project, n.id).map((f) => media(f.id).find((m) => !isAudioName(m.data.file))).find(Boolean);
-  if (keyed) return viaFilter() || n; // audio narration + Filter: the picture comes from the Filter's Media node
-  return media(n.id)[0] || filtersOf(project, n.id).map((f) => media(f.id)[0]).find(Boolean) || n;
+  if (keyed) return media(n.id).find((m) => !isAudioName(m.data.file)) || n;
+  return media(n.id)[0] || n;
 }
 export function floatingOf(project, n, picFile, keyed, width, height) {
   if (!picFile) return null;
@@ -279,32 +280,29 @@ export function planTimeline(project) {
     // Manim node: the picture is the rendered Manim clip (cache/manim); the node's media (if any) only supplies the audio and the window length.
     const mfile = d.engine === 'manim' ? manimOutput(dir, n.id) : null;
     if (mfile && !d.videoFile && !(d.durationSec > 0)) sec = probe(path.join(dir, mfile)).duration || sec;
+    const three = d.engine === 'three'; // ThreeD Video Node: the scene IS the picture (opaque, drawn by react-three-fiber); the node's media only supplies the audio and the window length
     if (d.engine === 'manim' && !mfile) warnings.push(`"${nodeTitle(n)}" is a Manim node with no rendered animation yet: ${needsGeneration(project, n) ? 'run Generate Preview (the Manim agent writes and renders it).' : 'add a Prompt (on this node or on Start), then generate.'}`);
     const eff = effective(project, n, PLAYBACK); const hasScene = sceneFor(n); // music / sfx play even when no agent is told about them (isolated)
-    // Filter node (chroma key): applies to the node's video picture. One filter per node; audio files and Manim pictures cannot be keyed.
+    // Chroma Key: the node's Media node carries "filterFrom" (the Chroma Key that keys it, switched on). Audio files and Manim / ThreeD pictures cannot be keyed.
     let chroma = null; let keyedPicture = null;
-    let flt = filtersOf(project, n.id);
-    if (!flt.length) { const rf = mediaFilterOf(project, attachmentsOf(project, n.id).find((a) => a.type === 'media' && a.data?.file)); if (rf) flt = [rf]; } // media from a filtered Media Splitter output
-    if (flt.length > 1) warnings.push(`"${nodeTitle(n)}" has ${flt.length} Filter nodes: only the first one is used.`);
-    if (flt[0] && flt[0].data?.enabled !== false) {
-      if (d.engine === 'manim') warnings.push(`Filter on "${nodeTitle(n)}" ignored: Manim nodes have no source video to key.`);
-      else if (!attachmentsOf(project, flt[0].id).some((x) => x.type === 'media') && keyedAssetsOf(project, n.id).length) { /* Assets input only: keyed elements the scene places itself (see context.js); the node's own picture is not keyed */ }
-      else if (!d.videoFile) warnings.push(`Filter on "${nodeTitle(n)}" does nothing yet: attach a Media node (the video's own footage) or an Assets node (a green-screen element) to the filter.`);
-      else if (isAudioName(d.videoFile)) {
-        // The node's own source is audio (e.g. narration): the picture can still come from the Media node hanging off the Filter.
-        const fm = attachmentsOf(project, flt[0].id).find((x) => x.type === 'media' && x.data?.file && !isAudioName(x.data.file));
-        if (fm) { keyedPicture = `videos/${fm.data.file}`; chroma = chromaParams(flt[0].data); }
-        else warnings.push(`Filter on "${nodeTitle(n)}" ignored: its media is an audio file and chroma key needs a video. Attach a video Media node to the Filter.`);
-      }
-      else chroma = chromaParams(flt[0].data);
+    const ck = mediaFilterOf(project, attachmentsOf(project, n.id).find((a) => a.type === 'media' && a.data?.file));
+    if (ck && ck.data?.enabled !== false) {
+      if (d.engine === 'manim') warnings.push(`Chroma Key on "${nodeTitle(n)}" ignored: Manim nodes have no source video to key.`);
+      else if (three) warnings.push(`Chroma Key on "${nodeTitle(n)}" ignored: ThreeD nodes draw their own picture, there is no source video to key.`);
+      else if (!d.videoFile) warnings.push(`Chroma Key on "${nodeTitle(n)}" does nothing yet: its Media node has no file.`);
+      else if (isAudioName(d.videoFile)) warnings.push(`Chroma Key on "${nodeTitle(n)}" ignored: its media is an audio file and chroma key needs a video.`);
+      else chroma = chromaParams(ck.data);
     }
-    if (!mfile && d.engine !== 'manim' && !hasScene && !keyedPicture && !(d.videoFile && !isAudioName(d.videoFile))) warnings.push(`"${nodeTitle(n)}" has no video picture${d.videoFile ? ' (audio file)' : ''} and no generated scene, so the preview shows a black frame. ${needsGeneration(project, n) ? 'Run Generate Preview to create its scene.' : 'Add a Prompt (on this node or on Start) and generate a scene, or choose a video file.'}`);
-    const floating = mfile ? null : floatingOf(project, n, keyedPicture || (d.videoFile && !isAudioName(d.videoFile) ? `videos/${d.videoFile}` : null), !!keyedPicture, width, height);
+    if (three && !hasScene) warnings.push(`"${nodeTitle(n)}" is a ThreeD Video node with no scene yet: ${needsGeneration(project, n) ? 'run Generate Preview (the ThreeD agent writes the 3D scene).' : 'add a Prompt (on this node or on Start), then generate.'}`);
+    if (!mfile && !three && d.engine !== 'manim' && !hasScene && !keyedPicture && !(d.videoFile && !isAudioName(d.videoFile))) warnings.push(`"${nodeTitle(n)}" has no video picture${d.videoFile ? ' (audio file)' : ''} and no generated scene, so the preview shows a black frame. ${needsGeneration(project, n) ? 'Run Generate Preview to create its scene.' : 'Add a Prompt (on this node or on Start) and generate a scene, or choose a video file.'}`);
+    const floating = mfile || three ? null : floatingOf(project, n, keyedPicture || (d.videoFile && !isAudioName(d.videoFile) ? `videos/${d.videoFile}` : null), !!keyedPicture, width, height);
     const floatAssets = floatAssetBoxes(project, n, dir, fps, hasScene ? path.join(dir, 'src/scenes', `${n.id}.tsx`) : null);
-    items.push({ kind: 'clip', id: n.id, title: nodeTitle(n), duration: Math.max(1, Math.round(sec * fps)), ...(floating ? { floating } : {}), ...(floatAssets ? { floatAssets } : {}), ...(mfile
+    items.push({ kind: 'clip', id: n.id, title: nodeTitle(n), duration: Math.max(1, Math.round(sec * fps)), ...(floating ? { floating } : {}), ...(floatAssets ? { floatAssets } : {}), ...(three
+        ? { video: null, audio: d.videoFile ? `videos/${d.videoFile}` : null, volume: 0, audioVolume: d.videoFile ? d.videoVolume ?? 1 : 0 }
+        : mfile
         ? { video: mfile, audio: d.videoFile ? `videos/${d.videoFile}` : null, videoStart: 0, volume: 0, audioVolume: d.videoFile ? d.videoVolume ?? 1 : 0 }
         : { video: keyedPicture || (d.videoFile && !isAudioName(d.videoFile) ? `videos/${d.videoFile}` : null), audio: d.videoFile && isAudioName(d.videoFile) ? `videos/${d.videoFile}` : null, volume: keyedPicture ? 0 : d.videoVolume ?? 1, ...(keyedPicture ? { audioVolume: d.videoVolume ?? 1 } : {}) }),
-      ...(chroma ? { chroma } : {}), ...(keyedAssetsOf(project, n.id).length ? { assetChroma: chromaParams(flt[0].data) } : {}), startFrom: Math.round(startSec * fps), sfx: eff.sfx, music: eff.music, hasScene });
+      ...(d.videoAlpha && !chroma ? { alpha: true } : {}), ...(chroma ? { chroma } : {}), startFrom: Math.round(startSec * fps), sfx: eff.sfx, music: eff.music, hasScene });
   }
   // 2) a transition is valid only between two clips; otherwise it is ignored (and reported)
   const seq = [];
@@ -531,7 +529,7 @@ const boxCss = (b: any): React.CSSProperties | null => {
 const fitFor = (bs: React.CSSProperties | null): React.CSSProperties => (bs && !(bs.width !== undefined && bs.height !== undefined) ? { width: '100%', height: 'auto', display: 'block' } : { width: '100%', height: '100%', objectFit: 'contain' });
 const Picture: React.FC<{ it: any; box: any }> = ({ it, box }) => {
   const bs = boxCss(box); const fit = fitFor(bs);
-  const v = it.chroma ? <KeyedVideo it={it} style={fit} /> : <OffthreadVideo src={staticFile(it.video)} startFrom={it.videoStart ?? it.startFrom} volume={it.volume} style={fit} />;
+  const v = it.chroma ? <KeyedVideo it={it} style={fit} /> : <OffthreadVideo src={staticFile(it.video)} startFrom={it.videoStart ?? it.startFrom} volume={it.volume} transparent={!!it.alpha} style={fit} />;
   return bs ? <div style={bs}>{v}</div> : v;
 };
 const KeyedImg: React.FC<{ src: string; k: Chroma; id?: string; style?: React.CSSProperties }> = ({ src, k: baked, id, style }) => {
@@ -586,7 +584,7 @@ const Floating: React.FC<{ it: any; off: number; len: number }> = ({ it, off, le
   return (
     <div data-sf-float={it.id} data-sf-src={fl.src} data-sf-own={fl.own ? '1' : '0'} data-x={x} data-y={y} data-w={w}
       style={{ position: 'absolute', left: (x * 100) + '%', top: (y * 100) + '%', width: (w * 100) + '%', height: (h * 100) + '%', overflow: 'hidden', clipPath: clip, opacity: Math.max(0, op) }}>
-      {still || <Sequence from={off} durationInFrames={it.duration} layout="none">{it.chroma ? <KeyedVideo it={it} style={fit} /> : <OffthreadVideo src={staticFile(it.video)} startFrom={it.videoStart ?? it.startFrom} volume={it.volume} style={fit} />}</Sequence>}
+      {still || <Sequence from={off} durationInFrames={it.duration} layout="none">{it.chroma ? <KeyedVideo it={it} style={fit} /> : <OffthreadVideo src={staticFile(it.video)} startFrom={it.videoStart ?? it.startFrom} volume={it.volume} transparent={!!it.alpha} style={fit} />}</Sequence>}
     </div>
   );
 };
@@ -711,6 +709,7 @@ export function writePlatformFiles(dir, project, { prune = true } = {}) {
   w('remotion.config.ts', `import { Config } from '@remotion/cli/config';\nConfig.setPublicDir('public');\n`);
   ensureDir(path.join(dir, 'public'));
   ensureSfxLinks(dir, project, { prune });
+  if (projectHasThree(project)) writeThreeFiles(dir); // ThreeD Video Node helpers + the shared GLB cache link: only projects that have such a node
   ensureDir(path.join(dir, 'cache'));
   const links = { cache: path.join('..', 'cache'), videos: path.join('..', 'videos'), assets: path.join('..', 'assets'), examples: path.join('..', 'examples'), global: config.globalDir };
   for (const [k, target] of Object.entries(links)) {

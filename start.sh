@@ -36,6 +36,9 @@ for d in backend frontend core; do
   [ -d "$ROOT/$d/node_modules" ] || { echo "installing $d dependencies…"; (cd "$ROOT/$d" && npm install) || exit 1; }
 done
 
+# the ThreeD agent's model search/download server (3d-asset-server, pinned commit): installed once into the data folder; a failure only disables it
+[ -f "$DATA/tools/3d-asset-server/dist/cli.js" ] || SCENECLAW_HOME="$DATA" "$ROOT/scripts/install-asset-server.sh" || echo "warning: could not install 3d-asset-server: the ThreeD agent will only use your GLB pack."
+
 cleanup() { trap - INT TERM EXIT; echo; echo "stopping…"; kill "$BACK" "$FRONT" 2>/dev/null; wait 2>/dev/null; }
 trap cleanup INT TERM EXIT
 

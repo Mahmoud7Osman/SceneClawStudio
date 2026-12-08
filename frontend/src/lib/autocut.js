@@ -118,3 +118,14 @@ export function mergeCuts(...lists) {
   }
   return out;
 }
+
+export const AUDIO_EXT = /\.(mp3|wav|m4a|aac|ogg|flac|opus)$/i;
+// Audio energy envelope used to snap cuts to quiet spots (null if the browser cannot decode the file). Only the ANALYSIS runs in the browser: the cut itself is ffmpeg on the backend.
+export async function loadEnvelope(url) {
+  try {
+    const buf = await (await fetch(url)).arrayBuffer();
+    const ctx = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 44100);
+    const a = await ctx.decodeAudioData(buf);
+    return { env: envelope(Array.from({ length: a.numberOfChannels }, (_, i) => a.getChannelData(i)), a.sampleRate), duration: a.duration };
+  } catch { return null; }
+}

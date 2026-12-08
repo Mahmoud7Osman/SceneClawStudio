@@ -6,7 +6,7 @@
 #   docker build -t sceneclaw-studio .
 #   docker run -d --name sceneclaw --env-file .env \
 #     --add-host=host.docker.internal:host-gateway \
-#     -p 127.0.0.1:9898:9898 -v sceneclaw-data:/data sceneclaw-studio
+#     -p 127.0.0.1:9898:9898 -v sceneclaw-data:/data -v sceneclaw-glb:/glb-pack sceneclaw-studio
 #   open http://127.0.0.1:9898        (only 9898 needs publishing: it proxies /api and /media to the backend)
 #
 # Network exposure: the editor API has no login (it can run Claude with edit rights and shell commands), so the backend listens on the
@@ -20,10 +20,14 @@
 # Optional NVIDIA GPU (Settings → Hardware: Chromium on the GPU through Vulkan, NVENC). Needs the NVIDIA driver and the NVIDIA Container
 # Toolkit on the HOST (https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/), then just add --gpus all:
 #   docker run -d --name sceneclaw --gpus all --env-file .env --add-host=host.docker.internal:host-gateway \
-#     -p 127.0.0.1:9898:9898 -v sceneclaw-data:/data sceneclaw-studio
+#     -p 127.0.0.1:9898:9898 -v sceneclaw-data:/data -v sceneclaw-glb:/glb-pack sceneclaw-studio
 #   docker compose: under the service add  deploy: { resources: { reservations: { devices: [ { driver: nvidia, count: all, capabilities: [gpu] } ] } } }
 # Check inside:  docker exec sceneclaw nvidia-smi   and   docker exec sceneclaw vulkaninfo --summary   (Settings → Hardware shows both).
 # Without --gpus everything works on the CPU: the GPU options are off by default and a failed GPU render is retried on the CPU.
+#
+# GLB pack (ThreeD Video nodes): the volume sceneclaw-glb is mounted at /glb-pack. Put your own .glb files there; models the ThreeD agent downloads with the
+# 3d-asset-server MCP are kept there too (/glb-pack/3d-assets/<source>-<id>/), so each model is fetched once and survives rebuilds and upgrades.
+#   add your own files:  docker cp ./my-models/. sceneclaw:/glb-pack/      (or mount a host folder instead:  -v /path/to/glb-pack:/glb-pack)
 #
 # First run, if you did not put ANTHROPIC_API_KEY / CLAUDE_CODE_OAUTH_TOKEN in .env:  docker exec -it sceneclaw claude login
 
@@ -100,7 +104,7 @@ RUN if [ "$WITH_MANIM" = "1" ]; then \
     fi
 
 # ---- app user + persistent data dir --------------------------------------------------------------------------------
-RUN mkdir -p /app /data && chown node:node /app /data
+RUN mkdir -p /app /data /glb-pack /opt/3d-asset-server && chown node:node /app /data /glb-pack /opt/3d-asset-server
 USER node
 WORKDIR /app
 
@@ -111,6 +115,10 @@ ENV HOME=/home/node \
     FRONTEND_PORT=9898 \
     VITE_HOST=0.0.0.0 \
     SCENECLAW_HOME=/data \
+    SCENECLAW_GLB_PACK=/glb-pack \
+    ASSET_SERVER_DIR=/opt/3d-asset-server \
+    ASSET_SERVER_TELEMETRY=0 \
+    DO_NOT_TRACK=1 \
     CLAUDE_CONFIG_DIR=/data/.claude \
     HF_HOME=/data/.cache/huggingface \
     PARAKEET_PYTHON=/opt/parakeet/bin/python \
@@ -120,7 +128,7 @@ ENV HOME=/home/node \
 # ---- dependencies first (layer cache) --------------------------------------------------------------------------------
 # core = Remotion 4.0.547 (cli, player, transitions, google-fonts, three) + react-three-fiber/three, react 19, uisfx + node-web-audio-api (sound effects)
 # backend = express 5, cors, puppeteer-core (Context from web; drives the Chrome that Remotion downloads below, or CHROME_BIN)
-# frontend = vite 8 + React 19, @xyflow/react, three, tone, @webav/av-cliper (Autocut)
+# frontend = vite 8 + React 19, @xyflow/react, three, tone
 COPY --chown=node:node core/package.json core/package-lock.json core/
 RUN cd core && npm ci --include=dev && npm cache clean --force
 # Remotion's headless Chrome is fetched now so the first render does not need the network (non-fatal: it retries at render time)
@@ -132,6 +140,10 @@ RUN cd backend && npm ci --omit=dev && npm cache clean --force
 COPY --chown=node:node frontend/package.json frontend/package-lock.json frontend/
 RUN cd frontend && npm ci --include=dev && npm cache clean --force   # vite is a devDependency but is needed at build and at runtime (vite preview)
 
+# 3d-asset-server (github.com/arielshad/3d-asset-server, pinned commit): the 3D model search/download MCP server of the ThreeD agent. Server part only, built once here.
+COPY --chown=node:node scripts/install-asset-server.sh /tmp/install-asset-server.sh
+RUN bash /tmp/install-asset-server.sh /opt/3d-asset-server && rm -f /tmp/install-asset-server.sh && npm cache clean --force
+
 # ---- application code -------------------------------------------------------------------------------------------------
 COPY --chown=node:node . .
 RUN cd frontend && npm run build
@@ -140,7 +152,8 @@ USER root
 RUN chmod +x /usr/local/bin/sceneclaw-entrypoint
 USER node
 
-VOLUME ["/data"]
+# /data = projects, settings, Claude login; /glb-pack = the shared GLB pack (own models + downloaded ones). Both are volumes, so nothing is lost on rebuild.
+VOLUME ["/data", "/glb-pack"]
 EXPOSE 9898 9897
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
   CMD curl -fsS "http://127.0.0.1:${PORT}/api/agents" >/dev/null || exit 1

@@ -6,13 +6,14 @@
 //   busy           an input that changes while its tool runs queues exactly one restart
 // The editor keeps working on its own copy of project.json: every server-side change bumps `rev` and marks the nodes it touched
 // (`engineTouched`), and the editor's next save keeps the engine's version of those nodes (see saveClientProject).
+import { agentEngine } from './engines.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getProject, saveProject, projectDir } from './storage.js';
 import { writeJson, inDir } from './fsx.js';
 import { startRun, onRunEnd, listRuns } from './runs.js';
 import { executors } from './executors/index.js';
-import { isTool, attachmentsOf, sourceMediaOf, outputTargets, ATTACH_LABEL, nodeTitle, isTriggerEdge } from './graph.js';
+import { isTool, attachmentsOf, sourceMediaOf, outputTargets, ATTACH_LABEL, nodeTitle, isTriggerEdge, CK_PREVIEW, CK_RENDER } from './graph.js';
 import { listTools as listScripts } from './tools.js';
 import { getTool as getToolbox } from './toolbox.js';
 import { listAgents } from './agents.js';
@@ -29,6 +30,8 @@ import { syncVariables } from './fieldtargets.js';
 import { syncLinks } from './links.js';
 import { mergeSources } from './executors/mediamerge.js';
 import { injectorTranscript } from './executors/mediainject.js';
+import { takeStash } from './executors/base64.js';
+import { pullSource } from './executors/framepuller.js';
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const projFile = (pid) => path.join(projectDir(pid), 'project.json');
@@ -43,7 +46,7 @@ export function mutate(pid, fn) {
   const cur = getProject(pid); const draft = structuredClone(cur); const touched = new Set();
   const res = fn(draft, (id) => touched.add(id));
   if ([...touched].some((id) => draft.nodes?.find((n) => n.id === id)?.type === 'variable')) syncVariables(draft, (id) => touched.add(id)); // a Variable changed (webhook / MCP): push it into its inputs
-  if ([...touched].some((id) => ['media', 'transcript', 'filter'].includes(draft.nodes?.find((n) => n.id === id)?.type))) syncLinks(draft, (id) => touched.add(id)); // a delivered Media / Transcript: its Video node takes it now (a preview may start next)
+  if ([...touched].some((id) => ['media', 'transcript'].includes(draft.nodes?.find((n) => n.id === id)?.type))) syncLinks(draft, (id) => touched.add(id)); // a delivered Media / Transcript: its Video node takes it now (a preview may start next)
   if (!touched.size && !draft._force) return res;
   delete draft._force; const rev = (cur.rev || 0) + 1;
   const et = { ...(cur.engineTouched || {}) }; for (const id of touched) et[id] = rev;
@@ -69,19 +72,24 @@ export function saveClientProject(pid, body) {
 const isWords = (f) => /\.words\.srt$/i.test(String(f || ''));
 const REPLACE_KEYS = { media: ['file', 'in', 'out'], transcript: ['file'], context: ['text', 'urls', 'images', 'label'], assets: ['files'], template: ['code', 'durationSec', 'mode', 'use', 'static'] };
 export function deliver(pid, toolId, type, data, slot, msg) {
-  let replaced = [];
+  let replaced = []; let screenHit = 0;
   mutate(pid, (p, touch) => {
+    const screens = outputTargets(p.nodes, p.edges, toolId, 'previewscreen'); // a Preview Screen wired to the output port shows what the tool made (no new node)
+    const shown = type === 'media' && data.file ? { ref: `videos/${data.file}`, label: String(data.file).split('/').pop(), in: data.in, out: data.out, alpha: data.alpha } : type === 'assets' && data.files?.[0] ? { ref: data.files[0], label: String(data.files[0]).split('/').pop() } : null;
+    if (screens.length && shown) { for (const n of screens) { n.data = { ...n.data, shown }; touch(n.id); } screenHit = screens.length; }
     let hits = outputTargets(p.nodes, p.edges, toolId, type).filter((n) => !slot || (slot === 'words' ? isWords(n.data?.file) : !isWords(n.data?.file)));
     if (!hits.length && type === 'assets') { const ex = p.nodes.find((n) => n.type === 'assets' && n.data?.madeBy === toolId); if (ex) hits = [ex]; } // GLB Maker: later versions swap the file in the same node
+    if (!hits.length && screenHit) return; // only a Preview Screen was wired: it has the picture, no extra node
     if (hits.length) {
       const keep = Object.fromEntries((REPLACE_KEYS[type] || Object.keys(data)).filter((k) => k in data).map((k) => [k, data[k]]));
       for (const n of hits) { Object.assign(n.data, keep); touch(n.id); } replaced = hits.map((n) => n.id); return;
     }
     const tool = p.nodes.find((n) => n.id === toolId); if (!tool) return;
-    const k = p.nodes.filter((n) => n.data?.madeBy === toolId).length; const id = `${toolId}-out-${Date.now().toString(36)}`;
+    const k = p.nodes.filter((n) => n.data?.madeBy === toolId).length; let id = `${toolId}-out-${type}-${Date.now().toString(36)}`; for (let u = 2; p.nodes.some((n) => n.id === id); u++) id = `${toolId}-out-${type}-${Date.now().toString(36)}-${u}`; // two outputs of one run (media + transcript) must never share an id
     p.nodes.push({ id, type, position: { x: tool.position.x + 300, y: tool.position.y + k * 130 }, data: { ...data, madeBy: toolId } }); touch(id);
   });
-  if (replaced.length) note(pid, `${ATTACH_LABEL[type]} node${replaced.length > 1 ? 's' : ''} updated`, `The tool's output replaced the content of ${replaced.length} connected node${replaced.length > 1 ? 's' : ''}.`);
+  if (screenHit && !replaced.length) note(pid, 'Preview Screen updated', `It now shows the tool's output (${screenHit} screen${screenHit > 1 ? 's' : ''}).`);
+  else if (replaced.length) note(pid, `${ATTACH_LABEL[type]} node${replaced.length > 1 ? 's' : ''} updated`, `The tool's output replaced the content of ${replaced.length} connected node${replaced.length > 1 ? 's' : ''}.`);
   else note(pid, `New ${ATTACH_LABEL[type]} node`, msg || 'Connect it where you need it.');
   return replaced;
 }
@@ -89,7 +97,7 @@ export function deliver(pid, toolId, type, data, slot, msg) {
 // A value for the Variable(s) wired to a tool's output port (Script Writer: the script, text; Arithmetic Operator: the result, number).
 // mutate() then pushes it through their give ports (e.g. into a VoiceBox's Script input) before On Finish fires.
 // Nothing wired: one Variable of the tool's own, made once and wired to the output. `own` = data to keep on the tool itself.
-export function deliverVariable(pid, toolId, value, { type = 'text', title = 'Value', own = {}, quiet = false } = {}) {
+export function deliverVariable(pid, toolId, value, { type = 'text', title = 'Value', own = {}, quiet = false, extra = {} } = {}) {
   let made = false; let n = 0;
   mutate(pid, (p, touch) => {
     const tool = p.nodes.find((x) => x.id === toolId); if (!tool) return;
@@ -101,7 +109,7 @@ export function deliverVariable(pid, toolId, value, { type = 'text', title = 'Va
       if (!p.edges.some((e) => e.target === v.id && e.targetHandle === 'input')) p.edges.push({ id: `e-${toolId}-out-${v.id}`, source: toolId, sourceHandle: 'output', target: v.id, targetHandle: 'input' });
       hits = [v];
     }
-    for (const v of hits) { v.data = { ...v.data, type, value: type === 'number' ? String(value) : value }; touch(v.id); n++; }
+    for (const v of hits) { v.data = { ...v.data, ...extra, type, value: type === 'number' ? String(value) : value }; touch(v.id); n++; }
   });
   if (made) note(pid, `New Variable: ${title}`, 'The value is in a new Variable node: wire its give port where it is needed.');
   else if (!quiet) note(pid, `${title} delivered`, `It replaced the value of ${n} Variable${n === 1 ? '' : 's'} (and whatever their give port feeds).`);
@@ -119,6 +127,20 @@ function putMarked(p, touch, tool, ports, o, { handle, type, data, x, count }) {
   else Object.assign(p.nodes.find((n) => n.id === id).data, data);
   if (!p.edges.some((e) => e.source === tool.id && e.sourceHandle === handle)) p.edges.push({ id: `e-${id}`, source: tool.id, sourceHandle: handle, target: id, targetHandle: 'input' });
   touch(id); count.made++;
+}
+// Chroma Key: each attached Media node has a Preview port (the same file + IN/OUT, tagged "filterFrom" so it is keyed live) and a Render port (the burned
+// transparent file; "alpha" tells the timeline to read it with its alpha, filterFrom is dropped so it is never keyed twice). The wired Media node is replaced.
+export function deliverChroma(pid, toolId, outputs, which) {
+  let n = 0;
+  mutate(pid, (p, touch) => {
+    for (const o of outputs) {
+      const handle = `${which === 'render' ? CK_RENDER : CK_PREVIEW}${o.id}`;
+      const targets = p.edges.filter((e) => e.source === toolId && e.sourceHandle === handle).map((e) => p.nodes.find((x) => x.id === e.target)).filter((x) => x?.type === 'media');
+      const data = which === 'render' ? { file: o.file, in: undefined, out: undefined, filterFrom: undefined, alpha: true } : { file: o.file, in: o.in, out: o.out, filterFrom: o.filterFrom, alpha: undefined };
+      for (const t of targets) { t.data = { ...t.data, ...data }; touch(t.id); n++; }
+    }
+  });
+  note(pid, which === 'render' ? 'Chroma Key burned' : 'Chroma Key preview ready', n ? `${n} Media node${n === 1 ? '' : 's'} ${which === 'render' ? 'now hold the keyed transparent video' : 'updated (keyed live in the preview)'}.` : `Nothing is wired to the ${which === 'render' ? 'Render' : 'Preview'} ports.`);
 }
 export function deliverSplits(pid, toolId, outputs) {
   const count = { updated: 0, made: 0 };
@@ -200,6 +222,13 @@ export const AUTO = {
     if (!sourceMediaOf(p, node.id).media && !node.data?.file) return { skip: 'it has no media' };
     return normalizeSplits(node.data?.splits).length ? { kind: 'mediasplit', node: node.id } : { skip: 'it has no splits' };
   },
+  // Chroma Key: its Trigger hands the media to the Preview ports (keyed live, nothing rendered); its Render trigger burns the key into new transparent files
+  chromakey: async (p, node, ctx = {}) => {
+    const render = ctx.target === 'trigger-render'; const media = atts(p, node).filter((a) => a.type === 'media' && a.data?.file);
+    if (!media.length) return { skip: 'it has no Media node attached' };
+    if (render && !media.some((m) => p.edges.some((e) => e.source === node.id && e.sourceHandle === `${CK_RENDER}${m.id}`))) return { skip: 'no media has its Render output wired to a Media node' };
+    return { kind: 'chromakey', node: node.id, mode: render ? 'render' : 'preview' };
+  },
   autocut: async (p, node) => {
     const a = atts(p, node); const media = a.find((x) => x.type === 'media' && x.data?.file)?.data.file; const tr = a.find((x) => x.type === 'transcript' && x.data?.file)?.data.file;
     if (!media || !tr) return { skip: 'it needs a Media and a word-level Transcript' };
@@ -214,7 +243,7 @@ export const AUTO = {
   },
   glbmaker: async (p, node) => (atts(p, node).some((a) => ['prompt', 'context', 'transcript', 'examples'].includes(a.type)) ? { kind: 'glbmaker', node: node.id, model: pickModel('glbmaker', node), effort: node.data.effort || undefined } : { skip: 'nothing is attached to it' }),
   templategen: async (p, node) => {
-    const agents = listAgents().filter((a) => a.enabled !== false && a.engine !== 'manim').sort((a, b) => (a.stage ?? 9) - (b.stage ?? 9));
+    const agents = listAgents().filter((a) => a.enabled !== false && agentEngine(a) === 'remotion').sort((a, b) => (a.stage ?? 9) - (b.stage ?? 9));
     return { kind: 'templategen', node: node.id, models: Object.fromEntries(agents.map((a) => [a.id, node.data.models?.[a.id] || a.defaultModel])), efforts: Object.fromEntries(agents.map((a) => [a.id, node.data.efforts?.[a.id] ?? '']).filter(([, v]) => EFFORTS.includes(v))) };
   },
   // VoiceBox only speaks: the script comes from its Script input (a Variable fed by a Script Writer) or is typed in its panel
@@ -232,13 +261,18 @@ export const AUTO = {
   outwebhook: async (p, node, ctx = {}) => ((node.data?.url || '').trim() ? { kind: 'outwebhook', node: node.id, event: ctx.event || 'manual', source: ctx.source || '' } : { skip: 'it has no URL' }),
   compare: async (p, node) => ({ kind: 'compare', node: node.id }),
   arithmetic: async (p, node) => ({ kind: 'arithmetic', node: node.id }),
+  setvalue: async (p, node) => ({ kind: 'setvalue', node: node.id }),
+  randomnumber: async (p, node) => ({ kind: 'randomnumber', node: node.id }),
+  framepuller: async (p, node) => (pullSource(p, node) ? { kind: 'framepuller', node: node.id } : { skip: 'its input is not wired to the Finish node\'s Preview port or a Video node\'s right-hand connection' }),
+  base64enc: async (p, node) => (p.edges.some((e) => e.target === node.id && e.targetHandle === 'in:src') ? { kind: 'base64enc', node: node.id } : { skip: 'nothing is wired to its input' }),
+  base64dec: async (p, node) => (p.edges.some((e) => e.target === node.id && e.targetHandle === 'in:json') ? { kind: 'base64dec', node: node.id } : { skip: 'no Variable is wired to its input' }),
   delay: async (p, node) => (delaySeconds(node.data) ? { kind: 'delay', node: node.id } : { skip: 'it has no delay set' }),
   shellcmd: async (p, node) => { const { command } = shellCommandOf(p.id, node); return command ? { kind: 'shellcmd', node: node.id } : { skip: 'it has no command' }; },
   pptx: async () => ({ skip: 'turning a deck into video nodes is done from its panel' }),
   pptemplate: async (p, node) => (node.data?.file ? { kind: 'pptemplate', node: node.id, file: `assets/${node.data.file}` } : { skip: 'it has no presentation file' }),
 };
 // run kinds that mean "this tool finished its job" (for On Finish / On Fail)
-const FINISH_KINDS = { voicebox: ['speech'], scriptwriter: ['narration'], transcribe: ['tool'], autocut: ['autocut'], research: ['research'], webcontext: ['webcontext'], glbmaker: ['glbmaker'], templategen: ['templategen'], pptx: ['pptx'], pptemplate: ['pptemplate'], outwebhook: ['outwebhook'], shellcmd: ['shellcmd'], delay: ['delay'], mediasplit: ['mediasplit'], mediamerge: ['mediamerge'], mediainject: ['mediainject'], transcriptsplit: ['transcriptsplit'], arithmetic: ['arithmetic'] };
+const FINISH_KINDS = { setvalue: ['setvalue'], randomnumber: ['randomnumber'], framepuller: ['framepuller'], base64enc: ['base64enc'], base64dec: ['base64dec'], voicebox: ['speech'], scriptwriter: ['narration'], transcribe: ['tool'], autocut: ['autocut', 'autocutcut'], research: ['research'], webcontext: ['webcontext'], glbmaker: ['glbmaker'], templategen: ['templategen'], pptx: ['pptx'], pptemplate: ['pptemplate'], outwebhook: ['outwebhook'], shellcmd: ['shellcmd'], delay: ['delay'], mediasplit: ['mediasplit'], mediamerge: ['mediamerge'], mediainject: ['mediainject'], transcriptsplit: ['transcriptsplit'], arithmetic: ['arithmetic'], chromakey: ['chromakey'] };
 const FAIL_KINDS = FINISH_KINDS;
 
 // Startup Trigger: one startup chain at a time. A chain counts as running while a run it started (directly or through Delays / Comparisons) is live, or did something in the last 5 s (the gap between two runs of a loop).
@@ -267,7 +301,7 @@ export async function startTool(pid, toolId, lineage = [], why = 'Its input was 
   if (running(pid, toolId)) { pending.set(key, { lineage, ctx }); note(pid, `${title} is busy`, 'Its input changed while it was running: it will start again with the new input when it finishes.'); return; }
     try {
     const s = await AUTO[t.type](p, t, ctx); if (s.skip) { note(pid, `${title} not started`, `It was triggered, but ${s.skip}.`); return; }
-    launch(pid, s, lineage); if (t.type !== 'delay' && t.type !== 'compare' && t.type !== 'arithmetic') note(pid, `${title} started`, why); // a Delay in a loop would flood the notices
+    launch(pid, s, lineage); if (t.type !== 'delay' && t.type !== 'compare' && t.type !== 'arithmetic' && t.type !== 'randomnumber' && t.type !== 'setvalue') note(pid, `${title} started`, why); // a Delay in a loop would flood the notices
   } catch (e) { note(pid, `${title} could not start`, e.message, 'error'); logEvent('error', 'engine', `start ${toolId}: ${e.message}`, { project: pid }); }
 }
 export function fireStart(pid, which, lineage = []) {
@@ -287,7 +321,7 @@ export function fire(pid, sourceId, handle, lineage = []) {
     if (t.type === 'start') fireStart(pid, e.targetHandle === 'trigger-render' ? 'render' : 'preview', lineage);
     else {
       const src = p.nodes.find((n) => n.id === sourceId); const label = { true: 'True', false: 'False', fail: 'On Fail', receive: 'On Finish', finish: 'On Finish', preview: 'Preview', render: 'Render' }[handle] || handle;
-      started.push(startTool(pid, t.id, lineage, `Triggered by "${label}" of ${nodeTitle(src)}.`, false, { event: handle === 'receive' ? 'webhook' : handle, source: nodeTitle(src) }));
+      started.push(startTool(pid, t.id, lineage, `Triggered by "${label}" of ${nodeTitle(src)}.`, false, { event: handle === 'receive' ? 'webhook' : handle, source: nodeTitle(src), target: e.targetHandle }));
     }
   }
   return Promise.all(started).then(() => {});
@@ -319,12 +353,20 @@ async function onEnd(meta) {
   if (done) {
     const add = (type, data, msg, slot) => { deliver(pid, tool.id, type, data, slot, msg); };
     if (meta.kind === 'narration' && meta.output && tool.type === 'scriptwriter') { const t = readOut(pid, meta.output); if (t) deliverVariable(pid, tool.id, t, { title: 'Script', own: { script: t, loadedRun: meta.id } }); }
+    if (meta.kind === 'framepuller' && meta.frame?.file) add('media', { file: meta.frame.file, in: undefined, out: undefined }, `Frame ${meta.frame.frame ?? ''} at ${meta.frame.percent}% (${meta.frame.scope === 'video' ? 'whole video' : meta.frame.scope}). Connect it where you need it.`);
+    if (meta.kind === 'base64enc' && meta.encoded) deliverVariable(pid, tool.id, takeStash(meta.id), { title: 'Base64 JSON', quiet: false });
+    if (meta.kind === 'base64dec' && meta.decoded) { const d = meta.decoded; if (d.type === 'context') add('context', { text: takeStash(meta.id) }, 'Decoded text.'); else if (d.type === 'assets') add('assets', { files: [d.file] }, 'Decoded file.'); else add(d.type, { file: d.file, ...(d.type === 'media' ? { in: undefined, out: undefined } : {}) }, 'Decoded file.'); }
+    if (meta.kind === 'setvalue' && meta.setvalue) { const sv = meta.setvalue; deliverVariable(pid, tool.id, sv.type === 'boolean' ? sv.value === 'true' : sv.value, { type: sv.type, title: 'Value', quiet: true, extra: sv.choices ? { choices: sv.choices } : {} }); }
+    if (meta.kind === 'randomnumber' && tool.type === 'randomnumber' && meta.result != null) deliverVariable(pid, tool.id, meta.result, { type: 'number', title: 'Random number', own: { result: meta.result }, quiet: true });
     if (meta.kind === 'arithmetic' && tool.type === 'arithmetic' && meta.result != null) deliverVariable(pid, tool.id, meta.result, { type: 'number', title: 'Result', own: { result: meta.result }, quiet: true });
     if (meta.kind === 'speech' && meta.audio) { if (meta.audio.startsWith('videos/')) add('media', { file: under(meta.audio, 'videos') }, 'Connect it to a Video node to use the narration as its media.'); else note(pid, 'Audio saved in Assets', 'Set Settings → Voice → import destination to Media to get a Media node.'); }
     if (meta.kind === 'tool' && (tool.type === 'transcribe' || tool.type === 'autocut') && meta.output) { if (!(tool.type === 'transcribe' && meta.words)) add('transcript', { file: under(meta.output, 'transcripts') }, 'Connect it to a Video, VoiceBox or Research node.', tool.type === 'transcribe' ? 'primary' : undefined); } // word-level on: the plain .srt stays saved in transcripts/ only (no node)
-    if (meta.kind === 'tool' && tool.type === 'transcribe' && meta.words) add('transcript', { file: under(meta.words, 'transcripts') }, 'Word-level transcript: connect it to a Video, VoiceBox, Research or WebAV Autocut node.');
+    if (meta.kind === 'tool' && tool.type === 'transcribe' && meta.words) add('transcript', { file: under(meta.words, 'transcripts') }, 'Word-level transcript: connect it to a Video, VoiceBox, Research or Autocut Agent node.');
     if (meta.kind === 'mediamerge' && meta.merged?.file) add('media', { file: meta.merged.file, in: undefined, out: undefined }, `Merged ${meta.merged.count} media into one (${meta.merged.duration}s). Connect it to a Video node.`);
     if (meta.kind === 'mediainject' && meta.injected?.media) { add('media', { file: meta.injected.media, in: undefined, out: undefined }, `${meta.injected.pauses} pause${meta.injected.pauses === 1 ? '' : 's'} (+${meta.injected.added}s) inserted. Connect it to a Video node.`); add('transcript', { file: meta.injected.transcript }, 'The transcript of the new media: every cue after a pause has moved by its length.'); }
+    if (meta.kind === 'autocutcut' && meta.cut?.media) { add('media', { file: meta.cut.media, in: undefined, out: undefined }, `Cut media (${meta.cut.seconds}s, ${meta.cut.removedSeconds}s removed). Connect it to a Video node.`); add('transcript', { file: meta.cut.transcript }, 'The word-level transcript of the cut media (every word after a cut has moved earlier).'); }
+    if (meta.kind === 'chromakey' && meta.outputs?.length) deliverChroma(pid, tool.id, meta.outputs, 'preview');
+    if (meta.kind === 'chromakey' && meta.burned?.length) deliverChroma(pid, tool.id, meta.burned, 'render');
     if (meta.kind === 'mediasplit' && meta.outputs?.length) deliverSplits(pid, tool.id, meta.outputs);
     if (meta.kind === 'transcriptsplit' && meta.suggested?.length) mutate(pid, (pp, touch) => { const t = pp.nodes.find((n) => n.id === tool.id); if (t) { t.data = { ...t.data, file: meta.file, splits: meta.suggested }; touch(t.id); } });
     if (meta.kind === 'transcriptsplit' && meta.outputs?.length) deliverTranscriptSplits(pid, tool.id, meta.outputs);

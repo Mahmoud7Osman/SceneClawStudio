@@ -4,6 +4,7 @@
 // Template node: node = its Template Generator, template = the Template node. The template's code is put in the generator's scene file and
 // revised there (like Suggest changes); the editor then writes the result back into the SAME Template node.
 // Output: outputs/framefix/<node>-<run>.md (the findings), the fixed scene (a new version), the frame PNG.
+import { agentEngine, agentFitsNode } from '../engines.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getProject, projectDir } from '../storage.js';
@@ -35,7 +36,7 @@ export default async function framefixExecutor({ projectId, meta, params, emit, 
   const seconds = +params.seconds;
   if (!Number.isFinite(seconds) || seconds < 0) throw new Error('Pick a valid time in the node.');
   const scenes = listAgents().filter((a) => a.enabled !== false && a.producesScene);
-  const fixer = tpl ? scenes.find((a) => a.engine !== 'manim') : scenes.find((a) => a.id === params.agent) || scenes.find((a) => a.engine !== 'manim'); // a template is always Remotion
+  const fixer = tpl ? scenes.find((a) => agentEngine(a) === 'remotion') : scenes.find((a) => a.id === params.agent && agentFitsNode(a, node)) || scenes.find((a) => agentFitsNode(a, node)); // a template is always Remotion; a node is fixed only by an agent of its own engine
   if (!fixer) throw new Error('No enabled agent writes scenes (enable the Remotion Agent in Settings → Agents).');
   const detectModel = pickModel(params.detectModel, 'sonnet'); const fixModel = pickModel(params.fixModel, 'opus');
   Object.assign(meta, { frameAt: seconds, detectModel, fixModel, fixAgent: fixer.id, label: `Frame fix · ${mmss(seconds)}`, template: tpl?.id });

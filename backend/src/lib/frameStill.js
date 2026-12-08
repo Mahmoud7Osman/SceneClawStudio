@@ -8,6 +8,7 @@ import { compose, nodeRange, templatePlan, manifestSource, writePlatformFiles, c
 import { templateCode, templateSeconds } from './template.js';
 import { withLock } from './executors/render.js';
 import { ensureDir } from './fsx.js';
+import { usesWebGl } from './engines.js';
 
 // A still cancelled while it waited for the lock must not render (and must give the lock back at once).
 const live = (signal) => { if (signal?.aborted) throw new Error('cancelled'); };
@@ -33,7 +34,7 @@ function still(cwd, name, frame, signal) {
   ensureDir(path.join(cwd, 'outputs/frames')); const rel = `outputs/frames/${name}.png`;
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new Error('cancelled')); // an abort listener added after the abort never fires
-    const child = spawn('npx', ['remotion', 'still', 'src/index.ts', 'Main', rel, `--frame=${frame}`, '--color-space=bt709'], { cwd });
+    const child = spawn('npx', ['remotion', 'still', 'src/index.ts', 'Main', rel, `--frame=${frame}`, '--color-space=bt709', ...(usesWebGl(cwd) ? [`--gl=${process.env.SCENECLAW_GL || 'swangle'}`] : [])], { cwd });
     let err = ''; child.stderr.on('data', (b) => { err = (err + b).slice(-400); });
     child.on('error', reject);
     const kill = () => child.kill('SIGTERM'); signal?.addEventListener('abort', kill, { once: true });
@@ -41,32 +42,36 @@ function still(cwd, name, frame, signal) {
   });
 }
 
-export async function renderFrameStill({ projectId, node, seconds, runId, signal, template }) {
+export async function renderFrameStill({ projectId, node, seconds, percent, runId, signal, template }) {
   if (template) return templateStill({ projectId, template, seconds, runId, signal });
   const cwd = projectDir(projectId);
   // compose() rewrites Main.tsx / the manifest: hold the project's render lock so a running render or template still
   // never bundles files that changed under it.
-  return withLock(projectId, () => {}, () => timelineStill({ projectId, node, seconds, runId, signal, cwd }));
+  return withLock(projectId, () => {}, () => timelineStill({ projectId, node, seconds, percent, runId, signal, cwd }));
 }
-async function timelineStill({ projectId, node, seconds, runId, signal, cwd }) {
+async function timelineStill({ projectId, node, seconds, percent, runId, signal, cwd }) {
   live(signal);
   const plan = compose(getProject(projectId));
   const range = nodeRange(plan, node); const it = plan.items.find((i) => i.id === node);
   if (!range || !it) throw new Error('this node is not part of the timeline');
   // seconds count from the node's own first frame (it.from). nodeRange pads a transition with 1 s of context on each side, so it is not the base.
-  const frame = Math.max(range[0], Math.min(range[1], it.from + Math.max(0, Math.round(seconds * plan.fps))));
-  return still(cwd, `${path.basename(node)}-${runId || Date.now()}`, frame, signal);
+  // percent (0-100) of the node's own length: 0 = its first frame, 100 = its last one
+  const off = Number.isFinite(percent) ? Math.round((Math.min(100, Math.max(0, percent)) / 100) * Math.max(0, it.duration - 1)) : Math.max(0, Math.round(seconds * plan.fps));
+  const frame = Math.max(range[0], Math.min(range[1], it.from + off));
+  const file = await still(cwd, `${path.basename(node)}-${runId || Date.now()}`, frame, signal);
+  return file;
 }
 
 // Whole-video frame (Video section): seconds = time from the start of the WHOLE video. Also says which video node is on screen then.
-export async function renderVideoStill({ projectId, seconds, runId, signal }) {
+export async function renderVideoStill({ projectId, seconds, percent, runId, signal }) {
   const cwd = projectDir(projectId);
   return withLock(projectId, () => {}, async () => {
     live(signal);
     const plan = compose(getProject(projectId));
-    const frame = Math.min(plan.durationInFrames - 1, Math.max(0, Math.round(seconds * plan.fps)));
+    // percent (0-100) of the WHOLE video: 0 = the first frame, 100 = the last one
+    const frame = Number.isFinite(percent) ? Math.round((Math.min(100, Math.max(0, percent)) / 100) * (plan.durationInFrames - 1)) : Math.min(plan.durationInFrames - 1, Math.max(0, Math.round(seconds * plan.fps)));
     const it = plan.items.find((i) => i.kind === 'clip' && frame >= i.from && frame < i.from + i.duration) || plan.items.find((i) => frame >= i.from && frame < i.from + i.duration);
     const file = await still(cwd, `video-${runId || Date.now()}`, frame, signal);
-    return { path: file, node: it?.id, nodeSeconds: it ? (frame - it.from) / plan.fps : null };
+    return { path: file, frame, frames: plan.durationInFrames, node: it?.id, nodeSeconds: it ? (frame - it.from) / plan.fps : null };
   });
 }

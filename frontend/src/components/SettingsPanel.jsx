@@ -4,6 +4,7 @@ import { useSfx, DEFAULT_PACK, playPack, packLabel } from '../lib/sfx.js';
 import { api } from '../lib/api.js';
 import { chromiumGpuView, showNvidia, showNvencFinal } from '../lib/hardwareView.js';
 import { refreshAgents, useFilesVersion, bumpFiles, useRenderPrefs } from '../lib/hooks.js';
+import { useNoSfxMount, setNoSfxMount } from '../lib/previewPrefs.js';
 import { toast } from '../lib/notify.jsx';
 import { copyText } from '../lib/links.js';
 
@@ -228,12 +229,17 @@ export function HardwareSettings({ project, updateSettings }) {
 
 // ---- Sound effects (per project): the pack agents use when no Sound Pack node chooses one, and whether agents add sounds at all ----
 function SfxSettings({ project, updateSettings }) {
-  const sfx = useSfx(); const cur = project.settings?.sfx || {};
+  const sfx = useSfx(); const cur = project.settings?.sfx || {}; const noMount = useNoSfxMount();
   const set = (patch) => updateSettings({ sfx: { ...cur, ...patch } });
-  if (!sfx) return <div className="muted small">Loading…</div>;
-  if (!sfx.available) return <div className="muted small">No sound library found. Run <code>node core/sfx/bake-sensory-ui.mjs</code> (Sensory UI) or <code>npm install uisfx</code> in core/.</div>;
+  const mountToggle = (<>
+    <label className="check"><input type="checkbox" checked={noMount} onChange={(e) => setNoSfxMount(e.target.checked)} /> <b>Disable SFX mounting</b></label>
+    <div className="muted small">Live preview only, in this browser: sound effects are not played or mounted in the preview. Turn it on when the preview drops a scene with “Tried to simultaneously mount 129 &lt;Html5Audio /&gt; tags” (the player allows 128 at once, and a scene with a sound on every word or beat exceeds it), or when the preview stutters on a scene with very many effects. Music, voice and the media's own audio keep playing. The final render and the project are not changed, so the effects are still in the exported video. Turn it off to hear them again.</div>
+  </>);
+  if (!sfx) return <>{mountToggle}<div className="muted small">Loading…</div></>;
+  if (!sfx.available) return <>{mountToggle}<div className="muted small">No sound library found. Run <code>node core/sfx/bake-sensory-ui.mjs</code> (Sensory UI) or <code>npm install uisfx</code> in core/.</div></>;
   const pack = cur.pack || DEFAULT_PACK; const groups = [...new Set(sfx.packs.map((p) => p.providerLabel))];
   return (<>
+    {mountToggle}
     <label className="check"><input type="checkbox" checked={cur.agents !== false} onChange={(e) => set({ agents: e.target.checked })} /> <b>Let the agents add sound effects</b></label>
     <div className="muted small">The project's default pack. A Sound Pack node on a node (or on Start) overrides it.</div>
     {groups.map((g) => (<div key={g}>

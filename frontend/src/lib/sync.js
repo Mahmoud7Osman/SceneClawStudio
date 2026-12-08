@@ -10,6 +10,7 @@ function pruneEdges(p) {
   const keep = (e) => {
     const t = byId.get(e.target); const ti = /^in:(.+)$/.exec(String(e.targetHandle || ''));
     if (t && ti && PORT_LISTS[t.type] && !has(t, ti[1])) return false;
+    const ck = /^ck-(?:preview|render):(.+)$/.exec(String(e.sourceHandle || '')); if (ck && byId.get(e.source)?.type === 'chromakey' && !p.edges.some((x) => x.source === ck[1] && x.target === e.source && !x.sourceHandle)) return false; // the media is no longer attached to the Chroma Key
     const s = byId.get(e.source); const so = /^(?:out|split|tsplit):(.+)$/.exec(String(e.sourceHandle || ''));
     if (s && so && PORT_LISTS[s.type] && !has(s, so[1])) return false;
     return true;
@@ -38,6 +39,8 @@ export function syncLinks(p) {
       const [i0, o0] = d.mediaMark.split('|').slice(-2).map(Number); const same = d.in === i0 && d.out === o0;
       d = { ...d, mediaMark: undefined, ...(same ? { in: undefined, out: undefined } : {}) };
     }
+    const alpha = !!m && (!!m.data.alpha || p.nodes.some((x) => x.type === 'media' && x.data?.alpha && x.data.file === m.data.file)); // transparency belongs to the FILE: a split / copy of a burned Chroma Key video has it too
+    if (m && alpha !== !!d.videoAlpha) d = { ...d, videoAlpha: alpha ? true : undefined }; // a burned (transparent) Chroma Key video: the timeline reads it with its alpha
     if (t && d.transcriptFile !== t.data.file) d = { ...d, transcriptFile: t.data.file };
     if (d === n.data) return n; changed = true; return { ...n, data: d };
   });

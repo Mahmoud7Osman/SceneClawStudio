@@ -45,7 +45,7 @@ Created and maintained by [Mahmoud7Osman](https://github.com/Mahmoud7Osman).
 - **Attach what a node needs.** Prompt, Context (text, links, screenshots), Examples, Assets, Skills, Brand, Background Track and Sound Pack nodes attach to a node. Attach them to Start to share them with every node.
 - **Let agents build the scenes.** A Visual Design agent plans the scene and a Remotion agent writes it as real React code. Agents run stage by stage, with configurable parallel jobs.
 - **Preview live.** The composition plays in the browser with the Remotion Player. Nothing is rendered until you press Render video, so iterating is instant.
-- **Use the ToolBox.** Script Writer (write a narration script), VoiceBox (speak it), Transcribe (speech to text, with an optional word-level timing file), WebAV Autocut (find filler words and approve every cut before anything is removed) and Research (web notes that become a Context node).
+- **Use the ToolBox.** Script Writer (write a narration script), VoiceBox (speak it), Transcribe (speech to text, with an optional word-level timing file), Autocut Agent (find filler words and approve every cut before anything is removed) and Research (web notes that become a Context node).
 - **Stay in control.** Suggest a change at a specific moment or frame, browse the scene version history with a diff and restore, undo and redo, split a long video into nodes by pauses, topics or silence.
 - **Make it yours.** Brand kit, a Render dialog with format (MP4, H.265, WebM, GIF, audio), a quality slider and size controls to shrink files without visible loss, background track that ducks under speech, project groups, and optional GPU acceleration (Render video, Hardware acceleration).
 

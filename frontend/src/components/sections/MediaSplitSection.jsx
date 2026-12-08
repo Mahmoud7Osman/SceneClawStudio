@@ -16,7 +16,7 @@ export default function MediaSplitSection({ project, node, update, runs, startRu
   const [files, setFiles] = useState([]); const [err, setErr] = useState(''); const fv = useFilesVersion();
   useEffect(() => { api.files(project.id, 'videos').then(setFiles).catch(() => {}); }, [project.id, fv]);
   const splits = node.data.splits || [];
-  const { media, filter } = sourceMediaOf(project.nodes, project.edges, node.id); // the attached Media node, or the one behind an attached Filter
+  const { media } = sourceMediaOf(project.nodes, project.edges, node.id); const filter = media?.data?.filterFrom ? project.nodes.find((n) => n.id === media.data.filterFrom) : null; // the attached Media node, and the Chroma Key that keys it (if any)
   const file = media?.data.file || node.data.file || '';
   const tnode = attachmentsOf(project.nodes, project.edges, node.id).find((a) => a.type === 'transcript' && a.data?.file); const tfile = tnode?.data.file  || '';
   const r = lastRun(runs, node); const busy = r?.status === 'running';
@@ -32,10 +32,10 @@ export default function MediaSplitSection({ project, node, update, runs, startRu
   return (<>
     <div className="muted small">Input: ONE Media node attached to this node (hover the dot at its bottom), or pick a file here. Each <b>split</b> is a timing in seconds, written <code>(start-end)</code>, e.g. <code>(0-30)</code> then <code>(30-65)</code>. A split is only an <b>IN/OUT marker on the same media file</b>: nothing is cut or copied. Every split has its own <b>output</b>: wire it to a Media node and that node gets the same file with this IN/OUT (an unwired output gets a new Media node); a Video node fed by it takes the IN/OUT as its timeline window. Instead of typing a timing you can wire a <b>Transcript node</b> to a split's left dot (its IN/OUT, or the span of its text, becomes the split).</div>
     <label className="small muted">Media file</label>
-    {media ? <div className="muted small"><Icon name="media" /> {media.data.file} ({filter ? 'from the Media node behind the attached Filter' : 'from the attached Media node'})</div>
+    {media ? <div className="muted small"><Icon name="media" /> {media.data.file} ({filter ? 'keyed by a Chroma Key' : 'from the attached Media node'})</div>
       : <select value={node.data.file || ''} onChange={(e) => update({ file: e.target.value })}><option value="">— none —</option>{files.map((f) => <option key={f.name}>{f.name}</option>)}</select>}
     {tfile && <div className="muted small"><Icon name="transcript" /> Transcript <b>{tfile}</b> (from the attached Transcript node): every split also marks the same IN/OUT on it (same file, no copy). Each split gets a <b>Transcript Output</b> dot: wire it to ONE Transcript node (an unwired one gets a new Transcript node).</div>}
-    {filter && <div className="whx-info">A <b>Filter</b> is attached: every output Media node carries it, so a Video node fed by an output is keyed with this Filter (tune the Filter once and all outputs follow).</div>}
+    {filter && <div className="whx-info">The Media node is keyed by a <b>Chroma Key</b>: every output carries it, so a Video node fed by an output is keyed with it (tune the Chroma Key once and all outputs follow).</div>}
     <label className="small muted">Splits</label>
     {splits.map((s, i) => { const sup = supplier(s); const tgt = target(s); const problem = !sup && check(s.range); return (<div className="whx-fld" key={s.id}>
       <div className="whx-fld-h">

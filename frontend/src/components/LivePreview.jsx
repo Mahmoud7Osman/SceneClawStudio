@@ -17,6 +17,11 @@ import { api, mediaUrl } from '../lib/api.js';
 import { setLogProject, clientLog } from '../lib/clientlog.js';
 import { setLive, FloatEditCtx } from '../lib/floatLive.js';
 import { floatingObjects } from '../lib/floatTargets.js';
+import { noSfxMount, useNoSfxMount, isSfxSrc } from '../lib/previewPrefs.js';
+
+// Settings → Sound effects → "Disable SFX mounting": a sound-effect <Audio> renders nothing (read at render time, so the scenes need no regeneration).
+const skipSfx = (A) => (A ? React.forwardRef((props, ref) => (noSfxMount() && isSfxSrc(props.src) ? null : <A ref={ref} {...props} />)) : A);
+const RemotionLive = { ...Remotion, Audio: skipSfx(Remotion.Audio), ...(Remotion.Html5Audio ? { Html5Audio: skipSfx(Remotion.Html5Audio) } : {}) };
 
 // The backend bundles the project's composition (scenes + manifest); the page supplies React/Remotion so
 // the Player and the scenes share one instance. staticFile() is remapped to the backend's /media route.
@@ -36,7 +41,7 @@ function load(projectId, key, templateId) {
       }
       const deps = {
         react: ReactNS, 'react-dom': ReactDOM, 'react/jsx-runtime': JSXRuntime, 'react/jsx-dev-runtime': JSXRuntime,
-        remotion: { ...Remotion, staticFile: (p) => mediaUrl(projectId, String(p).replace(/^\/+/, '')) },
+        remotion: { ...RemotionLive, staticFile: (p) => mediaUrl(projectId, String(p).replace(/^\/+/, '')) },
         '@remotion/transitions': Transitions, '@remotion/transitions/fade': Fade, '@remotion/transitions/slide': Slide,
         '@remotion/transitions/wipe': Wipe, '@remotion/transitions/flip': Flip, '@remotion/transitions/clock-wipe': ClockWipe,
       };
@@ -148,7 +153,8 @@ function FloatEditor({ hostRef, onFloat, scope, fsEdit }) {
 }
 
 export default React.memo(LivePreview);
-function LivePreview({ projectId, refreshKey, nodeId, templateId, onFloat }) {
+function LivePreview({ projectId, refreshKey, nodeId, templateId, onFloat, bare }) {
+  const noSfx = useNoSfxMount(); // the Player is re-created when this flips, so a scene that crashed on too many audio tags is mounted again
   const [state, setState] = useState({ loading: true }); const [manual, setManual] = useState(0);
   useEffect(() => { setLogProject(projectId); }, [projectId]);
   useEffect(() => {
@@ -185,7 +191,7 @@ function LivePreview({ projectId, refreshKey, nodeId, templateId, onFloat }) {
   const toggleFs = () => { const host = hostRef.current; if (!host) return; const r = fsEl() ? (document.exitFullscreen || document.webkitExitFullscreen)?.call(document) : (host.requestFullscreen || host.webkitRequestFullscreen)?.call(host); r?.catch?.((e) => clientLog('warn', `fullscreen refused: ${e.message}`)); };
   return (<div className={`live ${loading ? 'stale' : ''}`}>
     <div className={`live-host ${editFs ? 'fs-edit' : ''}`} ref={hostRef} style={{ '--ar': `${m.width / m.height}` }}>
-    <Player ref={playerRef} key={`${nodeId}|${templateId}|${range?.join('-')}`} component={bundle.Main} durationInFrames={m.durationInFrames} fps={m.fps} compositionWidth={m.width} compositionHeight={m.height}
+    <Player ref={playerRef} key={`${nodeId}|${templateId}|${range?.join('-')}|${noSfx ? 'nosfx' : ''}`} component={bundle.Main} durationInFrames={m.durationInFrames} fps={m.fps} compositionWidth={m.width} compositionHeight={m.height}
       errorFallback={previewError} onError={onPlayerError}
       numberOfSharedAudioTags={128} /* default is 5: a scene with many sound effects exceeds it and the preview drops the scene (41, then 57 were seen). Every tag is a pre-created, silent <audio> element: cheap, but not unlimited */
       controls loop clickToPlay doubleClickToFullscreen={!editFs} allowFullscreen={!editFs} showVolumeControls spaceKeyToPlayOrPause={false} className="sf-player"
@@ -194,10 +200,10 @@ function LivePreview({ projectId, refreshKey, nodeId, templateId, onFloat }) {
     {editing && <FloatEditor hostRef={hostRef} onFloat={onFloat} scope={nodeId ? 'node' : 'video'} fsEdit={editFs} />}
     {editFs && <button className="fs-btn" title="Fullscreen with editing (Esc to leave)" onClick={toggleFs}>⛶</button>}
     </div>
-    <div className="row small"><span className="muted">{m.width}×{m.height} · {m.fps}fps · {(m.durationInFrames / m.fps).toFixed(1)}s · instant browser preview (no render)</span>
+    {!bare && <div className="row small"><span className="muted">{m.width}×{m.height} · {m.fps}fps · {(m.durationInFrames / m.fps).toFixed(1)}s · instant browser preview (no render)</span>
       {canEdit && <label className="check small" title="Show the drag / resize frames and the right-click menu on Floating Objects"><input type="checkbox" checked={floatEdit} onChange={(e) => setFloatEdit(e.target.checked)} /> Edit floating objects</label>}
       {canEdit && <label className={`check small ${floatEdit ? '' : 'dim'}`} title={floatEdit ? 'Drag and resize Floating Objects while the preview is fullscreen (the fullscreen button then opens an editable fullscreen)' : 'Needs “Edit floating objects”'}><input type="checkbox" disabled={!floatEdit} checked={fsEdit} onChange={(e) => setFsEdit(e.target.checked)} /> Editing in fullscreen</label>}
-      <a onClick={() => setManual((x) => x + 1)} title="Rebuild preview">↻</a></div>
-    {bundle.warnings?.map((w, i) => <div key={i} className="hint small">{w}</div>)}
+      <a onClick={() => setManual((x) => x + 1)} title="Rebuild preview">↻</a></div>}
+    {!bare && bundle.warnings?.map((w, i) => <div key={i} className="hint small">{w}</div>)}
   </div>);
 }

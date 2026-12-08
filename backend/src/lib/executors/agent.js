@@ -4,7 +4,7 @@ import { getAgent } from '../agents.js';
 import { getProject, projectDir } from '../storage.js';
 import { buildPromptParts, nodeHash } from '../context.js';
 import { runClaude, pickEffort } from '../claude.js';
-import { checkScene, planTimeline } from '../compose.js';
+import { checkScene, planTimeline, writePlatformFiles } from '../compose.js';
 import { renderManim } from '../manim.js';
 import { renderFrameStill } from '../frameStill.js';
 import { FRAME_MODELS } from './framefix.js';
@@ -12,6 +12,7 @@ import { snapshot, listVersions } from '../history.js';
 import { VDA_MAX_PRECISION_PROMPT } from '../vdaPrecision.js';
 import { expectedMs, runTracker } from '../progress.js';
 import { acquireLock, onRunInterrupted } from '../runs.js';
+import { checkModelPaths, assetServerMcp } from '../threed/index.js';
 
 // Put a backed-up scene back (failed, cancelled or interrupted run). A different file in its place (the failed attempt) is kept in
 // .failed-scenes/ for inspection, outside src/scenes so it is never compiled into the timeline.
@@ -59,6 +60,7 @@ export default async function agentExecutor({ projectId, meta, params, emit: raw
   meta.model = model;
   const project = getProject(projectId);
   const cwd = projectDir(projectId);
+  if (agent.engine === 'three') writePlatformFiles(cwd, project, { prune: false }); // the scene imports ../three/* and glb/…: they must exist before the agent's file is checked
   meta.template = params.template; meta.feedback = params.feedback; meta.feedbackAt = params.feedbackAt; meta.includeFrame = !!params.includeFrame;
   meta.inputHash = nodeHash(project, project.nodes.find((n) => n.id === params.node) || {});
   const manim = agent.engine === 'manim'; const ext = manim ? 'py' : 'tsx'; // Manim agent: manim/<node>.py, rendered to a video by SceneClaw
@@ -83,7 +85,7 @@ export default async function agentExecutor({ projectId, meta, params, emit: raw
   let wroteScene = false;
   let sessionId = null; const maxTurns = agent.maxTurns || (agent.producesScene ? 16 : 10);
   const call = (p, resume) => runClaude({
-    cwd, prompt: p, system, model, effort: pickEffort(params.effort), allowedTools: agent.allowedTools, permissionMode: agent.permissionMode, signal, maxTurns, resume, onSession: (s) => { sessionId = s; },
+    cwd, prompt: p, system, model, effort: pickEffort(params.effort), allowedTools: agent.allowedTools, mcpServers: agent.engine === 'three' ? assetServerMcp() || undefined : agent.mcpServers, permissionMode: agent.permissionMode, signal, maxTurns, resume, onSession: (s) => { sessionId = s; },
     onEvent: (e) => {
       emit(e);
       if (e.type === 'tool') {
@@ -126,6 +128,7 @@ export default async function agentExecutor({ projectId, meta, params, emit: raw
     const problem = async () => {
       if (unchanged()) return manim ? null : checkScene(sceneFile);
       if (!wroteScene) return `you did not write ${rel} in this run`;
+      if (agent.engine === 'three') { const bad = checkModelPaths(sceneFile); if (bad) return bad; } // models must exist in the pack
       if (!manim) return checkScene(sceneFile);
       const plan = planTimeline(getProject(projectId));
       emit({ type: 'phase', phase: 'rendering-manim' });

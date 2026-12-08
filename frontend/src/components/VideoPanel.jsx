@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import Icon from './Icon.jsx';
 import { api, runsApi, mediaUrl } from '../lib/api.js';
 import { orderNodes, validateChain, isTerminal } from '../lib/order.js';
-import { needsGeneration, attachmentWarnings, nodeTitle, isManim } from '../lib/graph.js';
+import { needsGeneration, attachmentWarnings, nodeTitle, pipelineAgents, agentsForNode } from '../lib/graph.js';
 import EffortSelect from './EffortSelect.jsx';
 import { useAgents, useModel, useEffort, storedEfforts, useFilesVersion } from '../lib/hooks.js';
 import LivePreview from './LivePreview.jsx';
@@ -23,7 +23,7 @@ function ModelPick({ agent }) {
 
 // The general view. Agents here only update the live preview; the final MP4 is rendered with the toolbar's Render video button.
 export default function VideoPanel({ project, runs, openRun, openRunId, selectNode, save, previewKey, updateSettings, appendNodes, onExport, setFloating }) {
-  const hasManim = project.nodes.some(isManim); const agents = useAgents().filter((a) => a.engine !== 'manim' || hasManim); // the Manim agent exists only while the project has a Manim node
+  const agents = pipelineAgents(useAgents(), project); // a scene-writing agent (Remotion, Manim, ThreeD) is listed only while the project has a node of its engine
   const [err, setErr] = useState(''); const [, force] = useState(0); const [md, setMd] = useState(null);
   const [concurrency, setConcurrency] = usePref('sf.concurrency', 3);
   const [showLive, setShowLive] = usePref('sf.showLive', true);
@@ -86,7 +86,7 @@ export default function VideoPanel({ project, runs, openRun, openRunId, selectNo
       ) : (
         <li key={n.id} className="clickable" onClick={() => selectNode(n.id)}>
           <span><Icon name={n.type === 'transition' ? 'swap' : 'play'} /></span><span className="grow">{nodeTitle(n)}</span>
-          {needsGen(n) ? agents.map((a) => { const r = status(n, a.id); return <span key={a.id} className={`chip ${r?.status || ''}`} title={a.name}>{a.id}</span>; })
+          {needsGen(n) ? agentsForNode(agents, n).map((a) => { const r = status(n, a.id); return <span key={a.id} className={`chip ${r?.status || ''}`} title={a.name}>{a.id}</span>; })
             : <span className="muted small">{n.type === 'transition' ? 'preset' : 'plain video'}</span>}
         </li>))}{!ordered.length && <li className="muted">Add video nodes on the canvas, then connect them — or split a video below.</li>}</ul>
     </section>

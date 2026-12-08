@@ -11,8 +11,8 @@ import { sfxFile, upgradeRef } from './sfx.js';
 import { parseTranscript } from './transcript.js';
 
 export const MAIN_TYPES = ['start', 'finish', 'video', 'transition', 'scene'];
-export const ATTACH_TYPES = ['prompt', 'examples', 'assets', 'skill', 'context', 'music', 'sfx', 'media', 'transcript', 'brand', 'template', 'filter', 'mcptool'];
-export const TOOL_TYPES = ['scriptwriter', 'voicebox', 'transcribe', 'research', 'autocut', 'webcontext', 'pptx', 'pptemplate', 'recorder', 'templategen', 'glbmaker', 'inwebhook', 'outwebhook', 'mediasplit', 'mediamerge', 'mediainject', 'transcriptsplit', 'shellcmd', 'delay', 'startup', 'variable', 'compare', 'arithmetic', 'mcpserver']; // ToolBox nodes: independent of the timeline chain, may have attachments (prompt, context)
+export const ATTACH_TYPES = ['prompt', 'examples', 'assets', 'skill', 'context', 'music', 'sfx', 'media', 'transcript', 'brand', 'template', 'mcptool'];
+export const TOOL_TYPES = ['setvalue', 'randomnumber', 'framepuller', 'base64enc', 'base64dec', 'scriptwriter', 'voicebox', 'transcribe', 'research', 'autocut', 'webcontext', 'pptx', 'pptemplate', 'recorder', 'templategen', 'glbmaker', 'inwebhook', 'outwebhook', 'mediasplit', 'mediamerge', 'mediainject', 'transcriptsplit', 'shellcmd', 'delay', 'startup', 'variable', 'compare', 'arithmetic', 'mcpserver', 'chromakey', 'previewscreen']; // ToolBox nodes: independent of the timeline chain, may have attachments (prompt, context)
 // ToolBox nodes where Claude does the work (writes, decides, makes): shown as "Agent" nodes in the editor
 export const AGENT_TYPES = ['scriptwriter', 'research', 'webcontext', 'templategen', 'glbmaker', 'autocut', 'transcriptsplit', 'mediainject'];
 export const isMain = (n) => MAIN_TYPES.includes(n?.type);
@@ -24,13 +24,13 @@ export const isVideo = (n) => n?.type === 'video' || n?.type === 'scene';
 
 // Which timeline nodes each attachment may hang off.
 // Attachments on the START node are shared with every node; on any other node they are private to that node.
-export const PARENTS = { prompt: ['start', 'video', 'transition', 'scriptwriter', 'research', 'webcontext', 'templategen', 'glbmaker', 'transcriptsplit'], examples: ['start', 'video', 'transition', 'templategen', 'glbmaker'], assets: ['start', 'video', 'transition', 'templategen', 'glbmaker', 'filter'], skill: ['start', 'video', 'transition', 'scriptwriter', 'templategen', 'glbmaker'], context: ['start', 'video', 'transition', 'scriptwriter', 'research', 'webcontext', 'templategen', 'glbmaker'], music: ['video', 'templategen'], sfx: ['start', 'video', 'transition', 'templategen'],
-  media: ['video', 'filter', 'transcribe', 'autocut', 'templategen', 'mediasplit'], transcript: ['video', 'scriptwriter', 'research', 'autocut', 'templategen', 'glbmaker', 'mediasplit', 'transcriptsplit'], brand: ['start', 'video', 'transition', 'templategen'], template: ['video', 'transition', 'templategen'],
-  filter: ['video', 'mediasplit'], mcptool: ['mcpserver'] }; // MCP Tool: only on an MCP Server node. Filter node: hangs off a Video node; a Media node (the video's own picture) or an Assets node (a green-screen element the scene places itself) hangs off the Filter
-export const ATTACH_LABEL = { prompt: 'Prompt', examples: 'Examples', assets: 'Assets', skill: 'Skill', context: 'Context', music: 'Background Track', sfx: 'Sound Pack', media: 'Media', transcript: 'Transcript', brand: 'Brand', template: 'Template', mcptool: 'MCP Tool', filter: 'Filter' };
+export const PARENTS = { prompt: ['start', 'video', 'transition', 'scriptwriter', 'research', 'webcontext', 'templategen', 'glbmaker', 'transcriptsplit', 'autocut'], examples: ['start', 'video', 'transition', 'templategen', 'glbmaker'], assets: ['start', 'video', 'transition', 'templategen', 'glbmaker'], skill: ['start', 'video', 'transition', 'scriptwriter', 'templategen', 'glbmaker'], context: ['start', 'video', 'transition', 'scriptwriter', 'research', 'webcontext', 'templategen', 'glbmaker'], music: ['video', 'templategen'], sfx: ['start', 'video', 'transition', 'templategen'],
+  media: ['video', 'transcribe', 'autocut', 'templategen', 'mediasplit', 'chromakey'], transcript: ['video', 'scriptwriter', 'research', 'autocut', 'templategen', 'glbmaker', 'mediasplit', 'transcriptsplit'], brand: ['start', 'video', 'transition', 'templategen'], template: ['video', 'transition', 'templategen'],
+  mcptool: ['mcpserver'] }; // MCP Tool: only on an MCP Server node
+export const ATTACH_LABEL = { prompt: 'Prompt', examples: 'Examples', assets: 'Assets', skill: 'Skill', context: 'Context', music: 'Background Track', sfx: 'Sound Pack', media: 'Media', transcript: 'Transcript', brand: 'Brand', template: 'Template', mcptool: 'MCP Tool' };
 
 // Default titles of ToolBox nodes (mirror of TOOL_LABEL in frontend/src/lib/graph.js).
-export const TOOL_LABEL = { scriptwriter: 'Script Writer Agent', voicebox: 'VoiceBox', transcribe: 'Transcribe', research: 'Research Agent', autocut: 'WebAV Autocut Agent', webcontext: 'Web Context Agent', pptx: 'Presentation Parser → Video Nodes', pptemplate: 'Presentation as Template', recorder: 'Recorder', templategen: 'Template Generator Agent', glbmaker: 'GLB Agent', inwebhook: 'Incoming Webhook', outwebhook: 'Outgoing Webhook', mediasplit: 'Media Splitter', mediamerge: 'Media Merger', mediainject: 'Media Injector Agent', transcriptsplit: 'Transcript Splitter Agent', shellcmd: 'Run Shell Command', delay: 'Delay', startup: 'Startup Trigger', variable: 'Variable', compare: 'Comparison Operator', arithmetic: 'Arithmetic Operator', mcpserver: 'MCP Server' };
+export const TOOL_LABEL = { setvalue: 'Set Value', randomnumber: 'Random Number', framepuller: 'Single-Frame Puller', base64enc: 'Base64 Encoder', base64dec: 'Base64 Decoder', chromakey: 'Chroma Key', previewscreen: 'Preview Screen', scriptwriter: 'Script Writer Agent', voicebox: 'VoiceBox', transcribe: 'Transcribe', research: 'Research Agent', autocut: 'Autocut Agent', webcontext: 'Web Context Agent', pptx: 'Presentation Parser → Video Nodes', pptemplate: 'Presentation as Template', recorder: 'Recorder', templategen: 'Template Generator Agent', glbmaker: 'GLB Agent', inwebhook: 'Incoming Webhook', outwebhook: 'Outgoing Webhook', mediasplit: 'Media Splitter', mediamerge: 'Media Merger', mediainject: 'Media Injector Agent', transcriptsplit: 'Transcript Splitter Agent', shellcmd: 'Run Shell Command', delay: 'Delay', startup: 'Startup Trigger', variable: 'Variable', compare: 'Comparison Operator', arithmetic: 'Arithmetic Operator', mcpserver: 'MCP Server' };
 export const TRANSITION_LABEL = { fade: 'Fade', slide: 'Slide', wipe: 'Wipe', flip: 'Flip', 'clock-wipe': 'Clock-wipe', cut: 'Hard-cut', custom: 'Custom' };
 export const transitionTitle = (style) => `${TRANSITION_LABEL[style] || 'Fade'} Transition`;
 // User-facing title of a timeline node.
@@ -56,30 +56,26 @@ export function attachmentsOf(p, parentId) {
 }
 export function parentOf(p, attId) {
   const e = p.edges.find((x) => x.source === attId && !x.sourceHandle); // an attach edge has no source handle (an MCP Tool's parameter / trigger wires do)
-  return e ? p.nodes.find((n) => n.id === e.target && (isMain(n) || isTool(n) || n.type === 'filter')) || null : null;
+  return e ? p.nodes.find((n) => n.id === e.target && (isMain(n) || isTool(n))) || null : null;
 }
 
-// ---- Filter nodes (media → filter → video). Only chroma key for now. Mirror of frontend/src/lib/graph.js.
+// ---- Chroma key. The Chroma Key ToolBox node (see chromakey.js executor) hands a Media node "filterFrom" = its own id: a Video node fed by that Media node is keyed live with it.
 // Same four controls as Remotion's colorKey() (@remotion/effects); defaults are the ones its docs list.
 export const CHROMA_DEFAULTS = { keyColor: '#00ff00', similarity: 0.18, smoothness: 0.08, spillSuppression: 0.25 };
 const clamp01 = (v, d) => (Number.isFinite(+v) ? Math.max(0, Math.min(1, +v)) : d);
 export const chromaParams = (d = {}) => ({ keyColor: /^#[0-9a-f]{6}$/i.test(d.keyColor || '') ? d.keyColor.toLowerCase() : CHROMA_DEFAULTS.keyColor, similarity: clamp01(d.similarity, CHROMA_DEFAULTS.similarity), smoothness: clamp01(d.smoothness, CHROMA_DEFAULTS.smoothness), spillSuppression: clamp01(d.spillSuppression, CHROMA_DEFAULTS.spillSuppression) });
-// The Media node a node takes its picture from: attached directly, or through a Filter node (Media -> Filter -> node). -> { media, filter }
-export function sourceMediaOf(p, nodeId) {
-  const atts = attachmentsOf(p, nodeId); const direct = atts.find((a) => a.type === 'media' && a.data?.file); if (direct) return { media: direct, filter: null };
-  for (const f of atts.filter((a) => a.type === 'filter')) { const m = attachmentsOf(p, f.id).find((a) => a.type === 'media' && a.data?.file); if (m) return { media: m, filter: f }; }
-  return { media: null, filter: null };
-}
-// A Media node made by a Media Splitter that has a Filter carries "filterFrom" (that Filter's id): a Video node fed by it is keyed with that Filter too.
-export const mediaFilterOf = (p, media) => (media?.data?.filterFrom ? p.nodes.find((n) => n.id === media.data.filterFrom && n.type === 'filter') || null : null);
-export const filtersOf = (p, videoId) => attachmentsOf(p, videoId).filter((a) => a.type === 'filter');
-// Files of the Assets nodes hanging off an enabled Filter of this video node: keyed footage/images the scene places itself (as opposed to the node's own picture, which comes from the Filter's Media node).
-export const keyedAssetsOf = (p, videoId) => { const f = filtersOf(p, videoId)[0]; return !f || f.data?.enabled === false ? [] : attachmentsOf(p, f.id).filter((a) => a.type === 'assets').flatMap((a) => a.data?.files || []); };
+// The Media node a node takes its picture from (attached directly). -> { media }
+export function sourceMediaOf(p, nodeId) { return { media: attachmentsOf(p, nodeId).find((a) => a.type === 'media' && a.data?.file) || null }; }
+// The Chroma Key node that keys a Media node (its "filterFrom"), or null
+export const mediaFilterOf = (p, media) => (media?.data?.filterFrom ? p.nodes.find((n) => n.id === media.data.filterFrom && n.type === 'chromakey') || null : null);
+// Chroma Key (ToolBox node): the Media nodes attached to it, each with a Preview and a Render output port (handles ck-preview:<id> / ck-render:<id>).
+export const CK_PREVIEW = 'ck-preview:'; export const CK_RENDER = 'ck-render:';
+export const chromaMedia = (p, toolId) => attachmentsOf(p, toolId).filter((a) => a.type === 'media' && a.data?.file);
 
 // ToolBox output ports. A tool that produces a sub-node has an "output" port (right side); a sub-node of one of these types has an "input" port (left side).
 // Drawing an edge  tool(output) -> sub-node(input)  means: when the tool finishes, REPLACE that sub-node's content with the new result (no new node).
 // With nothing connected, a new sub-node is created beside the tool, as before. EVERY new tool that makes a sub-node must be listed here.
-export const TOOL_OUTPUTS = { scriptwriter: ['variable'], arithmetic: ['variable'], voicebox: ['media'], mediamerge: ['media'], mediainject: ['media', 'transcript'], transcribe: ['transcript'], autocut: ['transcript'], research: ['context'], webcontext: ['context'], glbmaker: ['assets'], templategen: ['template'], pptemplate: ['assets', 'examples'] };
+export const TOOL_OUTPUTS = { setvalue: ['variable'], randomnumber: ['variable'], framepuller: ['media'], base64enc: ['variable'], base64dec: ['media', 'assets', 'transcript', 'context'], scriptwriter: ['variable'], arithmetic: ['variable'], voicebox: ['media'], mediamerge: ['media'], mediainject: ['media', 'transcript'], transcribe: ['transcript'], autocut: ['transcript', 'media'], research: ['context'], webcontext: ['context'], glbmaker: ['assets'], templategen: ['template'], pptemplate: ['assets', 'examples'] };
 export const INPUT_TYPES = [...new Set(Object.values(TOOL_OUTPUTS).flat())];
 export const isOutputEdge = (e) => e?.sourceHandle === 'output';
 // sub-nodes of `type` wired to the tool's output port
@@ -192,11 +188,32 @@ export function migrateGraph(project) {
     for (const k of ['own', 'target', 'ctxNodes', 'model', 'effort', 'loadedRun']) delete d[k];
     changed = true;
   }
-  { const OLD = {'scriptwriter': 'Script Writer', 'research': 'Research', 'glbmaker': 'GLB Maker', 'autocut': 'WebAV Autocut', 'transcriptsplit': 'Transcript Splitter', 'webcontext': 'Context from web', 'templategen': 'Template Generator'}; // agent nodes gained "Agent" in their default names: rename the ones still on the old default
+  { const OLD = {'scriptwriter': 'Script Writer', 'research': 'Research', 'glbmaker': 'GLB Maker', 'autocut': 'WebAV Autocut Agent', 'transcriptsplit': 'Transcript Splitter', 'webcontext': 'Context from web', 'templategen': 'Template Generator'}; // agent nodes gained "Agent" in their default names: rename the ones still on the old default
+    for (const n of nodes) if (n.type === 'autocut' && n.data?.title === 'WebAV Autocut') { n.data = { ...n.data, title: TOOL_LABEL.autocut }; changed = true; } // the oldest default name
     for (const n of nodes) if (OLD[n.type] && n.data?.title === OLD[n.type] && TOOL_LABEL[n.type] !== OLD[n.type]) { n.data = { ...n.data, title: TOOL_LABEL[n.type] }; changed = true; } }
   { const mt = new Set(nodes.filter((n) => n.type === 'mcptool').map((n) => n.id)); const keep = edges.filter((e) => !(mt.has(e.source) && e.sourceHandle === 'fail')); // MCP Tools lost their On Fail port: the caller gets the error
     if (keep.length !== edges.length) { edges.splice(0, edges.length, ...keep); changed = true; } }
   for (const n of nodes) if (n.type === 'sfx' && n.data?.file && upgradeRef(n.data.file) !== n.data.file) { n.data = { ...n.data, file: upgradeRef(n.data.file) }; changed = true; }
+  // The Filter node (Media -> Filter -> Video / Media Splitter) became the Chroma Key ToolBox node. The node keeps its id (Media Splitter outputs point at it with filterFrom) and its
+  // key settings; its Media node stays attached to it; the Video node (or Splitter) it fed gets a Media node of its own, wired to the Chroma Key's Preview port, that carries
+  // "filterFrom" (keyed live, as before). Assets that hung off the Filter (keyed elements agents placed) become plain Assets of that node: the Chroma Key does not do those.
+  for (const f of nodes.filter((n) => n.type === 'filter')) {
+    const pe = edges.find((e) => e.source === f.id && !e.sourceHandle); const parent = pe && nodes.find((n) => n.id === pe.target);
+    const kids = edges.filter((e) => e.target === f.id && !e.sourceHandle).map((e) => nodes.find((n) => n.id === e.source)).filter(Boolean);
+    const media = kids.find((k) => k.type === 'media' && k.data?.file);
+    f.type = 'chromakey'; f.data = { title: TOOL_LABEL.chromakey, enabled: f.data?.enabled !== false, ...chromaParams(f.data) };
+    if (pe) edges.splice(edges.indexOf(pe), 1);
+    for (const a of kids.filter((k) => k.type === 'assets')) { const ae = edges.find((e) => e.source === a.id && e.target === f.id && !e.sourceHandle); if (!ae) continue; if (parent) ae.target = parent.id; else edges.splice(edges.indexOf(ae), 1); }
+    if (media && parent) {
+      const id = `${f.id}-keyed`;
+      if (!nodes.some((n) => n.id === id)) {
+        nodes.push({ id, type: 'media', position: { x: parent.position.x - 260, y: parent.position.y + 190 }, data: { file: media.data.file, in: media.data.in, out: media.data.out, filterFrom: f.id } });
+        edges.push({ id: `e-${id}`, source: id, target: parent.id, targetHandle: 'attach' });
+        edges.push({ id: `e-${f.id}-preview`, source: f.id, sourceHandle: `${CK_PREVIEW}${media.id}`, target: id, targetHandle: 'input' });
+      }
+    }
+    changed = true;
+  }
   const settings = { ...(project.settings || {}) };
   const legacyMusic = settings.audio?.music;
   if (Array.isArray(legacyMusic)) {

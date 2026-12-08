@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { getProject, projectDir } from '../storage.js';
-import { attachmentsOf, sourceMediaOf } from '../graph.js';
+import { attachmentsOf, sourceMediaOf, mediaFilterOf } from '../graph.js';
 import { inDir } from '../fsx.js';
 import { probe } from '../compose.js';
 import { resolveSplits } from '../mediasplit.js';
@@ -13,7 +13,8 @@ import { resolveSplits } from '../mediasplit.js';
 export default async function mediasplitExecutor({ projectId, meta, params, emit }) {
   const p = getProject(projectId); const node = p.nodes.find((n) => n.id === params.node && n.type === 'mediasplit');
   if (!node) throw new Error('Media Splitter node not found.');
-  const { media: att, filter } = sourceMediaOf(p, node.id); const file = att?.data.file || node.data.file; // the attached Media node, or the one behind an attached Filter
+  const { media: att } = sourceMediaOf(p, node.id); const file = att?.data.file || node.data.file; // the attached Media node
+  const filter = mediaFilterOf(p, att); // a Media node keyed by a Chroma Key (filterFrom): every split carries it
   if (!file) throw new Error('It has no media: attach a Media node or pick a file in its panel.');
   const src = inDir(path.join(projectDir(projectId), 'videos'), file); if (!fs.existsSync(src)) throw new Error(`The media file “${file}” does not exist in Files → Videos.`);
   const rows = resolveSplits(projectId, node); if (!rows.length) throw new Error('It has no splits: add at least one in its panel.');
@@ -31,6 +32,6 @@ export default async function mediasplitExecutor({ projectId, meta, params, emit
     emit({ type: 'log', text: `${name}: IN ${start}s → OUT ${end}s of ${file}${tfile ? ` (and of ${tfile})` : ''}` });
     outputs.push({ id: r.split.id, name, file, in: start, out: end, filterFrom: filter?.id, ...(tfile ? { transcript: { file: tfile, in: start, out: end } } : {}) });
   }
-  if (filter) emit({ type: 'log', text: `Every output carries the Filter “${filter.data?.title || 'Filter'}”: a Video node fed by it is keyed with it.` });
+  if (filter) emit({ type: 'log', text: `Every output carries the Chroma Key “${filter.data?.title || 'Chroma Key'}”: a Video node fed by it is keyed with it.` });
   return { outputs };
 }

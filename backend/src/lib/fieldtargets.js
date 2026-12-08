@@ -131,6 +131,8 @@ export function inputInfo(dst, handle) {
   const h = String(handle || ''); const label = (x) => `${nameOf(dst)} → ${x}`;
   if (h.startsWith(OPT_PREFIX)) { const o = optionOf(dst.type, h.slice(OPT_PREFIX.length)); if (!o) return null; const type = o.kind === 'enum' ? 'choice' : o.kind; return { type, key: type === 'choice' ? `choice:${o.source || ''}` : type, source: o.source, opt: o, label: label(o.label) }; }
   if (dst.type === 'outwebhook' && h.startsWith('in:')) { const i = (dst.data?.inputs || []).find((x) => `in:${x.id}` === h); if (!i) return null; const type = i.type === 'file' || i.type === 'number' || i.type === 'boolean' ? i.type : 'text'; return { type, key: type === 'file' ? 'file:*' : type, label: label(i.name) }; }
+  if (dst.type === 'randomnumber' && (h === 'in:min' || h === 'in:max')) return { type: 'number', key: 'integer', integer: true, label: label(h === 'in:min' ? 'min' : 'max') };
+  if (dst.type === 'framepuller' && h === 'in:percent') return { type: 'number', key: 'integer', integer: true, label: label('percent') }; // Single-Frame Puller: whole number 0-100
   if (dst.type === 'arithmetic' && h.startsWith('in:')) { const k = (dst.data?.inputs || []).findIndex((x) => `in:${x.id}` === h); return k < 0 ? null : { type: 'number', key: 'integer', integer: true, label: label(`input ${k + 1}`) }; } // Arithmetic Operator: whole numbers only (read by its executor)
   if (dst.type === 'shellcmd' && h === 'in:cmd') return { type: 'text', key: 'text', label: label('command') };
   if (dst.type === 'mediasplit' && h.startsWith('in:')) { const sp = (dst.data?.splits || []).find((x) => `in:${x.id}` === h); return sp ? { type: 'text', key: 'text', split: sp, label: label(sp.name || 'split') } : null; }

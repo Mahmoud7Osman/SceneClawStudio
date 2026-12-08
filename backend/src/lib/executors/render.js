@@ -1,4 +1,5 @@
 import { spawn, execFile } from 'node:child_process';
+import { usesWebGl } from '../engines.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -96,11 +97,7 @@ async function render({ projectId, meta, params, emit, signal, child }) {
   // Vulkan (the only GPU backend: with ANGLE/EGL the headless shell silently stays on the CPU). WebGL scenes (@remotion/three) always have a
   // software backend (swangle) as the fallback, which works without a GPU.
   const hw = getRenderPrefs().hardware || {}; // app-wide (on a remote render job: THIS computer's own choice)
-  let softGl = [];
-  try {
-    const sd = path.join(cwd, 'src/scenes');
-    if (fs.existsSync(sd) && fs.readdirSync(sd).some((f) => /@remotion\/three/.test(fs.readFileSync(path.join(sd, f), 'utf8')))) softGl = [`--gl=${process.env.SCENECLAW_GL || 'swangle'}`];
-  } catch { /* no scenes yet */ }
+  const softGl = usesWebGl(cwd) ? [`--gl=${process.env.SCENECLAW_GL || 'swangle'}`] : []; // WebGL scenes (@remotion/three, react-three-fiber, the ThreeD node's ../three helpers)
   const gb = gpuBackend(); // Linux: Vulkan, macOS: Metal, Windows: Direct3D 11
   const gpuGl = hw.gpuChromium && gb ? [`--gl=${gb.gl}`] : [];
   if (hw.gpuChromium && !gb) emit({ type: 'log', text: `No GPU backend is known for this operating system (${process.platform}): rendering on the CPU.` });

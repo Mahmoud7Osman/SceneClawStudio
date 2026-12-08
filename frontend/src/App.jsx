@@ -29,7 +29,8 @@ import Annotations from './components/Annotations.jsx';
 import { syncLinks } from './lib/sync.js';
 import { spliceIn, continueRest } from './lib/chain.js';
 import { orderNodes, timelineChain, isTerminal, validateChain } from './lib/order.js';
-import { videoFilter, cmpType, varKind, inputInfo, lockOf, wireTarget, retypeVariable, ATTACH_LABEL, isMain, isTool, isAttachment, isVideo, isTransition, attachmentsOf, filtersOf, chromaParams, TOOL_OUTPUTS, hasTriggerIn, hasFinishOut, isTriggerSource, webhookFormats, setWebhookFormats, setToolOptions, optionOf, isOptionHandle, parentOf, promptOf, parentType, nodeTitle, PARENTS, mainEdges } from './lib/graph.js';
+import { PreviewCtx } from './lib/previewCtx.js';
+import { previewSourceOf, previewKind, videoFilter, cmpType, varKind, inputInfo, lockOf, wireTarget, retypeVariable, ATTACH_LABEL, isMain, isTool, isAttachment, isVideo, isTransition, attachmentsOf, chromaParams, TOOL_OUTPUTS, hasTriggerIn, hasFinishOut, isTriggerSource, webhookFormats, setWebhookFormats, setToolOptions, optionOf, isOptionHandle, parentOf, promptOf, parentType, nodeTitle, PARENTS, mainEdges } from './lib/graph.js';
 import { GroupPicker, ProjectTabs, NONE } from './components/GroupBar.jsx';
 const AboutStudio = lazy(() => import('./components/AboutStudio.jsx')); // the animated tour loads only when the logo is clicked
 
@@ -122,7 +123,7 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
   }, [project]);
   const lastStruct = useRef('');
   // Everything except the four key values of Filter nodes: a save that changes only those must not rebuild the preview.
-  const structOf = (p) => JSON.stringify([p.nodes.map((n) => (n.type === 'filter' ? { ...n, data: { ...n.data, keyColor: 0, similarity: 0, smoothness: 0, spillSuppression: 0 } } : n)), p.edges, p.settings]);
+  const structOf = (p) => JSON.stringify([p.nodes.map((n) => (n.type === 'chromakey' ? { ...n, data: { ...n.data, keyColor: 0, similarity: 0, smoothness: 0, spillSuppression: 0 } } : n)), p.edges, p.settings]);
   // Saving: versioned so "saved" is only shown when the newest edit is on disk.
   const save = useCallback(async () => {
     clearTimeout(timer.current);
@@ -211,11 +212,12 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
         const ptype = Object.fromEntries((n.data?.params || []).map((p) => { const w = wireTarget(nodes, edges, n.id, `out:${p.id}`); const k = w?.option ? ({ enum: 'choice', number: 'number', boolean: 'true/false' })[w.option.kind] || 'text' : w?.kind === 'file' ? 'file' : null; return [p.id, k]; }).filter(([, k]) => k));
         if (JSON.stringify(ptype) !== JSON.stringify(n.data?._ptype || {})) n = { ...n, data: { ...n.data, _ptype: ptype } };
       }
-      if (isAttachment(n)) { const par = parentOf(nodes, edges, n.id); const orphan = (!par || !PARENTS[n.type].includes(parentType(par))) && !edges.some((e) => e.source === n.id && e.sourceHandle === 'give'); /* wired by its give port into a tool's input (Media Merger, Media Injector, Outgoing Webhook…) = in use */ const shared = par?.type === 'start'; const hasMedia = n.type === 'filter' ? attachmentsOf(nodes, edges, n.id).some((a) => (a.type === 'media' && a.data?.file) || (a.type === 'assets' && a.data?.files?.length)) : undefined; const att = n.type === 'filter' ? { media: hasMedia } : undefined; return orphan === !!n.data._orphan && shared === !!n.data._shared && (!att || n.data._att?.media === hasMedia) ? n : { ...n, data: { ...n.data, _orphan: orphan, _shared: shared, ...(att ? { _att: att } : {}) } }; }
+      if (isAttachment(n)) { const par = parentOf(nodes, edges, n.id); const orphan = (!par || !PARENTS[n.type].includes(parentType(par))) && !edges.some((e) => e.source === n.id && e.sourceHandle === 'give'); /* wired by its give port into a tool's input (Media Merger, Media Injector, Outgoing Webhook…) = in use */ const shared = par?.type === 'start'; return orphan === !!n.data._orphan && shared === !!n.data._shared ? n : { ...n, data: { ...n.data, _orphan: orphan, _shared: shared } }; }
       if (n.type === 'start') { const k = attachmentsOf(nodes, edges, n.id).length; return k === (n.data._shared || 0) && n.deletable === false ? n : { ...n, deletable: false, data: { ...n.data, _shared: k } }; }
       if (n.type === 'finish') return n.deletable === false ? n : { ...n, deletable: false }; // Start and Finish can never be deleted
+      if (n.type === 'setvalue') return { ...n, data: { ...n.data, _pid: project.id, _set: (patch) => change((p) => ({ ...p, nodes: p.nodes.map((x) => (x.id === n.id ? { ...x, data: { ...x.data, ...patch } } : x)) })) } };
       if (n.type === 'variable') { const lock = lockOf(nodes, edges, n); const fed = edges.some((e) => e.target === n.id && e.targetHandle === 'input'); return { ...n, data: { ...n.data, _pid: project.id, _lock: lock ? { type: lock.type, key: lock.key, label: lock.label } : null, _fed: fed, _set: (patch) => change((p) => ({ ...p, nodes: p.nodes.map((x) => (x.id === n.id ? { ...x, data: { ...x.data, ...patch } } : x)) })) } }; }
-      if (isTool(n)) { const atts = attachmentsOf(nodes, edges, n.id); const att = { prompt: atts.some((a) => a.type === 'prompt'), context: atts.filter((a) => a.type === 'context').length, skill: atts.some((a) => a.type === 'skill'), media: atts.some((a) => a.type === 'media') || atts.some((a) => a.type === 'filter' && attachmentsOf(nodes, edges, a.id).some((m) => m.type === 'media')), transcript: atts.some((a) => a.type === 'transcript'), tools: atts.filter((a) => a.type === 'mcptool').length }; return { ...n, data: { ...n.data, _att: att, _run: lastAgentStatus[n.id] } }; }
+      if (isTool(n)) { const atts = attachmentsOf(nodes, edges, n.id); const att = { prompt: atts.some((a) => a.type === 'prompt'), context: atts.filter((a) => a.type === 'context').length, skill: atts.some((a) => a.type === 'skill'), media: atts.some((a) => a.type === 'media'), transcript: atts.some((a) => a.type === 'transcript'), tools: atts.filter((a) => a.type === 'mcptool').length }; return { ...n, data: { ...n.data, _att: att, _run: lastAgentStatus[n.id], ...(n.type === 'chromakey' ? { _media: atts.filter((a) => a.type === 'media').map((a) => ({ id: a.id, file: a.data?.file || '' })) } : {}), ...(n.type === 'framepuller' ? { _pct: (() => { const e = edges.find((x) => x.target === n.id && x.targetHandle === 'in:percent' && x.sourceHandle === 'value'); return e ? (nodes.find((x) => x.id === e.source)?.data?.value ?? '') : undefined; })() } : {}), ...(n.type === 'previewscreen' ? { _src: (() => { const e = edges.find((x) => x.target === n.id && x.targetHandle === 'input' && x.sourceHandle === 'give'); if (e) return previewSourceOf(nodes.find((x) => x.id === e.source)); const f = edges.find((x) => x.target === n.id && x.targetHandle === 'input'); if (!f) return null; const fs = nodes.find((x) => x.id === f.source); if (isVideo(fs) && !f.sourceHandle) { const vf = fs.data?.videoFile; const k = previewKind(vf); return k ? { ref: `videos/${vf}`, kind: k, in: fs.data.in, out: fs.data.out, alpha: fs.data.videoAlpha, label: nodeTitle(fs) } : null; } const sh = n.data?.shown; return sh ? { ...sh, kind: previewKind(sh.ref) } : null; })() } : {}) } }; }
       if (!isMain(n) || isTerminal(n)) return n;
       const atts = attachmentsOf(nodes, edges, n.id); const count = (t) => atts.filter((a) => a.type === t).length;
       const filesIn = (t) => atts.filter((a) => a.type === t).reduce((k, a) => k + (a.data?.files?.length || 0), 0);
@@ -239,7 +241,8 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
     const src = p.nodes.find((n) => n.id === c.source); const dst = p.nodes.find((n) => n.id === c.target); if (!src || !dst) return false;
     if (src.type === 'finish') { // the Finish node's Preview / Render ports -> a tool's Trigger, or Start's Preview / Render trigger
       if (c.sourceHandle !== 'preview' && c.sourceHandle !== 'render') return false;
-      const ok = dst.type === 'start' ? c.targetHandle === 'trigger-preview' || c.targetHandle === 'trigger-render' : hasTriggerIn(dst) && c.targetHandle === 'trigger';
+      if (dst.type === 'framepuller' && c.targetHandle === 'input') return c.sourceHandle === 'preview' && !p.edges.some((e) => e.target === dst.id && e.targetHandle === 'input'); // the Single-Frame Puller's input: the full preview (one feed)
+      const ok = dst.type === 'start' ? c.targetHandle === 'trigger-preview' || c.targetHandle === 'trigger-render' : hasTriggerIn(dst) && (c.targetHandle === 'trigger' || (dst.type === 'chromakey' && c.targetHandle === 'trigger-render'));
       return ok && !p.edges.some((e) => e.source === c.source && e.sourceHandle === c.sourceHandle && e.target === c.target && e.targetHandle === c.targetHandle);
     }
     if ((src.type === 'mediasplit' && String(c.sourceHandle).startsWith('tsplit:')) || (src.type === 'transcriptsplit' && String(c.sourceHandle).startsWith('split:'))) { // a transcript output (a split's IN/OUT on a transcript) -> ONE Transcript node's input port, and/or a Media Splitter split's timing input
@@ -251,6 +254,17 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
       return dst.type === 'media' && c.targetHandle === 'input' && !p.edges.some((e) => e.source === src.id && e.sourceHandle === c.sourceHandle) && !p.edges.some((e) => e.target === dst.id && e.targetHandle === 'input');
     }
     if ((src.type === 'inwebhook' || src.type === 'mcptool') && String(c.sourceHandle).startsWith('out:') && dst.type === 'variable') return c.targetHandle === 'input' && !p.edges.some((e) => e.target === dst.id && e.targetHandle === 'input'); // a Variable's input: ONE webhook field / MCP parameter
+    if (src.type === 'chromakey' && /^ck-(preview|render):/.test(String(c.sourceHandle))) { // a media's Preview / Render port -> a Media node's input (one wire per port; a node may take ONE preview and ONE render feed from this tool)
+      const [, kind, mid] = /^ck-(preview|render):(.+)$/.exec(c.sourceHandle) || [];
+      const kindOf = (h) => (String(h).startsWith('ck-render:') ? 'render' : 'preview');
+      return dst.type === 'media' && c.targetHandle === 'input' && !!mid && attachmentsOf(p.nodes, p.edges, src.id).some((a) => a.id === mid)
+        && !p.edges.some((e) => e.source === src.id && e.sourceHandle === c.sourceHandle) && !p.edges.some((e) => e.target === dst.id && e.targetHandle === 'input' && !(e.source === src.id && kindOf(e.sourceHandle) !== kind));
+    }
+    if (dst.type === 'previewscreen' && c.targetHandle === 'input' && !p.edges.some((e) => e.target === dst.id && e.targetHandle === 'input')) { // a tool's output port (image / video / audio / file it made) or a Video node's right-hand connection (its timeline media)
+      if (isTool(src) && c.sourceHandle === 'output') return !!TOOL_OUTPUTS[src.type]?.some((t) => t === 'media' || t === 'assets');
+      if (isVideo(src) && !c.sourceHandle) return true;
+    }
+    if (isVideo(src) && dst.type === 'framepuller') return !c.sourceHandle && c.targetHandle === 'input' && !p.edges.some((e) => e.target === dst.id && e.targetHandle === 'input'); // a Video node's right-hand connection -> the Single-Frame Puller's input (that node only)
     if (isTool(src)) {
       const oneFeed = !p.edges.some((e) => e.target === dst.id && e.targetHandle === 'input'); // one source feeds a node
       if (src.type === 'variable') { // a Variable's give port -> an input of a Comparison Operator (all of one type), or any typed input (the Variable then takes that input's type)
@@ -267,7 +281,7 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
         if (src.type === 'compare' ? !['true', 'false'].includes(c.sourceHandle) : ['true', 'false'].includes(c.sourceHandle) || (src.type === 'startup' && c.sourceHandle === 'fail')) return false;
         if (src.type === 'inwebhook' ? c.sourceHandle !== 'receive' : c.sourceHandle === 'receive' || !hasFinishOut(src)) return false;
         if (dst.type === 'start') return c.targetHandle === 'trigger-preview' || c.targetHandle === 'trigger-render';
-        return hasTriggerIn(dst) && c.targetHandle === 'trigger' && !p.edges.some((e) => e.source === c.source && e.sourceHandle === c.sourceHandle && e.target === c.target && e.targetHandle === c.targetHandle);
+        return hasTriggerIn(dst) && (c.targetHandle === 'trigger' || (dst.type === 'chromakey' && c.targetHandle === 'trigger-render')) && !p.edges.some((e) => e.source === c.source && e.sourceHandle === c.sourceHandle && e.target === c.target && e.targetHandle === c.targetHandle);
       }
       if (src.type === 'inwebhook') {
         if (!String(c.sourceHandle).startsWith('out:')) return false;
@@ -286,20 +300,19 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
         return c.targetHandle === 'input' && (isAttachment(dst) || dst.type === 'pptemplate') && (kind === 'text' || (kind === 'file' && !otherFile)) && !p.edges.some((e) => e.target === dst.id && e.targetHandle === 'input'); // Prompt / Context / Template text, or an existing file for Media / Assets / Background Track…
       }
       if (c.sourceHandle !== 'finish') return false; // no On Fail: a refused call answers the AI with the error
-      const ok = dst.type === 'start' ? c.targetHandle === 'trigger-preview' || c.targetHandle === 'trigger-render' : hasTriggerIn(dst) && c.targetHandle === 'trigger';
+      const ok = dst.type === 'start' ? c.targetHandle === 'trigger-preview' || c.targetHandle === 'trigger-render' : hasTriggerIn(dst) && (c.targetHandle === 'trigger' || (dst.type === 'chromakey' && c.targetHandle === 'trigger-render'));
       return ok && !p.edges.some((e) => e.source === c.source && e.sourceHandle === c.sourceHandle && e.target === c.target && e.targetHandle === c.targetHandle);
     }
+    if (c.sourceHandle === 'give' && dst.type === 'previewscreen') return c.targetHandle === 'input' && !!previewSourceOf(src) && !p.edges.some((e) => e.target === dst.id && e.targetHandle === 'input'); // a Media node, or an Assets node holding a showable file: one feed
     if (c.sourceHandle === 'give') { // a sub-node's value -> an input port of an Outgoing Webhook (one feed per input; the type decides what can feed it)
-      const list = dst.type === 'mediamerge' ? (dst.data?.inputs || []).map((i) => ({ ...i, type: 'file', only: ['media'] })) : dst.type === 'outwebhook' ? dst.data?.inputs : dst.type === 'shellcmd' ? [{ id: 'cmd', type: 'text' }] : dst.type === 'mediainject' ? [{ id: 'transcript', type: 'file', only: ['transcript'] }] : dst.type === 'mediasplit' ? dst.data?.splits?.map((s) => ({ ...s, type: 'text' })) : null; // Media Splitter splits are text inputs
+      const list = dst.type === 'mediamerge' ? (dst.data?.inputs || []).map((i) => ({ ...i, type: 'file', only: ['media'] })) : dst.type === 'outwebhook' ? dst.data?.inputs : dst.type === 'shellcmd' ? [{ id: 'cmd', type: 'text' }] : dst.type === 'base64enc' ? [{ id: 'src', type: 'file', only: ['media', 'assets', 'transcript', 'context'] }] : dst.type === 'mediainject' ? [{ id: 'transcript', type: 'file', only: ['transcript'] }] : dst.type === 'mediasplit' ? dst.data?.splits?.map((s) => ({ ...s, type: 'text' })) : null; // Media Splitter splits are text inputs
       const inp = list && String(c.targetHandle).startsWith('in:') ? list.find((i) => `in:${i.id}` === c.targetHandle) : null;
       return !!inp && (inp.only || (inp.type === 'file' ? ['media', 'transcript', 'assets'] : ['prompt', 'context', 'transcript'])).includes(src.type) && !p.edges.some((e) => e.target === dst.id && e.targetHandle === c.targetHandle);
     }
     if (isAttachment(src)) { // attachment → the "attach" dot of a legal parent, one parent per attachment
-      if (!(isMain(dst) || isTool(dst) || dst.type === 'filter') || c.targetHandle !== 'attach' || !PARENTS[src.type].includes(parentType(dst))) return false;
+      if (!(isMain(dst) || isTool(dst)) || c.targetHandle !== 'attach' || !PARENTS[src.type].includes(parentType(dst))) return false;
       if (p.edges.some((e) => e.source === src.id && !e.sourceHandle)) return false;
-      if (['media', 'transcript'].includes(src.type) && (isVideo(dst) || dst.type === 'transcribe' || dst.type === 'mediasplit' || (dst.type === 'filter' && src.type === 'media')) && attachmentsOf(p.nodes, p.edges, dst.id).some((a) => a.type === src.type)) return false; // ONE media / transcript per node
-      if (src.type === 'media' && (isVideo(dst) || dst.type === 'mediasplit') && attachmentsOf(p.nodes, p.edges, dst.id).some((a) => a.type === 'filter')) return false; // a filtered video gets its media through the filter
-      if (src.type === 'filter' && attachmentsOf(p.nodes, p.edges, dst.id).some((a) => a.type === 'filter')) return false; // ONE filter per video node
+      if (['media', 'transcript'].includes(src.type) && (isVideo(dst) || dst.type === 'transcribe' || dst.type === 'mediasplit' ) && attachmentsOf(p.nodes, p.edges, dst.id).some((a) => a.type === src.type)) return false; // ONE media / transcript per node
       return true; // several prompts (or any other attachment) per node are fine: each can be routed to different agents
     }
     if (!isMain(src) || !isMain(dst) || c.targetHandle === 'attach') return false;
@@ -338,6 +351,32 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
   };
   const addAttachment = (type, parentId) => {
     change((p) => { const parent = p.nodes.find((n) => n.id === parentId); return parent ? attachTo(p, parent, type) : p; }); setTab('node'); };
+  // Variable / Context / Prompt node -> either of the other two (same place, same text). Wires that don't fit the new type are dropped: Context <-> Prompt keep their
+  // attach wire (when the parent takes the new type), their input wire (when the source can feed it) and their give wires; everything else goes. A Variable made from an
+  // attached node remembers its parent (forNode), and a Variable made by the Presentation Parser already knows its slide, so switching to Context / Prompt re-attaches it.
+  const switchNode = (id, type) => {
+    const TEXT = ['variable', 'context', 'prompt']; if (!TEXT.includes(type)) return;
+    const plan = (p) => {
+      const v = p.nodes.find((n) => n.id === id); if (!v || v.type === type || !TEXT.includes(v.type) || (v.type === 'variable' && v.data?.type === 'file')) return null;
+      const fromVar = v.type === 'variable'; const toVar = type === 'variable'; const parent = fromVar ? p.nodes.find((n) => n.id === v.data?.forNode) : parentOf(p.nodes, p.edges, id);
+      const text = String(fromVar ? v.data?.value ?? '' : v.data?.text ?? ''); const keep = v.data?.madeBy ? { madeBy: v.data.madeBy, batch: v.data.batch } : {};
+      const lost = !fromVar && v.type === 'context' && (v.data?.images?.length || String(v.data?.urls || '').trim()) ? true : false;
+      const data = toVar ? { ...defaultNodeData.variable, title: v.data?.label || v.data?.title || 'Variable', value: text, ...(parent ? { forNode: parent.id } : {}), ...keep }
+        : type === 'context' ? { ...defaultNodeData.context, label: v.data?.title || v.data?.label || '', text, ...keep } : { ...defaultNodeData.prompt, text, ...keep };
+      const par = !toVar && parent && PARENTS[type].includes(parentType(parent)) ? parent : null;
+      const keepEdge = (e) => { if (e.source !== id && e.target !== id) return true; if (fromVar || toVar) return false;
+        if (e.source === id) return e.sourceHandle === 'give' || (!e.sourceHandle && par && e.target === par.id); // attach edge (kept if the parent takes the new type) and give wires
+        const src = p.nodes.find((n) => n.id === e.source); return e.targetHandle === 'input' && !!TOOL_OUTPUTS[src?.type]?.includes(type); };
+      const attachEdge = par && !(!fromVar && p.edges.some((e) => e.source === id && !e.sourceHandle && e.target === par.id && keepEdge(e)));
+      return { v, data, par, toVar, lost, keepEdge, attachEdge, dropped: p.edges.filter((e) => !keepEdge(e) && (e.source === id || e.target === id)).length };
+    };
+    const info = plan(project); if (!info) return;
+    change((p) => { const r = plan(p); if (!r) return p;
+      return { ...p, nodes: p.nodes.map((n) => (n.id === id ? { ...n, type, selected: true, data: r.data } : { ...n, selected: false })),
+        edges: [...p.edges.filter(r.keepEdge), ...(r.attachEdge ? [{ id: `e-${id}`, source: id, target: r.par.id, targetHandle: 'attach' }] : [])] }; });
+    const label = { variable: 'Variable', context: 'Context', prompt: 'Prompt' }[type];
+    toast(`Now a ${label} node`, [info.toVar ? '' : info.par ? `Attached to ${info.par.data?.title || 'its video node'}.` : 'Drag it onto the attach dot of a video node to use it.', info.dropped ? `${info.dropped} wire${info.dropped === 1 ? '' : 's'} removed.` : '', info.lost ? 'Its images / links were dropped.' : ''].filter(Boolean).join(' '));
+  };
   const actions = { addAttachment };
   const startRun = async (nodeId, spec) => { await save(); const r = await runsApi.start(project.id, spec); openRun(r.id); };
   const agentsCtx = { projectId: project.id, openId: agentsOpenId, setOpenId: setAgentsOpenId, reveal: (id) => focusNode(id), runs, startRun, openRun, openRunId: runId };
@@ -375,7 +414,7 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
     const parent = sel && (isAttachment(sel) ? parentOf(project.nodes, project.edges, sel.id) : sel);
     const free = (fy) => { const c = (at?.pos ?? rf.screenToFlowPosition({ x: window.innerWidth * 0.3, y: window.innerHeight * fy })); change((p) => ({ ...p, nodes: [...p.nodes.map((n) => ({ ...n, selected: false })), { id, type, selected: true, position: c, data: type === 'mcptool' && p.nodes.some((n) => n.type === 'mcptool' && n.data?.name === data.name) ? { ...data, name: freshName(p.nodes, 'tool') } : data }] })); };
     if (isTool({ type })) free(0.3);
-    else if (isAttachment({ type })) { if (parent && (isMain(parent) || isTool(parent) || parent.type === 'filter') && PARENTS[type]?.includes(parentType(parent))) change((p) => attachTo(p, p.nodes.find((n) => n.id === parent.id), type, data)); else free(0.55); }
+    else if (isAttachment({ type })) { if (parent && (isMain(parent) || isTool(parent)) && PARENTS[type]?.includes(parentType(parent))) change((p) => attachTo(p, p.nodes.find((n) => n.id === parent.id), type, data)); else free(0.55); }
     else change((p) => spliceIn(p, parent?.id, [{ id, type, selected: true, data }]));
     setTab('node'); toast('Preset added', `${r.name}${r.missing.length ? ` — ${r.missing.length} file${r.missing.length === 1 ? '' : 's'} to add` : ''}`);
     if (r.missing.length) setPresetMissing({ name: r.name, missing: r.missing });
@@ -400,15 +439,15 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
     if (isAttachment({ type })) {
       // attach to the selected node (or to the parent of the selected attachment) when that is legal; otherwise place it free
       const parent = sel && (isAttachment(sel) ? parentOf(project.nodes, project.edges, sel.id) : sel);
-      if (parent && (isMain(parent) || isTool(parent) || parent.type === 'filter') && PARENTS[type].includes(parentType(parent))) return addAttachment(type, parent.id);
+      if (parent && (isMain(parent) || isTool(parent)) && PARENTS[type].includes(parentType(parent))) return addAttachment(type, parent.id);
       const id = `n${Date.now().toString(36)}`; const c = (at?.pos ?? rf.screenToFlowPosition({ x: window.innerWidth * 0.3, y: window.innerHeight * 0.55 }));
       change((p) => ({ ...p, nodes: [...p.nodes.map((n) => ({ ...n, selected: false })), { id, type, selected: true, position: c, data: { ...defaultNodeData[type], ...(type === 'mcptool' ? { name: freshName(p.nodes, 'tool') } : {}) } }] })); // every MCP Tool needs its own name
       setTab('node'); return;
     }
     const id = `n${Date.now().toString(36)}`;
     const after = sel && (isAttachment(sel) ? parentOf(project.nodes, project.edges, sel.id) : sel); // insert after the main node
-    const manim = type === 'manim'; // a Manim node is a video node animated by Manim
-    change((p) => spliceIn(p, after?.id, [{ id, type: manim ? 'video' : type, selected: true, data: manim ? { ...defaultNodeData.video, title: 'Manim Node', engine: 'manim' } : { ...defaultNodeData[type] } }]));
+    const engine = type === 'manim' || type === 'three' ? type : null; // a Manim / ThreeD node is a video node animated by that engine
+    change((p) => spliceIn(p, after?.id, [{ id, type: engine ? 'video' : type, selected: true, data: engine ? { ...defaultNodeData.video, title: engine === 'three' ? 'ThreeD Video Node' : 'Manim Node', engine } : { ...defaultNodeData[type] } }]));
     setTab('node');
   };
   // Results of tool nodes (delivery into wired sub-nodes, triggers) are handled by the backend flow engine (backend/src/lib/engine.js).
@@ -462,7 +501,7 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
     setTab('node');
   };
   // Presentation Parser ToolBox node → a chain of Video nodes beside it (each linked to the next, NOT to Start/Finish), every one with an Examples sub-node
-  // (the slide picture) and a Context sub-node (the speaker notes; the on-slide text when a slide has no notes). Node length = narration length.
+  // (the slide picture) and a Variable node (the speaker notes; the on-slide text when a slide has no notes) below it. Node length = narration length.
   // A second run goes in a new row below the first one. Nodes are tagged madeBy so the timeline checks leave them alone until they are connected.
   // Template Generator finished: its scene becomes a Template node (code inside) beside the generator, not yet attached to anything.
   const addTemplateNode = async () => { /* the engine adds / replaces the Template node when the generator run finishes */ };
@@ -479,10 +518,10 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
         if (i) { const tid = `${ids[i]}-t`; // Transition node between slide i-1 and slide i
           nodes.push({ id: tid, type: 'transition', selected: false, position: { x: x - 300, y }, data: { ...defaultNodeData.transition, madeBy: toolId, batch: t } });
           edges = [...edges, { id: `e-${ids[i - 1]}-${tid}`, source: ids[i - 1], target: tid, animated: true }, { id: `e-${tid}-${ids[i]}`, source: tid, target: ids[i], animated: true }]; }
-        const att = [['examples', { ...defaultNodeData.examples, files: [s.image] }]]; const text = s.notes || s.text;
-        if (text) att.push(['context', { ...defaultNodeData.context, label: s.notes ? `Slide ${s.index} notes` : `Slide ${s.index} text`, text }]);
-        att.forEach(([type, data], k) => { const id = `${ids[i]}-${type}`;
-          nodes.push({ id, type, selected: false, position: { x, y: y + 170 + k * 120 }, data }); edges = [...edges, { id: `e-${id}`, source: id, target: ids[i], targetHandle: 'attach' }]; });
+        const exId = `${ids[i]}-examples`; nodes.push({ id: exId, type: 'examples', selected: false, position: { x, y: y + 170 }, data: { ...defaultNodeData.examples, files: [s.image] } });
+        edges = [...edges, { id: `e-${exId}`, source: exId, target: ids[i], targetHandle: 'attach' }];
+        const text = s.notes || s.text; // the speaker notes (the on-slide text when there are none) go in a Variable node beside the slide, not wired to anything; forNode lets "Switch to context / prompt node" attach it back to its slide
+        if (text) nodes.push({ id: `${ids[i]}-variable`, type: 'variable', selected: false, position: { x, y: y + 290 }, data: { ...defaultNodeData.variable, title: s.notes ? `Slide ${s.index} notes` : `Slide ${s.index} text`, type: 'text', value: text, madeBy: toolId, batch: t, forNode: ids[i] } });
       });
       return { ...p, nodes, edges };
     });
@@ -543,7 +582,7 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
         <b>Build your video as a chain of nodes</b>
         <ol><li>Upload a video or audio file in the <a onClick={() => setFilesOpen(true)}><b>+ Files</b></a> button (bottom left)</li><li>Click <b>+ Video node</b>, pick the video and mark a window</li><li>Add more nodes (and transitions) — they are inserted after the selected node, between Start and Finish</li><li>Press <b>Generate video</b></li></ol>
       </div>}
-      <NodeActions.Provider value={actions}><AgentsCtx.Provider value={agentsCtx}><ReactFlow connectionRadius={48} nodes={liveView} edges={liveEdges} edgeTypes={EDGE_TYPES} nodeTypes={nodeTypes} fitView fitViewOptions={{ maxZoom: 1 }} deleteKeyCode={['Backspace', 'Delete']} proOptions={{ hideAttribution: true }}
+      <PreviewCtx.Provider value={{ projectId: project.id, previewKey }}><NodeActions.Provider value={actions}><AgentsCtx.Provider value={agentsCtx}><ReactFlow connectionRadius={48} nodes={liveView} edges={liveEdges} edgeTypes={EDGE_TYPES} nodeTypes={nodeTypes} fitView fitViewOptions={{ maxZoom: 1 }} deleteKeyCode={['Backspace', 'Delete']} proOptions={{ hideAttribution: true }}
         isValidConnection={isValidConnection}
         onConnectStart={() => document.body.classList.add('rf-connecting')} onConnectEnd={() => document.body.classList.remove('rf-connecting')}
         onNodeClick={() => { setTab('node'); setCtxMenu(null); }} onPaneClick={() => { setAsidePeek(false); setCtxMenu(null); }}
@@ -553,7 +592,7 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
         onConnect={(c) => change((p) => retypeVariable({ ...p, edges: addEdge({ ...c, animated: !c.targetHandle }, p.edges) }, c))}>
         <Background gap={24} /><Controls /><MiniMap pannable zoomable />
         <Annotations tool={paintTool} setTool={setPaintTool} items={project.annotations || []} onChange={(annotations) => change((p) => ({ ...p, annotations }))} onSelectShape={() => change((p) => ({ ...p, nodes: p.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)) }), false)} />
-      </ReactFlow></AgentsCtx.Provider></NodeActions.Provider>
+      </ReactFlow></AgentsCtx.Provider></NodeActions.Provider></PreviewCtx.Provider>
       {runId && termOpen && <RunDrawer project={project} runId={runId} onHide={() => setTermOpen(false)} height={termH} setHeight={setTermH} />}
     </div>
     <aside style={{ width: asideW, display: asideVisible ? undefined : 'none' }}><div className="aside-resize" onPointerDown={startAsideResize} title="Drag to resize" /><AgentsCtx.Provider value={agentsCtx}><FloatEditCtx.Provider value={{ previewKey, setFloating, applyFloat, project }}>
@@ -562,7 +601,7 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
       </nav>
       <div className="aside-body">
         {tab === 'video' && <VideoPanel {...{ project, runs, save, selectNode, previewKey, updateSettings, appendNodes, setFloating }} onExport={(run) => setRenderDlg({ mode: 'export', run })} openRun={openRun} openRunId={runId} />}
-        {tab === 'node' && <NodePanel key={selected?.id || 'none'} {...{ project, node: selected, update, runs, previews, save, previewKey, selectNode, addAttachment, deleteNode, addSlideChain, addTemplateNode, setFloating }} openRun={openRun} openRunId={runId} />}
+        {tab === 'node' && <NodePanel key={selected?.id || 'none'} {...{ project, node: selected, update, runs, previews, save, previewKey, selectNode, addAttachment, deleteNode, addSlideChain, addTemplateNode, setFloating, switchNode }} openRun={openRun} openRunId={runId} />}
       </div>
     </FloatEditCtx.Provider></AgentsCtx.Provider></aside>
     {tab === 'settings' && <SettingsPanel project={project} updateSettings={updateSettings} onClose={() => setTabRaw('video')} />}

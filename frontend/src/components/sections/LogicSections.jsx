@@ -101,3 +101,47 @@ export function ArithmeticSection({ project, node, update, runs, startRun }) {
     <button className="primary" disabled={live || wired.length < 2} onClick={() => startRun(node.id, { kind: 'arithmetic', node: node.id })}><Icon name="play" /> Run now</button>
   </>);
 }
+
+// Random Number: a whole number between min and max (both included). A Variable wired to an input wins over the number typed here.
+export function RandomNumberSection({ project, node, update, runs, startRun }) {
+  const d = node.data; const live = (runs || []).some((r) => r.node === node.id && r.kind === 'randomnumber' && r.status === 'running');
+  const last = (runs || []).find((r) => r.node === node.id && r.kind === 'randomnumber' && r.status === 'failed' && !live);
+  const wiredVar = (id) => { const e = project.edges.find((x) => x.target === node.id && x.targetHandle === `in:${id}` && x.sourceHandle === 'value'); return e && project.nodes.find((n) => n.id === e.source); };
+  const outs = project.edges.filter((e) => e.source === node.id && e.sourceHandle === 'output').map((e) => project.nodes.find((n) => n.id === e.target)).filter(Boolean);
+  const incoming = project.edges.filter((e) => e.target === node.id && e.targetHandle === 'trigger').map((e) => ({ e, src: project.nodes.find((n) => n.id === e.source) })).filter((x) => x.src);
+  const field = (id, label) => { const v = wiredVar(id); return (<div key={id}><label className="small muted">{label}</label>
+    {v ? <div className="whx-info">From <b>{v.data?.title || 'Variable'}</b> = {String(v.data?.value ?? '') || 'empty'}</div>
+      : <input type="number" step="1" value={d[id] ?? ''} placeholder={id === 'min' ? '0' : '100'} onChange={(e) => update({ [id]: e.target.value === '' ? '' : Math.round(Number(e.target.value)) })} />}</div>); };
+  return (<>
+    <div className="muted small">When triggered, it picks a <b>random whole number from min to max</b> (both included), puts it into the Variable on its <b>number</b> port and fires <b>On Finish</b>. Wire a whole-number Variable to <b>min</b> or <b>max</b> to use it instead of the value typed here.</div>
+    {field('min', 'Min')}{field('max', 'Max')}
+    {d.result != null && <div className="whx-info">Last result: <b>{String(d.result)}</b>{outs.length ? <> → {outs.map((n) => n.data?.title || 'Variable').join(', ')}</> : null}</div>}
+    {!outs.length && <div className="muted small">Nothing is wired to the <b>number</b> port yet: the first run makes a Variable for it.</div>}
+    {last && <div className="whx-bad">Last run failed: {last.error}</div>}
+    <div className={incoming.length ? 'whx-info' : 'whx-warn'}>{incoming.length ? <>Runs when: {incoming.map((x, i) => <b key={x.e.id}>{i ? ', ' : ''}{x.src.data?.title || x.src.type} ({SRC[x.e.sourceHandle] || 'trigger'})</b>)}</> : <>Nothing triggers this yet. Wire another node's <b>On Finish</b> to its <b>Trigger</b>, or use Run now.</>}</div>
+    <button className="primary" disabled={live} onClick={() => startRun(node.id, { kind: 'randomnumber', node: node.id })}><Icon name="play" /> Run now</button>
+  </>);
+}
+
+// Set Value: a fixed value typed into the node (any Variable type). When triggered it goes into the Variable on its output port, then On Finish fires.
+export function SetValueSection({ project, node, update, runs, startRun }) {
+  const d = node.data; const type = VAR_TYPES.includes(d.type) ? d.type : 'text'; const data = { ...d, type, _pid: project.id, _id: node.id };
+  const setType = (t) => update({ type: t, value: convertValue(d.value, t) });
+  const live = (runs || []).some((r) => r.node === node.id && r.kind === 'setvalue' && r.status === 'running');
+  const last = (runs || []).find((r) => r.node === node.id && r.kind === 'setvalue' && r.status === 'failed' && !live);
+  const outs = project.edges.filter((e) => e.source === node.id && e.sourceHandle === 'output').map((e) => project.nodes.find((n) => n.id === e.target)).filter(Boolean);
+  const incoming = project.edges.filter((e) => e.target === node.id && e.targetHandle === 'trigger').map((e) => ({ e, src: project.nodes.find((n) => n.id === e.source) })).filter((x) => x.src);
+  return (<>
+    <div className="muted small">Takes no input: it holds a <b>fixed value</b>. When triggered it writes it into the Variable on its <b>value</b> port (the Variable takes its type) and fires <b>On Finish</b>.</div>
+    <label className="small muted">Type</label>
+    <div className="seg">{VAR_TYPES.map((k) => <button key={k} className={type === k ? 'on' : ''} onClick={() => setType(k)}>{VAR_LABEL[k]}</button>)}</div>
+    {type === 'choice' && <><label className="small muted">Choices (one per line)</label>
+      <textarea rows={4} value={(d.choices || []).join('\n')} placeholder={'low\nmedium\nhigh'} onChange={(e) => update({ choices: e.target.value.split('\n') })} onBlur={() => update({ choices: (d.choices || []).map((x) => x.trim()).filter(Boolean) })} /></>}
+    <label className="small muted">{type === 'choice' ? 'Chosen value' : 'Value'}</label>
+    <VarControl data={data} set={update} big />
+    {outs.length > 0 ? <div className="whx-info">Writes into: {outs.map((n, i) => <b key={n.id}>{i ? ', ' : ''}{n.data?.title || 'Variable'}</b>)}.</div> : <div className="muted small">Nothing is wired to the <b>value</b> port yet: the first run makes a Variable for it.</div>}
+    {last && <div className="whx-bad">Last run failed: {last.error}</div>}
+    <div className={incoming.length ? 'whx-info' : 'whx-warn'}>{incoming.length ? <>Runs when: {incoming.map((x, i) => <b key={x.e.id}>{i ? ', ' : ''}{x.src.data?.title || x.src.type} ({SRC[x.e.sourceHandle] || 'trigger'})</b>)}</> : <>Nothing triggers this yet. Wire another node's <b>On Finish</b> to its <b>Trigger</b>, or use Run now.</>}</div>
+    <button className="primary" disabled={live} onClick={() => startRun(node.id, { kind: 'setvalue', node: node.id })}><Icon name="play" /> Run now</button>
+  </>);
+}

@@ -6,7 +6,7 @@ import { AgentsCtx } from './AgentCards.jsx';
 import { useAgents, storedEfforts } from '../lib/hooks.js';
 import { nodeKindLabel } from '../lib/registry.js';
 import Inspector from './Inspector.jsx';
-import { ATTACH_ICON, TOOL_ICON, agentsForNode, isAgentTool, isManim, isAttachment, isTool, nodeTitle, parentOf, PARENTS } from '../lib/graph.js';
+import { ATTACH_ICON, TOOL_ICON, agentsForNode, engineAgents, agentEngine, isAgentTool, isManim, isThree, isAttachment, isTool, nodeTitle, parentOf, PARENTS } from '../lib/graph.js';
 import LivePreview from './LivePreview.jsx';
 import VersionsSection from './VersionsSection.jsx';
 import { MdModal } from './Markdown.jsx';
@@ -18,8 +18,8 @@ export const lsRead = (k) => { try { return localStorage.getItem(k); } catch { r
 export const lsWrite = (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } };
 
 // Everything about ONE node: its preview, both agents (each with its own controls), change suggestions, settings.
-export default function NodePanel({ project, node, update, runs, previews, openRun, openRunId, save, previewKey, selectNode, addAttachment, deleteNode, addSlideChain, addTemplateNode, setFloating }) {
-  const agents = useAgents().filter((a) => a.engine !== 'manim' || project.nodes.some(isManim)); const agentsCtx = useContext(AgentsCtx); const [err, setErr] = useState(''); const [md, setMd] = useState(null); const [skillBusy, setSkillBusy] = useState(false); const [skillModel, setSkillModel] = useState('sonnet'); const [skillEffort, setSkillEffort] = useState(''); const [mode, setMode] = useState(() => lsRead('sf.nodeView') || 'live'); const [restored, setRestored] = useState(0); // a restored scene version reloads the live preview
+export default function NodePanel({ project, node, update, runs, previews, openRun, openRunId, save, previewKey, selectNode, addAttachment, deleteNode, addSlideChain, addTemplateNode, setFloating, switchNode }) {
+  const agents = engineAgents(useAgents(), project); const agentsCtx = useContext(AgentsCtx); const [err, setErr] = useState(''); const [md, setMd] = useState(null); const [skillBusy, setSkillBusy] = useState(false); const [skillModel, setSkillModel] = useState('sonnet'); const [skillEffort, setSkillEffort] = useState(''); const [mode, setMode] = useState(() => lsRead('sf.nodeView') || 'live'); const [restored, setRestored] = useState(0); // a restored scene version reloads the live preview
   React.useEffect(() => { lsWrite('sf.nodeView', mode); }, [mode]);
   if (!node) return <div className="panel muted">Select a node on the canvas to see its result, run its agents, and suggest changes.</div>;
   if (node.type === 'start' || node.type === 'finish') return (<div className="panel">
@@ -37,7 +37,7 @@ export default function NodePanel({ project, node, update, runs, previews, openR
     return (<div className="panel">
       <div className="node-head"><span className="muted small">{nodeKindLabel(node)}</span><b><Icon name={TOOL_ICON[node.type] || 'volume'} /> {nodeTitle(node)}</b></div>
       <div className="hint info">{isAgentTool(node) ? 'An Agent node (Claude does the work)' : 'A ToolBox node'} is independent of the timeline: it is not part of Start → Finish and never runs with “Generate preview”. {node.type === 'mediainject' ? 'It inserts pauses into the media named like the Transcript node wired to its transcript input, at that transcript\u2019s <delay N> tags (and, if you let it, where an agent places them). It delivers the new media and its shifted transcript.' : node.type === 'pptx' ? 'It turns a .pptx into a chain of Video nodes beside it.' : node.type === 'pptemplate' ? 'It turns a presentation into an Assets node (its visuals) and one Examples node per slide, beside it.' : node.type === 'voicebox' ? 'It speaks the text on its Script input (wire a Script Writer’s Variable there) and delivers the audio as a Media node. Wire the Script Writer’s On Finish to its Trigger to speak each new script.' : node.type === 'scriptwriter' ? 'It writes a narration script from the Prompt, Context, Transcript and Skill nodes attached below it (hover its bottom dot) and delivers it into a Variable (its script output).' : node.type === 'recorder' ? 'It records in your browser and saves the take to Files → Videos.' : node.type === 'mcpserver' ? 'It serves MCP as soon as it exists. Hover its bottom dot to add MCP Tools: they are the only thing it takes.' : node.type === 'transcriptsplit' ? 'Attach a Transcript (and a Prompt) and the agent suggests chapters; or pick a transcript and select IN/OUT in its text yourself. Each split becomes a Transcript node on the SAME file with its own IN/OUT (nothing is copied).' : node.type === 'mediasplit' ? 'It marks IN/OUT on one media (and optionally its transcript): one split per output; each goes to a Media node holding the SAME file with its own IN/OUT (nothing is copied).' : node.type === 'startup' ? 'It fires its On Finish every time this project is opened (never twice at once: while the chain it started is still running, opening the project again does nothing). Only one per project.' : node.type === 'variable' ? 'It holds one value (text, number or true/false). Wire its dot to a Comparison Operator input.' : node.type === 'arithmetic' ? 'When triggered, it calculates its whole-number Variable inputs (+ − × ÷, in input order), puts the result into the Variable on its result port and fires On Finish (On Fail on a bad input or a division by zero).' : node.type === 'compare' ? 'When triggered, it compares its Variable inputs and fires True or False. Wire those to other nodes’ triggers.' : node.type === 'delay' ? 'It waits, then fires its On Finish. It runs on its own: it never holds up other nodes, a preview generation or a render. Wire On Finish back into an earlier node’s trigger to make a loop; cancel its run to stop it.' : node.type === 'shellcmd' ? 'It runs one shell command when a Trigger fires it (exit code 0 = On Finish, anything else = On Fail). Type the command in its panel, or wire a Prompt, Context or Transcript node to its command port to supply it.' : node.type === 'outwebhook' ? 'It sends an HTTP request when a Trigger fires it, e.g. the Finish node’s Preview or Render port.' : node.type === 'inwebhook' ? 'It is started from outside, by an HTTP request. Wire its outputs to sub-nodes; its “On Finish” port can trigger a tool.' : 'Hover the dot at its bottom to attach a Prompt or Context.'}</div>
-      <Inspector project={project} node={node} update={update} selectNode={selectNode} addAttachment={addAttachment} runs={runs} startRun={go} openRun={openRun} save={save} addTemplateNode={addTemplateNode} addSlideChain={addSlideChain} />
+      <Inspector project={project} node={node} update={update} selectNode={selectNode} addAttachment={addAttachment} runs={runs} startRun={go} openRun={openRun} save={save} addTemplateNode={addTemplateNode} addSlideChain={addSlideChain} switchNode={switchNode} />
       <button className="danger wide" onClick={() => deleteNode(node.id)}>Delete this node</button>
     </div>);
   }
@@ -51,7 +51,7 @@ export default function NodePanel({ project, node, update, runs, previews, openR
         : <div className="hint">{parent ? `This node can't be attached to a ${parent.type} node (allowed: ${PARENTS[node.type].join(', ')}).` : 'Not connected. Drag from the handle on top of this node to the “attach” dot at the bottom of a video or transition node — it is ignored until then.'}</div>}
       {node.type === 'template' && <TemplatePreview {...{ project, node, save, previewKey, update, runs, openRun, agents, setMd }} />}
       {md && <MdModal title={md.title} url={mediaUrl(project.id, md.file)} filename={md.file.split('/').pop()} onClose={() => setMd(null)} />}
-      <Inspector project={project} node={node} update={update} selectNode={selectNode} addAttachment={addAttachment} save={save} />
+      <Inspector project={project} node={node} update={update} selectNode={selectNode} addAttachment={addAttachment} save={save} switchNode={switchNode} />
       <button className="danger wide" onClick={() => deleteNode(node.id)}>Delete this node</button>
     </div>);
   }
@@ -91,6 +91,7 @@ export default function NodePanel({ project, node, update, runs, previews, openR
     </section>
 
     {isManim(node) && <ManimNote />}
+    {isThree(node) && <ThreeNote />}
 
     {!clip && <Feedback {...{ project, node, mine, start, openRun, agents: agentsForNode(agents, node) }} />}
     {!clip && <FrameFix {...{ node, mine, start, openRun, setMd, agents: agentsForNode(agents, node).filter((a) => a.producesScene) }} />}
@@ -242,9 +243,17 @@ function TemplatePreview({ project, node, save, previewKey, update, runs, openRu
     </>) : <div className="muted small">Nothing to preview yet: pick a clip, paste code, or generate one.</div>}
   </section>
   {gen && has && <Feedback {...{ node, mine, start, openRun, agents, spec }} />}
-  {gen && has && <FrameFix {...{ node, mine, start, openRun, setMd, agents: agents.filter((a) => a.producesScene && a.engine !== 'manim'), spec: { node: gen.id, template: node.id } }} />}
+  {gen && has && <FrameFix {...{ node, mine, start, openRun, setMd, agents: agents.filter((a) => a.producesScene && agentEngine(a) === 'remotion'), spec: { node: gen.id, template: node.id } }} />}
   {node.data?.madeBy && !gen && <div className="hint small">Suggest changes needs the Template Generator that made this template (it was deleted).</div>}
   </>);
+}
+
+// ThreeD Video node: what it is, and where the shared GLB pack is (the user's own models, one folder for every project).
+function ThreeNote() {
+  const [pack, setPack] = useState(null);
+  React.useEffect(() => { fetch('/api/glbpack').then((r) => r.json()).then(setPack).catch(() => setPack(null)); }, []);
+  return (<div className="muted small">ThreeD Video node. The ThreeD agent writes a react-three-fiber scene (GLB models, lights, camera moves, bloom) that is rendered frame by frame; your Media node, if any, only supplies the audio and the length. Regular Video nodes and the Remotion agent are not affected.
+    {pack && <> <b>GLB pack:</b> {pack.models.length ? `${pack.models.length} model${pack.models.length > 1 ? 's' : ''}` : 'empty'} in <code>{pack.dir}</code> — put your .glb files there (sub-folders are fine); the agent sees them all. Models can also be attached to a node as Assets.</>}</div>);
 }
 
 // Manim must be installed on this computer: say so, with the fix, when it is not.

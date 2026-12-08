@@ -82,8 +82,8 @@ export default function TimelineSection({ project, node, update }) {
   };
 
   return (<>
-    <label>Animation engine<select value={d.engine === 'manim' ? 'manim' : 'remotion'} onChange={(e) => update({ engine: e.target.value === 'manim' ? 'manim' : undefined, ...(e.target.value === 'manim' && (!d.title || d.title === 'Video Node') ? { title: 'Manim Node' } : {}) })}>
-      <option value="remotion">Remotion (React scene over the video)</option><option value="manim">Manim (Python animation, replaces the picture)</option></select></label>
+    <label>Animation engine<select value={['manim', 'three'].includes(d.engine) ? d.engine : 'remotion'} onChange={(e) => { const v = e.target.value; update({ engine: v === 'remotion' ? undefined : v, ...(!d.title || ['Video Node', 'Manim Node', 'ThreeD Video Node'].includes(d.title) ? { title: v === 'three' ? 'ThreeD Video Node' : v === 'manim' ? 'Manim Node' : 'Video Node' } : {}) }); }}>
+      <option value="remotion">Remotion (React scene over the video)</option><option value="manim">Manim (Python animation, replaces the picture)</option><option value="three">ThreeD (real-time 3D scene, replaces the picture)</option></select></label>
     <label>Title
       <input value={d.title ?? ''} placeholder="Video Node" onChange={(e) => update({ title: e.target.value })} />
     </label>
@@ -122,7 +122,7 @@ export default function TimelineSection({ project, node, update }) {
     {!d.videoFile && <label>Duration (seconds)<span className="muted small"> · no media attached</span>
       <NumberField min={0.5} max={3600} step="0.5" value={d.durationSec} placeholder={String(d.clipId && d.clipDuration ? d.clipDuration : 5)} onCommit={(v) => update({ durationSec: v })} />
     </label>}
-    {d.videoFile && !audio && d.engine !== 'manim' && (mediaNode
+    {d.videoFile && !audio && d.engine !== 'manim' && d.engine !== 'three' && (mediaNode
       ? <div className="muted small">Floating Object: {mediaNode.data.floating?.enabled ? 'on' : 'off'} · set it in the attached Media node.</div>
       : <FloatingControls project={project} node={node} value={d.floating} onChange={(floating) => update({ floating })} />)}
     {d.videoFile && <label>Source audio volume: {Math.round((d.videoVolume ?? 1) * 100)}%<input type="range" min="0" max="1" step="0.05" value={d.videoVolume ?? 1} onChange={(e) => update({ videoVolume: +e.target.value })} /></label>}

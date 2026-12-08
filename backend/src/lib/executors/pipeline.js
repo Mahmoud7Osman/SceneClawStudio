@@ -1,6 +1,7 @@
 // "Generate video": runs the agents stage by stage — every node through stage 1 (e.g. design) in parallel,
 // then every node through stage 2 (e.g. Remotion), … — then renders. Each step is a normal child run, so it
 // also shows up in that node's own history.
+import { agentFitsNode } from '../engines.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getProject, projectDir } from '../storage.js';
@@ -56,14 +57,14 @@ export default async function pipeline({ projectId, params, emit, child, signal 
 
   // group agents into stages (same stage number = run side by side per node)
   const stages = [...new Map(agents.map((a) => [a.stage ?? 9, []])).keys()].map((s) => agents.filter((a) => (a.stage ?? 9) === s));
-  const fitsAgent = (n, a) => (a.engine === 'manim' ? n.data?.engine === 'manim' : a.producesScene ? n.data?.engine !== 'manim' : true);
+  const fitsAgent = (n, a) => agentFitsNode(a, n); // a scene-writing agent only works on nodes of its own engine (Remotion / Manim / ThreeD)
   for (const n of nodes) { let invalidated = false; for (const a of agents) { if (!fitsAgent(n, a)) continue; if (!params.skipUnchanged || invalidated || stale(n, a)) { invalidated = true; addTask(`${n.id}|${a.id}`, wAgent.get(a.id) || 90_000); } } }
   if (renderStep) addTask('render', wRender);
   for (const [si, stage] of stages.entries()) {
     if (signal.aborted) break;
     emit({ type: 'phase', phase: `stage ${si + 1}/${stages.length}: ${stage.map((a) => a.name).join(' + ')}` });
-    // engine routing: the Manim agent only works on Manim nodes, the Remotion (scene-writing) agent only on the others
-    const fits = (n, a) => (a.engine === 'manim' ? n.data?.engine === 'manim' : a.producesScene ? n.data?.engine !== 'manim' : true);
+    // engine routing: each scene-writing agent (Remotion, Manim, ThreeD) only works on nodes of its own engine
+    const fits = (n, a) => agentFitsNode(a, n);
     const tasks = nodes.filter((n) => !failed.has(n.id)).flatMap((n) => stage.filter((a) => fits(n, a)).map((a) => ({ n, a })));
     const queue = [...tasks];
     const worker = async (i) => {

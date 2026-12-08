@@ -22,3 +22,5 @@ export const config = {
 };
 config.globalDir = path.join(config.home, 'global');
 config.userAgentsDir = path.join(config.home, 'agents'); // user-defined agents, same JSON format
+config.glbPackDir = process.env.SCENECLAW_GLB_PACK || path.join(config.home, 'glb-pack'); // ThreeD Video Node: the user's own GLB pack, shared by every project (symlinked as public/glb). Nothing is ever downloaded into it automatically (symlinked as public/glb)
+config.assetServerDir = process.env.ASSET_SERVER_DIR || path.join(config.home, 'tools', '3d-asset-server'); // 3d-asset-server (arielshad), installed by scripts/install-asset-server.sh (in Docker: /opt/3d-asset-server)

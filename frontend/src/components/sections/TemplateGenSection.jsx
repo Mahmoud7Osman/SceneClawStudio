@@ -3,12 +3,13 @@ import Icon from '../Icon.jsx';
 import EffortSelect from '../EffortSelect.jsx';
 import { runsApi } from '../../lib/api.js';
 import { useAgents, EFFORTS } from '../../lib/hooks.js';
+import { agentEngine } from '../../lib/graph.js';
 import { StaticToggle } from './TemplateSection.jsx';
 
 // Template Generator: takes what a Video node takes (Prompt, Context, Examples, Assets, Brand…) and makes a Template node
 // holding an example Remotion scene of the length chosen here. The Template node is previewable and can be attached to video nodes.
 export default function TemplateGenSection({ project, node, update, runs, openRun, save, addTemplateNode }) {
-  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const agents = useAgents().filter((a) => a.enabled !== false && a.engine !== 'manim').sort((a, b) => (a.stage ?? 9) - (b.stage ?? 9));
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const agents = useAgents().filter((a) => a.enabled !== false && agentEngine(a) === 'remotion').sort((a, b) => (a.stage ?? 9) - (b.stage ?? 9));
   const chosen = (a) => node.data.models?.[a.id] || localStorage.getItem(`sf.model.${a.id}`) || a.defaultModel; // per-node choice, else the model remembered for that agent
   const chosenEffort = (a) => node.data.efforts?.[a.id] ?? localStorage.getItem(`sf.effort.${a.id}`) ?? '';
   const sec = node.data.durationSec ?? 5; const still = !!node.data.static; const last = (runs || []).find((r) => r.node === node.id && r.kind === 'templategen');

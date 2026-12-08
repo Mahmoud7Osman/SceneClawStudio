@@ -30,7 +30,7 @@ function what(m, project) {
     case 'export': return 'Exporting the video';
     case 'pipeline': return `Preview generation in progress${m.progressLabel ? ` — ${m.progressLabel}` : ''}${pct(m)}`;
     case 'agent': { const a = m.agent && getAgent?.(m.agent); return `${a?.name || m.agent || 'Agent'} writing the scene${pct(m)}`; }
-    case 'autocut': return 'WebAV Autocut (finding cuts)';
+    case 'autocut': return 'Autocut Agent (finding cuts)';
     case 'research': return 'Research';
     case 'webcontext': return 'Context from web (browsing)';
     case 'glbmaker': return 'GLB Maker (Blender)';
@@ -40,12 +40,17 @@ function what(m, project) {
     case 'outwebhook': return 'Outgoing Webhook sending';
     case 'compare': return 'Comparison Operator';
     case 'arithmetic': return 'Arithmetic Operator';
+    case 'randomnumber': return 'Random Number';
+    case 'setvalue': return 'Set Value';
     case 'delay': return 'Delay (waiting)';
     case 'shellcmd': return 'Run Shell Command';
     case 'mediamerge': return 'Media Merger (joining media)';
     case 'mediasplit': return 'Media Splitter (marking IN/OUT)';
     case 'transcriptsplit': return 'Transcript Splitter (marking IN/OUT)';
     case 'mediainject': return 'Media Injector (inserting pauses)';
+    case 'framepuller': return 'Single-Frame Puller (rendering one frame)';
+    case 'base64enc': return 'Base64 Encoder';
+    case 'base64dec': return 'Base64 Decoder';
     case 'webhook': return 'Sending the video to the Finish webhook';
     default: return m.kind;
   }

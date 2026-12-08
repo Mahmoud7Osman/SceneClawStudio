@@ -1,6 +1,6 @@
 import React from 'react';
 import { useAgents } from '../../lib/hooks.js';
-import { isManim, parentOf } from '../../lib/graph.js';
+import { agentEngine, nodeEngine, parentOf } from '../../lib/graph.js';
 
 // "Send to agents" checklist shared by every attachment node (prompt, context, examples, assets, skill, music, sound pack).
 // data.agents: explicit list of agent ids; missing/empty = every agent. data.isolated: true = no agent at all ("Out of agentic context", handy to test without a node).
@@ -8,8 +8,9 @@ import { isManim, parentOf } from '../../lib/graph.js';
 export default function AgentTargets({ project, node, update }) {
   // The Manim agent is only offered when a Manim node can receive this: attached to a Manim node, or (shared / transition) a Manim node exists in the project. Never for a plain video node.
   const parent = project ? parentOf(project.nodes, project.edges, node.id) : null;
-  const manimOk = parent && (parent.type === 'video' || parent.type === 'scene') ? isManim(parent) : !!project?.nodes?.some(isManim);
-  const agents = useAgents().filter((a) => a.engine !== 'manim' || manimOk); const isolated = !!node.data.isolated; const sel = node.data.agents?.length ? node.data.agents : null; const all = !isolated && !sel;
+  // Same for the ThreeD agent. A plain Remotion scene agent is not offered for a Manim / ThreeD node (it never runs there).
+  const onVideo = parent && (parent.type === 'video' || parent.type === 'scene');
+  const agents = useAgents().filter((a) => (agentEngine(a) === 'remotion' ? !(a.producesScene && onVideo && nodeEngine(parent) !== 'remotion') : onVideo ? nodeEngine(parent) === agentEngine(a) : !!project?.nodes?.some((n) => nodeEngine(n) === agentEngine(a)))); const isolated = !!node.data.isolated; const sel = node.data.agents?.length ? node.data.agents : null; const all = !isolated && !sel;
   const set = (ids) => update(ids.length === 0 ? { isolated: true, agents: undefined } : { isolated: undefined, agents: ids.length < agents.length ? ids : undefined }); // nothing left on = isolated
   const toggle = (id) => { const cur = isolated ? [] : sel || agents.map((a) => a.id); set(cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]); };
   const audio = node.type === 'music' || node.type === 'sfx';

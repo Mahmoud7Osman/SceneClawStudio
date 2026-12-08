@@ -59,7 +59,7 @@ function launch(projectId, { kind, agent, model, node, label, params, parent }, 
     } finally {
       try { ctx.emitter.emit('end'); } catch { /* a follower's onClose threw: ignore */ }
       live.delete(id);
-      if ((kind === 'delay' || kind === 'compare' || kind === 'arithmetic') && status === 'done') setTimeout(() => { for (const f of [metaFile(projectId, id), logFile(projectId, id)]) fs.rmSync(f, { force: true }); }, 2000).unref(); // a loop makes one per cycle: do not keep them
+      if ((kind === 'delay' || kind === 'compare' || kind === 'arithmetic' || kind === 'randomnumber' || kind === 'setvalue') && status === 'done') setTimeout(() => { for (const f of [metaFile(projectId, id), logFile(projectId, id)]) fs.rmSync(f, { force: true }); }, 2000).unref(); // a loop makes one per cycle: do not keep them
       for (const h of endHooks) { try { Promise.resolve(h({ ...meta })).catch((e) => logEvent('error', 'engine', `end hook: ${e.stack || e.message}`)); } catch (e) { logEvent('error', 'engine', `end hook: ${e.message}`); } }
       resolveDone({ ...meta });
     }

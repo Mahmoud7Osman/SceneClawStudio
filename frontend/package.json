@@ -7,7 +7,6 @@
     "build": "vite build"
   },
   "dependencies": {
-    "@webav/av-cliper": "^1.2.8",
     "@xyflow/react": "13.0.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",

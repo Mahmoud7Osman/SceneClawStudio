@@ -25,7 +25,7 @@ export function TranscribeSection({ project, node, update, runs, startRun, openR
     <label className="small muted">Media file</label>
     {media ? <div className="muted small"><Icon name="media" /> {media.data.file} (from the attached Media node)</div>
       : <select value={node.data.file || ''} onChange={(e) => update({ file: e.target.value })}><option value="">— none —</option>{files.map((f) => <option key={f.name}>{f.name}</option>)}</select>}
-    <label className="check" title="Also writes <name>.words.srt: one cue per word, each with its own start/end time (parakeet-words.sh). Needed by WebAV Autocut. Adds a few seconds."><input type="checkbox" checked={!!node.data.words} disabled={!tools.some((t) => t.id === 'parakeet-words')} onChange={(e) => update({ words: e.target.checked })} /> Generate exact word-level transcript (.words.srt)</label>
+    <label className="check" title="Also writes <name>.words.srt: one cue per word, each with its own start/end time (parakeet-words.sh). Needed by the Autocut Agent. Adds a few seconds."><input type="checkbox" checked={!!node.data.words} disabled={!tools.some((t) => t.id === 'parakeet-words')} onChange={(e) => update({ words: e.target.checked })} /> Generate exact word-level transcript (.words.srt)</label>
     {!tool && <div className="muted small">No transcription tool found (core/tools).</div>}
     <button className="primary wide" disabled={!file || !tool || busy} onClick={go}>{busy ? 'Transcribing…' : <><Icon name="transcript" /> Transcribe</>}</button>
     {err && <div className="err">{err}</div>}<RunLine r={r} openRun={openRun} />

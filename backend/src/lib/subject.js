@@ -8,14 +8,14 @@ import { spawnSync } from 'node:child_process';
 import { probe } from './compose.js';
 
 const SW = 320; // analysis width
-function keyAlpha(px, k) {
+export function keyAlpha(px, k) { // also used by executors/chromakey.js to burn the key into a file: same maths as compose.js keyPixels
   const kr = parseInt(k.keyColor.slice(1, 3), 16), kg = parseInt(k.keyColor.slice(3, 5), 16), kb = parseInt(k.keyColor.slice(5, 7), 16);
   const cb = (r, g, b) => -0.168736 * r - 0.331264 * g + 0.5 * b, cr = (r, g, b) => 0.5 * r - 0.418688 * g - 0.081312 * b;
   const kcb = cb(kr, kg, kb), kcr = cr(kr, kg, kb), sim = k.similarity, sm = k.smoothness;
   const dom = kg >= kr && kg >= kb ? 1 : kb >= kr ? 2 : 0, sp = k.spillSuppression;
   for (let i = 0; i < px.length; i += 4) {
     const r = px[i], g = px[i + 1], b = px[i + 2];
-    const d = Math.hypot(cb(r, g, b) - kcb, cr(r, g, b) - kcr) / 255; let a = 1;
+    const dcb = cb(r, g, b) - kcb, dcr = cr(r, g, b) - kcr; const d = Math.sqrt(dcb * dcb + dcr * dcr) / 255; let a = 1;
     if (d <= sim) a = 0; else if (sm > 0 && d < sim + sm) { const t = (d - sim) / sm; a = t * t * (3 - 2 * t); }
     if (a > 0 && sp > 0) { const o = dom === 0 ? (g + b) / 2 : dom === 1 ? (r + b) / 2 : (r + g) / 2, c = dom === 0 ? r : dom === 1 ? g : b; if (c > o) px[i + dom] = c - sp * (c - o); }
     px[i + 3] = Math.round(px[i + 3] * a);

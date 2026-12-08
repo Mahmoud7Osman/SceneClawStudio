@@ -7,7 +7,7 @@ const VISUAL = /\.(png|jpe?g|gif|webp|svg|avif|bmp|mp4|webm|mov|m4v)$/i; // same
 //   asset: each visual file of a floating Assets node on the Video node or on Start.
 export function floatingObjects(project) {
   const { nodes, edges } = project; const start = nodes.find((n) => n.type === 'start'); const out = []; const bySrc = new Map();
-  for (const v of nodes.filter((n) => isVideo(n) && n.data?.engine !== 'manim')) {
+  for (const v of nodes.filter((n) => isVideo(n) && !['manim', 'three'].includes(n.data?.engine))) {
     const m = mediaOf(nodes, edges, v.id); const src = m || v; const file = m ? m.data.file : v.data?.videoFile;
     if (file && !AUDIO.test(file) && src.data?.floating?.enabled) {
       if (bySrc.has(src.id)) bySrc.get(src.id).label += `, ${nodeTitle(v)}`; // one Media node feeding several Video nodes = one object

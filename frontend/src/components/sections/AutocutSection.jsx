@@ -2,19 +2,17 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../Icon.jsx';
 import EffortSelect from '../EffortSelect.jsx';
 import { api, mediaUrl } from '../../lib/api.js';
-import { bumpFiles } from '../../lib/hooks.js';
 import { attachmentsOf } from '../../lib/graph.js';
-import { cutRanges, keepRanges, mergeCuts, removedSeconds, retime, silenceRanges } from '../../lib/autocut.js';
-import { AUDIO_EXT, exportKept, loadEnvelope, webavSupported } from '../../lib/autocutExport.js';
+import { AUDIO_EXT, cutRanges, keepRanges, loadEnvelope, mergeCuts, removedSeconds, silenceRanges } from '../../lib/autocut.js';
 import Modal from '../Modal.jsx';
-import { wordsToSrt } from '../../lib/wordsSrt.js';
 
 const lastRun = (runs, node, kinds) => (runs || []).find((r) => r.node === node.id && kinds.includes(r.kind));
-const REASON = { filler: '#f87171', 'false-start': '#fbbf24', repetition: '#fbbf24', stutter: '#fbbf24', tic: '#60a5fa' };
+const REASON = { filler: '#f87171', 'false-start': '#fbbf24', repetition: '#fbbf24', stutter: '#fbbf24', tic: '#60a5fa', instruction: '#a78bfa' };
 const fmt = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`;
 
-// WebAV Autocut: Media + word-level Transcript in → Haiku proposes cuts (sees ONLY the words) → you review/edit → WebAV cuts in the browser.
+// Autocut Agent: Media + word-level Transcript in → Haiku proposes cuts (sees ONLY the words; it also obeys “Autocut agent, …” instructions spoken in them) → you review/edit → ffmpeg cuts on the backend.
 export default function AutocutSection({ project, node, update, runs, startRun, openRun }) {
+  const rCutRun = lastRun(runs, node, ['autocutcut']);
   const [tool, setTool] = useState(null); const [err, setErr] = useState(''); const [review, setReview] = useState(null); const [wordsOk, setWordsOk] = useState(null);
   useEffect(() => { api.toolbox().then((l) => setTool(l.find((t) => t.id === 'autocut'))).catch(() => {}); }, []);
   const atts = attachmentsOf(project.nodes, project.edges, node.id);
@@ -32,7 +30,7 @@ export default function AutocutSection({ project, node, update, runs, startRun, 
   const done = (runs || []).find((x) => x.node === node.id && x.kind === 'autocut' && x.status === 'done' && x.output);
   const run = async (p) => { setErr(''); try { await startRun(node.id, { node: node.id, ...p }); } catch (e) { setErr(e.message); } };
   return (<>
-    <div className="muted small">Inputs: attach a <b>Media</b> node (audio or video) and a <b>Transcript</b> node with a <b>word-level</b> transcript (.words.srt, one word per cue). {tool?.name || 'Haiku'} is given only the numbered words, nothing from your project. Nothing is cut until you approve.</div>
+    <div className="muted small">Inputs: attach a <b>Media</b> node (audio or video) and a <b>Transcript</b> node with a <b>word-level</b> transcript (.words.srt, one word per cue). {tool?.name || 'Haiku'} is given only the numbered words, nothing from your project. Optionally attach a <b>Prompt</b> node for extra instructions (e.g. “also cut every ‘basically’”): its text is the only other thing the model sees. Nothing is cut until you approve.</div>
     <div className="small">{media ? <><Icon name="media" /> {media}</> : <span className="muted">No Media node attached</span>} · {transcript ? <><Icon name="transcript" /> {transcript}</> : <span className="muted">No Transcript node attached</span>}</div>
     {media && (!transcript || wordsOk === false) && <>
       <div className="muted small">{transcript ? 'That transcript is not word-level (a normal subtitle file cannot be cut word by word).' : 'No transcript yet.'} Create a word-level one from the media; it appears as a new Transcript node to connect here.</div>
@@ -46,11 +44,12 @@ export default function AutocutSection({ project, node, update, runs, startRun, 
     {err && <div className="err">{err}</div>}
     {[rWords, rCut].filter(Boolean).map((r) => <div key={r.id} className="muted small">{r.kind === 'autocut' ? 'Analysis' : 'Transcription'}: <a onClick={() => openRun(r.id)}>{r.status}</a>{r.costUsd != null ? ` · $${r.costUsd.toFixed(4)}` : ''}</div>)}
     {done && <button className="primary wide" onClick={() => setReview(done.output)}><Icon name="search" /> Review proposed cuts</button>}
-    {review && <Review project={project} file={review} onClose={() => setReview(null)} />}
+    {rCutRun && <div className="muted small">Cut: <a onClick={() => openRun(rCutRun.id)}>{rCutRun.status}</a>{rCutRun.error ? ` — ${rCutRun.error}` : ''}</div>}
+    {review && <Review project={project} node={node} file={review} startRun={startRun} runs={runs} onClose={() => setReview(null)} />}
   </>);
 }
 
-function Review({ project, file, onClose }) {
+function Review({ project, node, file, startRun, runs, onClose }) {
   const [data, setData] = useState(null); const [removed, setRemoved] = useState(new Set()); const [mode, setMode] = useState('remove');
   const [env, setEnv] = useState(null); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false); const [preview, setPreview] = useState(false); const [noSilence, setNoSilence] = useState(true);
   const player = useRef(null); const listenTimer = useRef(null); useEffect(() => () => clearTimeout(listenTimer.current), []); const reasons = useRef({});
@@ -75,23 +74,19 @@ function Review({ project, file, onClose }) {
   const onTime = () => { const p = player.current; if (!p || !preview) return; const c = cuts.find((x) => p.currentTime >= x.from && p.currentTime < x.to - 0.02); if (c) p.currentTime = c.to; };
   const toggle = (i) => setRemoved((s) => { const n = new Set(s); n.has(i) ? n.delete(i) : n.add(i); return n; });
   const listen = (i) => { const p = player.current; if (!p) return; const w = data.words; clearTimeout(listenTimer.current); p.currentTime = Math.max(0, w[i].start - 0.15); p.play().catch(() => {}); listenTimer.current = setTimeout(() => p.pause(), (w[i + 1] ? w[i + 1].start - w[i].start + 0.3 : 0.9) * 1000 + 150); }; // a new click replaces the previous word's pause timer
+  // Approve: the BACKEND cuts with ffmpeg (a Media node and a Transcript node get the result: wired outputs are replaced, else new nodes appear beside the agent).
+  const cutRun = lastRun(runs, node, ['autocutcut']); const cutting = cutRun?.status === 'running';
   const approve = async () => {
-    setBusy(true); setMsg('Cutting with WebAV…');
+    setBusy(true); setMsg('');
     try {
-      const base = data.media.replace(/\.[^.]+$/, '');
       const keep = keepRanges(cuts, duration);
-      const blob = await exportKept({ url, isAudio, keep, onProgress: (p) => setMsg(`Cutting with WebAV… ${Math.round(p * 100)}%`) });
-      const name = `${base}-autocut.${isAudio ? 'm4a' : 'mp4'}`;
-      await api.upload(project.id, 'videos', new File([blob], name, { type: blob.type }));
-      const words = retime(data.words, removed, cuts);
-      await api.upload(project.id, 'transcripts', new File([wordsToSrt(words)], `${base}-autocut.words.srt`, { type: 'application/x-subrip' }));
-      bumpFiles(); setMsg(`Saved videos/${name} (${fmt(keep.reduce((s, k) => s + k.to - k.from, 0))}) and a matching word-level transcript in Files → Transcripts.`);
+      await startRun(node.id, { kind: 'autocutcut', node: node.id, proposal: file, keep, cuts: cuts.map((c) => ({ from: c.from, to: c.to })), removed: [...removed] });
+      setMsg(`Cutting with ffmpeg: ${fmt(keep.reduce((s, k) => s + k.to - k.from, 0))} kept. The cut media and its word-level transcript will appear as Media / Transcript nodes (or fill the ones wired to this agent's output).`);
     } catch (e) { setMsg(`Failed: ${e.message}`); } finally { setBusy(false); }
   };
   if (!data) return <Modal wide title="Autocut review" onClose={onClose}><div className="muted small">{msg || 'Loading…'}</div></Modal>;
   const proposed = data.cuts.length;
   return (<Modal wide title="Autocut review" onClose={onClose}>
-    {!webavSupported() && <div className="err">This browser has no WebCodecs, so WebAV cannot cut here. Use a recent Chrome or Edge.</div>}
     {isAudio ? <audio ref={player} className="audio-el" controls src={url} onTimeUpdate={onTime} /> : <video ref={player} className="video" controls style={{ maxHeight: 220 }} src={url} onTimeUpdate={onTime} />}
     <div className="row small" style={{ margin: '8px 0', flexWrap: 'wrap', gap: 8 }}>
       <b>{data.model}</b> proposed {proposed} cut{proposed === 1 ? '' : 's'} · you now remove {removed.size} word{removed.size === 1 ? '' : 's'} = <b>{removedSeconds(cuts).toFixed(1)} s</b>
@@ -113,7 +108,7 @@ function Review({ project, file, onClose }) {
     <details className="small" style={{ marginTop: 8 }}><summary>{cuts.length} cut range{cuts.length === 1 ? '' : 's'} (after snapping to quiet audio)</summary>
       {cuts.map((c, k) => <div key={k} className="muted">{fmt(c.from)} → {fmt(c.to)} · {c.words ? `“${data.words.slice(c.words[0], c.words[1] + 1).map((w) => w.word).join(' ')}”` : c.silence ? 'silence' : ''}</div>)}</details>
     <div className="row" style={{ marginTop: 10 }}>
-      <button className="primary grow" disabled={busy || !cuts.length || !webavSupported() || (noSilence && !env && !removed.size)} onClick={approve}><Icon name="check" /> Approve &amp; cut ({cuts.length})</button>
+      <button className="primary grow" disabled={busy || cutting || !cuts.length || (noSilence && !env && !removed.size)} onClick={approve}><Icon name="check" /> Approve &amp; cut ({cuts.length})</button>
       <button onClick={onClose}>Close</button>
     </div>
     {msg && <div className="small" style={{ marginTop: 6 }}>{msg}</div>}

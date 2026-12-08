@@ -2,6 +2,7 @@
 // (engine.js delivers them to the wired Media nodes; a Video node fed by one takes the markers as its timeline window).
 // params: { node }  ->  result { outputs: [{ id, name, file, in, out, transcript?: { file, in, out } }] }
 // With a Transcript (attached node, or the Transcript node wired to the split) each split also marks the same window on that transcript file.
+// transcript.fromInput: the split's timing came from a Transcript node wired to its input (not typed numbers): then no Transcript node is added to the canvas.
 import fs from 'node:fs';
 import path from 'node:path';
 import { getProject, projectDir } from '../storage.js';
@@ -30,7 +31,7 @@ export default async function mediasplitExecutor({ projectId, meta, params, emit
     if (end > duration) { emit({ type: 'log', text: `Split “${name}”: the end (${end}s) is past the media (${duration.toFixed(1)}s), marked at the end.` }); end = duration; }
     end = +end.toFixed(3); const tfile = tAttached || r.tfile || '';
     emit({ type: 'log', text: `${name}: IN ${start}s → OUT ${end}s of ${file}${tfile ? ` (and of ${tfile})` : ''}` });
-    outputs.push({ id: r.split.id, name, file, in: start, out: end, filterFrom: filter?.id, ...(tfile ? { transcript: { file: tfile, in: start, out: end } } : {}) });
+    outputs.push({ id: r.split.id, name, file, in: start, out: end, filterFrom: filter?.id, ...(tfile ? { transcript: { file: tfile, in: start, out: end, fromInput: !!r.tfile } } : {}) });
   }
   if (filter) emit({ type: 'log', text: `Every output carries the Chroma Key “${filter.data?.title || 'Chroma Key'}”: a Video node fed by it is keyed with it.` });
   return { outputs };

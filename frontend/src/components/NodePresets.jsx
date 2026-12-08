@@ -9,7 +9,9 @@ import './node-presets.css';
 // Node presets: a node you configured (settings only, never media) saved in Global, reusable in any project, shareable as .json or .zip.
 const size = (b) => (b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : b > 0 ? `${Math.max(1, Math.ceil(b / 1e3))} kB` : '');
 const TYPE_LABEL = { outwebhook: 'Outgoing Webhook', shellcmd: 'Run Shell Command', delay: 'Delay', startup: 'Startup Trigger', variable: 'Variable', compare: 'Comparison Operator', arithmetic: 'Arithmetic Operator', randomnumber: 'Random Number', setvalue: 'Set Value', inwebhook: 'Incoming Webhook', scriptwriter: 'Script Writer Agent', voicebox: 'VoiceBox', transcribe: 'Transcribe', research: 'Research Agent', autocut: 'Autocut Agent', webcontext: 'Web Context Agent', pptx: 'Presentation Parser', pptemplate: 'Presentation as Template', templategen: 'Template Generator Agent', glbmaker: 'GLB Agent', mediasplit: 'Media Splitter', transcriptsplit: 'Transcript Splitter Agent', mcpserver: 'MCP Server', mcptool: 'MCP Tool', recorder: 'Recorder', video: 'Video node', transition: 'Transition node', media: 'Media', transcript: 'Transcript', prompt: 'Prompt', context: 'Context', examples: 'Examples', assets: 'Assets', skill: 'Skill', music: 'Background Track', sfx: 'Sound Pack', brand: 'Brand', template: 'Template', filter: 'Filter' };
-export const presetTypeLabel = (t) => TYPE_LABEL[t] || t;
+export const presetTypeLabel = (t) => (t === 'group' ? 'Node group' : TYPE_LABEL[t] || t);
+// the second line of a saved node: its kind, how many nodes a group has, how many files it points at
+export const presetHint = (p) => `${presetTypeLabel(p.type)}${p.type === 'group' ? ` · ${p.data?.nodes?.length || 0} nodes` : ''}${p.files?.length ? ` · uses ${p.files.length} file${p.files.length === 1 ? '' : 's'}` : ''}`;
 // "Template · CSACP Intro": the type, then the node's own name (a preset saved as just "Template" still shows the template's name).
 const ownName = (d = {}) => String(d.title || d.name || d.clipName || '').trim();
 export function presetLabel(p) {
@@ -55,63 +57,59 @@ export const canSavePreset = (node) => !!node && !NO_PRESET.includes(node.type) 
 export async function saveNodePreset(project, node) {
   try {
     const p = await api.savePreset(project.id, { node: { type: node.type, data: node.data }, name: ownName(node.data) || nodeTitle(node) });
-    toast('Saved to Global', `“${p.name}”${p.files.length ? ` · ${p.files.length} file reference${p.files.length === 1 ? '' : 's'} (the files themselves are not saved)` : ''} — find it in Files → Global → Node presets, or Nodes → Node preset.`);
+    toast('Saved to Global', `“${p.name}”${p.files.length ? ` · ${p.files.length} file reference${p.files.length === 1 ? '' : 's'} (the files themselves are not saved)` : ''} — find it in Nodes → Global Nodes.`);
   } catch (e) { toast('Could not save', e.message, 'error'); }
 }
 
-// ---- the saved presets, listed inside Files → Global (click one to add it to the project)
-// items / onChanged: the parent already loaded (and folder-filtered) the presets; onMove(e, item): drag or move a preset into a Global folder
-export function PresetsList({ projectId, onPick, version = 0, items, onChanged, onMove }) {
-  const [own, setList] = useState(null); const [share, setShare] = useState(null); const list = items || own;
-  const load = () => (items ? onChanged?.() : api.presets().then(setList).catch(() => setList([])));
-  useEffect(() => { if (!items) load(); }, [version]);
-  const rename = async (p) => { const n = prompt('Rename preset', p.name); if (n && n.trim()) { try { await api.renamePreset(p.id, n.trim()); load(); } catch (e) { toast('Could not rename', e.message, 'error'); } } };
-  const del = async (p) => { if (!confirm(`Delete the preset “${p.name}”? Nodes already added from it are not affected.`)) return; try { await api.deletePreset(p.id); toast('Preset deleted', p.name); load(); } catch (e) { toast('Could not delete', e.message, 'error'); } };
-  if (!list) return <div className="muted small">Loading…</div>;
-  if (!list.length) return <div className="muted small">No node presets yet. Right-click a node and choose “Save to Global”.</div>;
-  return (<><div className="col" style={{ display: 'grid', gap: 6 }}>{list.map((p) => (
-    <div key={p.id} className="clip-row" onClick={() => onPick?.(p)} style={{ cursor: onPick ? 'pointer' : 'default' }} title="Add to this project"
-      draggable={!!onMove} onDragStart={(e) => { e.dataTransfer.setData('application/x-sf-saved', JSON.stringify({ kind: 'preset', id: p.id })); e.dataTransfer.effectAllowed = 'move'; }}>
-      <span style={{ fontSize: 18 }}><Icon name="archive" size={18} style={{ margin: 0 }} /></span>
-      <span className="grow"><b>{presetLabel(p)}</b><br /><span className="muted small">{presetTypeLabel(p.type)}{p.files?.length ? ` · uses ${p.files.length} file${p.files.length === 1 ? '' : 's'}` : ''}</span></span>
-      <button className="mini ghost" title="Share as file" onClick={(e) => { e.stopPropagation(); setShare(p); }}><Icon name="upload" /></button>
-      {onMove && <button className="mini ghost" title="Move into a folder" onMouseDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onMove(e, { kind: 'preset', id: p.id, name: presetLabel(p), folder: p.folder || '' }); }}><Icon name="folder" size={13} /></button>}
-      <button className="mini ghost" title="Rename" onClick={(e) => { e.stopPropagation(); rename(p); }}><Icon name="edit" /></button>
-      <button className="mini ghost" title="Delete" onClick={(e) => { e.stopPropagation(); del(p); }}><Icon name="x" /></button>
-    </div>))}</div>
-    {share && <SharePresetDialog projectId={projectId} source={{ presetId: share.id }} title={share.name} onClose={() => setShare(null)} />}</>);
+// ---- a GROUP of nodes: the selection (2+ savable nodes) and the wires between them
+export const selectedGroup = (project) => {
+  const sel = project.nodes.filter((n) => n.selected && canSavePreset(n)); if (sel.length < 2) return null; const ids = new Set(sel.map((n) => n.id));
+  return { nodes: sel.map((n) => ({ id: n.id, type: n.type, position: n.position, data: n.data })), edges: project.edges.filter((e) => ids.has(e.source) && ids.has(e.target)) };
+};
+export async function saveGroupPreset(project, group) {
+  const name = prompt('Name this node group', `Group of ${group.nodes.length} nodes`); if (name === null) return;
+  try {
+    const p = await api.savePreset(project.id, { group, name: name.trim() || undefined });
+    toast('Group saved to Global', `“${p.name}” · ${p.data.nodes.length} nodes, ${p.data.edges.length} wire${p.data.edges.length === 1 ? '' : 's'}${p.files.length ? ` · ${p.files.length} file reference${p.files.length === 1 ? '' : 's'} (the files themselves are not saved)` : ''} — find it in Nodes → Global Nodes.`);
+  } catch (e) { toast('Could not save the group', e.message, 'error'); }
 }
 
-// ---- the library: add to the project, share, rename, delete, import
-export function PresetPicker({ projectId, onAdd, onClose }) {
-  const [list, setList] = useState(null); const [q, setQ] = useState(''); const [share, setShare] = useState(null); const [busy, setBusy] = useState(false); const pick = useRef();
-  const load = () => api.presets().then(setList).catch(() => setList([]));
+// ---- Global nodes: the ONE place to manage what you saved to Global (node presets, node groups, SceneClaw clips, saved templates):
+// add to the project, share (presets and groups), rename, delete, import a shared .json / .zip
+export function PresetPicker({ projectId, onAdd, onAddClip, onAddTemplate, onClose }) {
+  const [data, setData] = useState(null); const [q, setQ] = useState(''); const [share, setShare] = useState(null); const [busy, setBusy] = useState(false); const pick = useRef();
+  const load = () => Promise.all([api.presets().catch(() => []), api.clips().catch(() => [])]).then(([presets, clips]) => setData({ presets, clips }));
   useEffect(() => { load(); }, []);
-  const rename = async (p) => { const n = prompt('Rename preset', p.name); if (n && n.trim()) { try { await api.renamePreset(p.id, n.trim()); load(); } catch (e) { toast('Could not rename', e.message, 'error'); } } };
-  const del = async (p) => { if (!confirm(`Delete the preset “${p.name}”? Nodes already added from it are not affected.`)) return; try { await api.deletePreset(p.id); toast('Preset deleted', p.name); load(); } catch (e) { toast('Could not delete', e.message, 'error'); } };
+  const items = data ? [
+    ...data.presets.map((p) => ({ key: `p${p.id}`, kind: 'preset', raw: p, name: presetLabel(p), sub: presetHint(p), icon: p.type === 'group' ? 'copy' : 'archive', add: () => onAdd(p) })),
+    ...data.clips.filter((c) => !c.template).map((c) => ({ key: `c${c.id}`, kind: 'clip', raw: c, name: c.name, sub: `SceneClaw clip · ${c.type} · ${c.durationSec}s`, icon: 'film', add: () => onAddClip?.(c) })),
+    ...data.clips.filter((c) => c.template).map((c) => ({ key: `t${c.id}`, kind: 'clip', raw: c, name: c.name, sub: c.static ? 'Saved template · static' : `Saved template · ${c.durationSec}s`, icon: 'puzzle', add: () => onAddTemplate?.(c) })),
+  ] : [];
+  const rename = async (it) => { const n = prompt('Rename', it.raw.name); if (n && n.trim()) { try { await (it.kind === 'preset' ? api.renamePreset(it.raw.id, n.trim()) : api.renameClip(it.raw.id, n.trim())); load(); } catch (e) { toast('Could not rename', e.message, 'error'); } } };
+  const del = async (it) => { if (!confirm(`Delete “${it.name}” from Global? Nodes already added from it are not affected.`)) return; try { await (it.kind === 'preset' ? api.deletePreset(it.raw.id) : api.deleteClip(it.raw.id)); toast('Deleted', it.name); load(); } catch (e) { toast('Could not delete', e.message, 'error'); } };
   const doImport = async (file) => {
     if (!file) return; setBusy(true);
     try {
       const r = await api.importPreset(projectId, file); await load();
-      toast('Preset imported', `“${r.preset.name}”${r.imported.length ? ` · ${r.imported.length} file${r.imported.length === 1 ? '' : 's'} added to this project` : ''}${r.kept.length ? ` · ${r.kept.length} already here, kept` : ''}${!r.imported.length && r.preset.files.length ? ` · ${r.preset.files.length} file${r.preset.files.length === 1 ? '' : 's'} to add yourself` : ''}`);
+      toast(r.preset.type === 'group' ? 'Node group imported' : 'Preset imported', `“${r.preset.name}”${r.imported.length ? ` · ${r.imported.length} file${r.imported.length === 1 ? '' : 's'} added to this project` : ''}${r.kept.length ? ` · ${r.kept.length} already here, kept` : ''}${!r.imported.length && r.preset.files.length ? ` · ${r.preset.files.length} file${r.preset.files.length === 1 ? '' : 's'} not included: add them in Files` : ''}`);
       if (r.imported.length) { import('../lib/hooks.js').then((h) => h.bumpFiles()); }
     } catch (e) { toast('Could not import', e.message, 'error'); } finally { setBusy(false); if (pick.current) pick.current.value = ''; }
   };
-  const shown = (list || []).filter((p) => !q.trim() || `${presetLabel(p)} ${p.type}`.toLowerCase().includes(q.trim().toLowerCase()));
-  return (<Modal wide title="Node presets" onClose={onClose}>
-    <div className="np-top"><div className="muted small grow">Nodes you configured and saved to Global. They hold settings only: media is never inside a preset.</div>
+  const shown = items.filter((it) => !q.trim() || `${it.name} ${it.sub}`.toLowerCase().includes(q.trim().toLowerCase()));
+  return (<Modal wide title="Global nodes" onClose={onClose}>
+    <div className="np-top"><div className="muted small grow">Everything you saved to Global: nodes and node groups (settings only, never media), SceneClaw clips and templates. Manage them here, and add them from Nodes → Global Nodes. To save several nodes at once, select them, right-click one and choose “Save N nodes to Global”.</div>
       <input ref={pick} type="file" accept=".json,.zip,application/json,application/zip" hidden onChange={(e) => doImport(e.target.files?.[0])} />
       <button disabled={busy} onClick={() => pick.current?.click()}><Icon name="download" /> {busy ? 'Importing…' : 'Import .json / .zip'}</button></div>
-    {list && list.length > 4 && <input className="np-search" value={q} placeholder="Search presets" onChange={(e) => setQ(e.target.value)} />}
-    {!list ? <div className="spinner" /> : !list.length ? <div className="np-empty"><Icon name="archive" size={28} /><div><b>No presets yet</b></div><div className="muted small">Select a node, open its panel and use “Save to Global”, or import a preset file someone shared.</div></div>
-      : <div className="np-list">{shown.map((p) => (<div key={p.id} className="np-row" onClick={() => onAdd(p)} title="Add to this project">
-        <span className="np-ico"><Icon name="archive" size={18} /></span>
-        <span className="grow"><b>{presetLabel(p)}</b><br /><span className="muted small">{presetTypeLabel(p.type)}{p.files?.length ? ` · uses ${p.files.length} file${p.files.length === 1 ? '' : 's'}` : ''}</span></span>
-        <button className="mini primary" onClick={(e) => { e.stopPropagation(); onAdd(p); }}><Icon name="plus" size={12} /> Add</button>
-        <button className="mini ghost" title="Share as file" onClick={(e) => { e.stopPropagation(); setShare(p); }}><Icon name="upload" /></button>
-        <button className="mini ghost" title="Rename" onClick={(e) => { e.stopPropagation(); rename(p); }}><Icon name="edit" /></button>
-        <button className="mini ghost" title="Delete" onClick={(e) => { e.stopPropagation(); del(p); }}><Icon name="trash" /></button></div>))}
-        {!shown.length && <div className="muted small">No preset matches.</div>}</div>}
+    {items.length > 4 && <input className="np-search" value={q} placeholder="Search" onChange={(e) => setQ(e.target.value)} />}
+    {!data ? <div className="spinner" /> : !items.length ? <div className="np-empty"><Icon name="archive" size={28} /><div><b>Nothing saved to Global yet</b></div><div className="muted small">Right-click a node (or a selection of nodes) and choose “Save to Global”, or import a file someone shared.</div></div>
+      : <div className="np-list">{shown.map((it) => (<div key={it.key} className="np-row" onClick={it.add} title="Add to this project">
+        <span className="np-ico"><Icon name={it.icon} size={18} /></span>
+        <span className="grow"><b>{it.name}</b><br /><span className="muted small">{it.sub}</span></span>
+        <button className="mini primary" onClick={(e) => { e.stopPropagation(); it.add(); }}><Icon name="plus" size={12} /> Add</button>
+        {it.kind === 'preset' && <button className="mini ghost" title="Share as file" onClick={(e) => { e.stopPropagation(); setShare(it.raw); }}><Icon name="upload" /></button>}
+        <button className="mini ghost" title="Rename" onClick={(e) => { e.stopPropagation(); rename(it); }}><Icon name="edit" /></button>
+        <button className="mini ghost" title="Delete" onClick={(e) => { e.stopPropagation(); del(it); }}><Icon name="trash" /></button></div>))}
+        {!shown.length && <div className="muted small">Nothing matches.</div>}</div>}
     {share && <SharePresetDialog projectId={projectId} source={{ presetId: share.id }} title={share.name} onClose={() => setShare(null)} />}
   </Modal>);
 }

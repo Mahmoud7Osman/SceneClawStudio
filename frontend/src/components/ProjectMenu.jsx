@@ -3,6 +3,7 @@ import { api } from '../lib/api.js';
 import Modal from './Modal.jsx';
 import { toast } from '../lib/notify.jsx';
 import { projectLink, videoLink, copyLink } from '../lib/links.js';
+import SharePackageDialog from './SharePackage.jsx';
 
 const size = (b) => (b >= 1e9 ? `${(b / 1e9).toFixed(2)} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.ceil(b / 1e3)} kB`);
 
@@ -19,6 +20,7 @@ export default function ProjectMenu({ project, onChanged, onDeleted, onOpen }) {
       {item('Copy link to latest video', () => copyLink(videoLink(project.id, 'latest'), 'Video link copied', 'One click downloads the newest render of this project, also after you render again.'))}
       {item('Rename…', () => setDlg('rename'))}
       {item('Duplicate…', () => setDlg('duplicate'))}
+      {item('Share as ZIP…', () => setDlg('share'))}
       {item('Clean up disk space…', () => setDlg('cleanup'))}
       {item('Delete project…', () => setDlg('delete'), 'danger-text')}
     </div>}
@@ -26,6 +28,7 @@ export default function ProjectMenu({ project, onChanged, onDeleted, onOpen }) {
       onSubmit={async (name) => { await api.saveProject(project.id, { name }); onChanged(); toast('Project renamed', name); }} />}
     {dlg === 'duplicate' && <NameDialog title="Duplicate project" initial={`${project.name} (copy)`} action="Duplicate" note="Copies nodes, files, scenes and history. Run logs and rendered videos are not copied."
       onClose={() => setDlg(null)} onSubmit={async (name) => { const p = await api.duplicateProject(project.id, name); onChanged(); onOpen(p.id); toast('Project duplicated', name); }} />}
+    {dlg === 'share' && <SharePackageDialog kind="project" id={project.id} name={project.name} onClose={() => setDlg(null)} />}
     {dlg === 'cleanup' && <Cleanup project={project} onClose={() => setDlg(null)} />}
     {dlg === 'delete' && <DeleteDialog project={project} onClose={() => setDlg(null)} onDeleted={onDeleted} />}
   </div>);

@@ -247,7 +247,7 @@ export function renameMedia(projectId, from, to, withTranscripts = true) {
 // A free folder name for a new project: "My Video" -> my-video, then my-video-2… when taken (by a project, or any other folder in the
 // data home such as logs/ or backup/). A name with no Latin letters or digits ("درس ١") becomes "project", not "untitled"; the typed name
 // is kept as the project's display name. "zz-remote-…" is the remote render server's (it sweeps those folders), so it gets a prefix.
-const uniqueId = (name) => {
+export const uniqueId = (name) => {
   let b = slug(name).replace(/^[.]+/, ''); if (!b || (b === 'untitled' && !/untitled/i.test(String(name)))) b = 'project'; if (b.startsWith('zz-remote-')) b = `p-${b}`;
   let id = b, i = 2; while (RESERVED.has(id) || fs.existsSync(path.join(config.home, id))) id = `${b}-${i++}`; return id;
 };

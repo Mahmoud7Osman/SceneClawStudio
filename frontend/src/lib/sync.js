@@ -2,7 +2,7 @@ import { isVideo, attachmentsOf, mediaOf } from './graph.js';
 
 // Nodes whose ports come from a list in their data (one port per item id). Removing the item must remove its wires too, or the
 // dangling edge keeps counting in isValidConnection ("one feed per input") and a Comparison Operator keeps the removed input's type.
-const PORT_LISTS = { mediasplit: 'splits', transcriptsplit: 'splits', mediamerge: 'inputs', compare: 'inputs', arithmetic: 'inputs', outwebhook: 'inputs', mcptool: 'params', inwebhook: 'outputs' };
+const PORT_LISTS = { mediasplit: 'splits', transcriptsplit: 'splits', mediamerge: 'inputs', compare: 'inputs', arithmetic: 'inputs', outwebhook: 'inputs', mcptool: 'params', inwebhook: 'outputs', webapp: 'inputs' };
 const portIds = (n) => { const l = n && PORT_LISTS[n.type] && n.data?.[PORT_LISTS[n.type]]; return Array.isArray(l) ? new Set(l.map((x) => x?.id).filter(Boolean)) : null; };
 function pruneEdges(p) {
   const byId = new Map(p.nodes.map((n) => [n.id, n])); const ids = new Map();

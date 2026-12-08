@@ -1,7 +1,7 @@
 import express from 'express';
 import { getProject } from '../lib/storage.js';
 import { INPUT_FORMATS, TOOL_OPTIONS } from '../lib/formats.js';
-import { buildDoc, tokenFor, logOf, receive, webhookConfig, DEFAULTS, baseUrl, startListener, restartListener } from '../lib/webhookin.js';
+import { buildDoc, tokenFor, logOf, receive, webhookConfig, DEFAULTS, baseUrl, directUrl, startListener, restartListener } from '../lib/webhookin.js';
 import { engineState } from '../lib/engine.js';
 import { writeJson } from '../lib/fsx.js';
 import { config } from '../config.js';
@@ -16,7 +16,7 @@ export default function webhookin() {
   r.get('/webhook-in/formats', (_q, res) => res.json(INPUT_FORMATS));
   // options on ToolBox nodes a webhook field / MCP parameter can set (the ports "opt:<key>"); live Literal values come with each doc
   r.get('/webhook-in/options', (_q, res) => res.json(TOOL_OPTIONS));
-  r.get('/webhook-in/config', (_q, res) => res.json({ ...webhookConfig(), defaults: DEFAULTS, base: baseUrl() }));
+  r.get('/webhook-in/config', (_q, res) => res.json({ ...webhookConfig(), defaults: DEFAULTS, base: baseUrl(), direct: directUrl() }));
   r.put('/webhook-in/config', express.json(), wrap(async (q, res) => {
     const host = String(q.body?.host || DEFAULTS.host).trim(); const port = Number(q.body?.port) || DEFAULTS.port;
     if (!/^[A-Za-z0-9._:-]+$/.test(host) || !Number.isInteger(port) || port < 1 || port > 65535) return res.status(400).json({ error: 'Invalid host or port.' });

@@ -73,6 +73,7 @@ export default async function transcriptsplitExecutor({ projectId, meta, params,
     emit({ type: 'phase', phase: 'thinking' });
     emit({ type: 'log', text: `${lines.length} lines → ${model}. The model sees only the numbered lines${instructions ? ' and your Prompt' : ''}.` });
     emit({ type: 'prompt', text: `----- system prompt -----\n${system}\n\n----- prompt -----\n${prompt}` });
+    const before = (node.data?.splits || []).filter((x) => x?.id); // free chapters keep the previous run's port ids (by position), so wires on the outputs stay valid
     let chapters = null; let got = 'no readable list of';
     for (let attempt = 0; attempt < 2; attempt++) { // defined splits: ask again once when the count is wrong
       const reply = await runClaude({ cwd: projectDir(projectId), prompt: attempt ? `${prompt}\n\n## Correction\nYour previous answer had ${got} chapters. Return EXACTLY ${plan.length}.` : prompt, system, model, effort: pickEffort(params.effort || node.data?.effort), allowedTools: [], signal, maxTurns: 1, onEvent: emit });
@@ -80,7 +81,7 @@ export default async function transcriptsplitExecutor({ projectId, meta, params,
       if (!plan.length || chapters?.length === plan.length) break;
     }
     if (plan.length && chapters?.length !== plan.length) throw new Error(`You defined ${plan.length} splits but the agent returned ${chapters ? chapters.length : 'no readable'} chapters, twice. Try again, or describe the splits more clearly.`);
-    splits = plan.length ? chapters.map((c, i) => ({ id: plan[i].id, suffix: plan[i].suffix, name: plan[i].name || plan[i].suffix, desc: plan[i].desc || '', planned: true, in: +lines[c.from].start.toFixed(3), out: +lines[c.to].end.toFixed(3), title: plan[i].name || plan[i].suffix })) : chapters.map((c, i) => ({ id: rid(), suffix: `chapter_${i + 1}`, in: +lines[c.from].start.toFixed(3), out: +lines[c.to].end.toFixed(3), title: c.title }));
+    splits = plan.length ? chapters.map((c, i) => ({ id: plan[i].id, suffix: plan[i].suffix, name: plan[i].name || plan[i].suffix, desc: plan[i].desc || '', planned: true, in: +lines[c.from].start.toFixed(3), out: +lines[c.to].end.toFixed(3), title: plan[i].name || plan[i].suffix })) : chapters.map((c, i) => ({ id: before[i]?.id || rid(), suffix: `chapter_${i + 1}`, in: +lines[c.from].start.toFixed(3), out: +lines[c.to].end.toFixed(3), title: c.title }));
     result.suggested = splits; result.file = file;
     emit({ type: 'text', text: `${splits.length} chapter${splits.length === 1 ? '' : 's'} suggested:\n${splits.map((s) => `${s.suffix}  ${mmss(s.in)} → ${mmss(s.out)}  ${s.title}`).join('\n')}`, final: mode === 'suggest' });
     if (mode === 'suggest') return result;

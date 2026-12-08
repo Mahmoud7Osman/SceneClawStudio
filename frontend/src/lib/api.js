@@ -144,3 +144,23 @@ export function uploadWithProgress(scope, kind, file, onProgress, dir = '') {
     x.send(file);
   });
 }
+
+// Share a project / group as a ZIP (backend lib/package.js). kind: 'project' | 'group'
+const pkgBase = (kind, id) => `/api/${kind === 'group' ? 'groups' : 'projects'}/${encodeURIComponent(id)}/package`;
+api.packageInfo = (kind, id) => fetch(pkgBase(kind, id)).then(j);
+api.buildPackage = (kind, id) => fetch(pkgBase(kind, id), { method: 'POST' }).then(j);
+// Import a package ZIP with upload progress. group: a group id a single project is filed into.
+export function importPackage(file, onProgress, group = '') {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', `/api/package/import${group ? `?group=${encodeURIComponent(group)}` : ''}`);
+    x.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
+    x.onload = () => { if (x.status < 300) return resolve(JSON.parse(x.responseText)); let m = ''; try { m = JSON.parse(x.responseText).error; } catch { /* not json */ } reject(new Error(m || x.statusText || `HTTP ${x.status}`)); };
+    x.onerror = () => reject(new Error('network error'));
+    x.send(file);
+  });
+}
+
+// Web Interface node (backend lib/webapp.js).
+api.webappDoc = (pid, node, body) => fetch(`/api/projects/${pid}/webapp/${node}/doc`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then(j);
+api.webappToken = (pid, node) => fetch(`/api/projects/${pid}/webapp/${node}/token`, { method: 'POST' }).then(j);

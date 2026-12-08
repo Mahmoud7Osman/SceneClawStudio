@@ -12,7 +12,7 @@ import { parseTranscript } from './transcript.js';
 
 export const MAIN_TYPES = ['start', 'finish', 'video', 'transition', 'scene'];
 export const ATTACH_TYPES = ['prompt', 'examples', 'assets', 'skill', 'context', 'music', 'sfx', 'media', 'transcript', 'brand', 'template', 'mcptool'];
-export const TOOL_TYPES = ['setvalue', 'randomnumber', 'framepuller', 'base64enc', 'base64dec', 'scriptwriter', 'voicebox', 'transcribe', 'research', 'autocut', 'webcontext', 'pptx', 'pptemplate', 'recorder', 'templategen', 'glbmaker', 'inwebhook', 'outwebhook', 'mediasplit', 'mediamerge', 'mediainject', 'transcriptsplit', 'shellcmd', 'delay', 'startup', 'variable', 'compare', 'arithmetic', 'mcpserver', 'chromakey', 'previewscreen']; // ToolBox nodes: independent of the timeline chain, may have attachments (prompt, context)
+export const TOOL_TYPES = ['setvalue', 'randomnumber', 'framepuller', 'base64enc', 'base64dec', 'scriptwriter', 'voicebox', 'transcribe', 'research', 'autocut', 'webcontext', 'pptx', 'pptemplate', 'recorder', 'templategen', 'glbmaker', 'inwebhook', 'webapp', 'outwebhook', 'mediasplit', 'mediamerge', 'mediainject', 'transcriptsplit', 'shellcmd', 'delay', 'startup', 'variable', 'compare', 'arithmetic', 'mcpserver', 'chromakey', 'previewscreen']; // ToolBox nodes: independent of the timeline chain, may have attachments (prompt, context)
 // ToolBox nodes where Claude does the work (writes, decides, makes): shown as "Agent" nodes in the editor
 export const AGENT_TYPES = ['scriptwriter', 'research', 'webcontext', 'templategen', 'glbmaker', 'autocut', 'transcriptsplit', 'mediainject'];
 export const isMain = (n) => MAIN_TYPES.includes(n?.type);
@@ -30,7 +30,7 @@ export const PARENTS = { prompt: ['start', 'video', 'transition', 'scriptwriter'
 export const ATTACH_LABEL = { prompt: 'Prompt', examples: 'Examples', assets: 'Assets', skill: 'Skill', context: 'Context', music: 'Background Track', sfx: 'Sound Pack', media: 'Media', transcript: 'Transcript', brand: 'Brand', template: 'Template', mcptool: 'MCP Tool' };
 
 // Default titles of ToolBox nodes (mirror of TOOL_LABEL in frontend/src/lib/graph.js).
-export const TOOL_LABEL = { setvalue: 'Set Value', randomnumber: 'Random Number', framepuller: 'Single-Frame Puller', base64enc: 'Base64 Encoder', base64dec: 'Base64 Decoder', chromakey: 'Chroma Key', previewscreen: 'Preview Screen', scriptwriter: 'Script Writer Agent', voicebox: 'VoiceBox', transcribe: 'Transcribe', research: 'Research Agent', autocut: 'Autocut Agent', webcontext: 'Web Context Agent', pptx: 'Presentation Parser → Video Nodes', pptemplate: 'Presentation as Template', recorder: 'Recorder', templategen: 'Template Generator Agent', glbmaker: 'GLB Agent', inwebhook: 'Incoming Webhook', outwebhook: 'Outgoing Webhook', mediasplit: 'Media Splitter', mediamerge: 'Media Merger', mediainject: 'Media Injector Agent', transcriptsplit: 'Transcript Splitter Agent', shellcmd: 'Run Shell Command', delay: 'Delay', startup: 'Startup Trigger', variable: 'Variable', compare: 'Comparison Operator', arithmetic: 'Arithmetic Operator', mcpserver: 'MCP Server' };
+export const TOOL_LABEL = { setvalue: 'Set Value', randomnumber: 'Random Number', framepuller: 'Single-Frame Puller', base64enc: 'Base64 Encoder', base64dec: 'Base64 Decoder', chromakey: 'Chroma Key', previewscreen: 'Preview Screen', scriptwriter: 'Script Writer Agent', voicebox: 'VoiceBox', transcribe: 'Transcribe', research: 'Research Agent', autocut: 'Autocut Agent', webcontext: 'Web Context Agent', pptx: 'Presentation Parser → Video Nodes', pptemplate: 'Presentation as Template', recorder: 'Recorder', templategen: 'Template Generator Agent', glbmaker: 'GLB Agent', inwebhook: 'Incoming Webhook', webapp: 'Web Interface', outwebhook: 'Outgoing Webhook', mediasplit: 'Media Splitter', mediamerge: 'Media Merger', mediainject: 'Media Injector Agent', transcriptsplit: 'Transcript Splitter Agent', shellcmd: 'Run Shell Command', delay: 'Delay', startup: 'Startup Trigger', variable: 'Variable', compare: 'Comparison Operator', arithmetic: 'Arithmetic Operator', mcpserver: 'MCP Server' };
 export const TRANSITION_LABEL = { fade: 'Fade', slide: 'Slide', wipe: 'Wipe', flip: 'Flip', 'clock-wipe': 'Clock-wipe', cut: 'Hard-cut', custom: 'Custom' };
 export const transitionTitle = (style) => `${TRANSITION_LABEL[style] || 'Fade'} Transition`;
 // User-facing title of a timeline node.
@@ -191,6 +191,8 @@ export function migrateGraph(project) {
   { const OLD = {'scriptwriter': 'Script Writer', 'research': 'Research', 'glbmaker': 'GLB Maker', 'autocut': 'WebAV Autocut Agent', 'transcriptsplit': 'Transcript Splitter', 'webcontext': 'Context from web', 'templategen': 'Template Generator'}; // agent nodes gained "Agent" in their default names: rename the ones still on the old default
     for (const n of nodes) if (n.type === 'autocut' && n.data?.title === 'WebAV Autocut') { n.data = { ...n.data, title: TOOL_LABEL.autocut }; changed = true; } // the oldest default name
     for (const n of nodes) if (OLD[n.type] && n.data?.title === OLD[n.type] && TOOL_LABEL[n.type] !== OLD[n.type]) { n.data = { ...n.data, title: TOOL_LABEL[n.type] }; changed = true; } }
+  { const wa = new Set(nodes.filter((n) => n.type === 'webapp').map((n) => n.id)); const keep = edges.filter((e) => !(wa.has(e.source) && e.sourceHandle === 'receive')); // Web Interface lost its On Submit port: buttons send the inputs
+    if (keep.length !== edges.length) { edges.splice(0, edges.length, ...keep); changed = true; } }
   { const mt = new Set(nodes.filter((n) => n.type === 'mcptool').map((n) => n.id)); const keep = edges.filter((e) => !(mt.has(e.source) && e.sourceHandle === 'fail')); // MCP Tools lost their On Fail port: the caller gets the error
     if (keep.length !== edges.length) { edges.splice(0, edges.length, ...keep); changed = true; } }
   for (const n of nodes) if (n.type === 'sfx' && n.data?.file && upgradeRef(n.data.file) !== n.data.file) { n.data = { ...n.data, file: upgradeRef(n.data.file) }; changed = true; }
@@ -228,6 +230,6 @@ export function migrateGraph(project) {
 
 // ---- Ports (mirror of frontend/src/lib/graph.js)
 // Tool nodes: left "trigger" (in); right "output" (data), "finish" and "fail" (triggers out). Incoming Webhook: right "out:<id>" (data, one per output row) and "receive" (trigger).
-// Start: left "trigger-preview" and "trigger-render".
+// Start: left "trigger-preview", "trigger-bulk" (regenerate ALL previews) and "trigger-render".
 export const TRIGGER_OUT = ['finish', 'fail', 'receive', 'preview', 'render', 'true', 'false']; // 'true' / 'false': the Comparison Operator's ports; 'preview' / 'render': the two ports of the Finish node
 export const isTriggerEdge = (e) => TRIGGER_OUT.includes(e?.sourceHandle) && (e?.targetHandle === 'trigger' || String(e?.targetHandle).startsWith('trigger-'));

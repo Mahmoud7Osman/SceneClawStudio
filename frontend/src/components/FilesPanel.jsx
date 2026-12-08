@@ -11,8 +11,6 @@ import { MdModal } from './Markdown.jsx';
 import MediaPreview from './MediaPreview.jsx';
 import GlbInspector from './GlbInspector.jsx';
 import PresentationViewer, { isDeck } from './PresentationViewer.jsx';
-import ClipsList from './ClipsList.jsx';
-import { PresetsList } from './NodePresets.jsx';
 import { toast } from '../lib/notify.jsx';
 import ImportFromProject from './ImportFromProject.jsx';
 import { useEscLayer } from './Modal.jsx';
@@ -56,18 +54,16 @@ export default function FilesPanel({ projectId, nodes = [], runs, openRun, appen
   // folders: the open folder of each category, the folders that exist, the "new folder" / folder rename editors, the folder under a drag
   const [dirs, setDirs] = useState([]); const [cwdOf, setCwdOf] = useState({}); const cwd = cwdOf[kind] || ''; const setCwd = (p) => { setCwdOf((m) => ({ ...m, [kind]: p })); setSel(null); };
   const [newDir, setNewDir] = useState(null); const [rnDir, setRnDir] = useState(null); const [dropDir, setDropDir] = useState(null);
-  // Global's saved items (node presets, SceneClaw clips, saved templates): not files, but filed into Global's folders by their `folder` field
+  // (Global's saved nodes, groups, clips and templates are managed from the Nodes window, not here)
   const [importing, setImporting] = useState(false); // the Import-from-project dialog
-  const [saved, setSaved] = useState({ presets: null, clips: null }); const [smv, setSmv] = useState(null); // smv: move menu for one saved item
-  const loadSaved = () => Promise.all([api.presets().catch(() => []), api.clips().catch(() => [])]).then(([presets, clips]) => setSaved({ presets, clips }));
   const scopeOf = (k) => (k === 'global' ? 'global' : projectId); const sub = (k) => (k === 'global' ? 'x' : k);
   // load() reads the category shown NOW (not the one of the render that created it) and drops an answer that arrives after the tab changed
   const kindRef = useRef(kind); kindRef.current = kind;
   const load = () => { const k = kindRef.current; return Promise.all([api.files(scopeOf(k), k === 'global' ? '' : k), api.folders(scopeOf(k), k === 'global' ? '' : k)])
     .then(([f, d]) => { if (kindRef.current !== k) return; setFiles(f); const ds = d.map((x) => x.path); setDirs(ds); setCwdOf((m) => (m[k] && !ds.includes(m[k]) ? { ...m, [k]: '' } : m)); }).catch((e) => setErr(e.message)); };
   const loadCounts = () => Promise.all(KINDS.map((k) => api.files(scopeOf(k.id), k.id === 'global' ? '' : k.id).then((l) => [k.id, l.length]).catch(() => [k.id, 0]))).then((e) => setCounts(Object.fromEntries(e)));
-  const refresh = () => { load(); loadCounts(); if (kindRef.current === 'global') loadSaved(); }; // a renamed Global folder takes its saved items along
-  useEffect(() => { load(); setRn(null); setSel(null); setQ(''); setNewDir(null); setRnDir(null); if (kind === 'global') loadSaved(); }, [kind, projectId]);
+  const refresh = () => { load(); loadCounts(); };
+  useEffect(() => { load(); setRn(null); setSel(null); setQ(''); setNewDir(null); setRnDir(null); }, [kind, projectId]);
   useEffect(() => { loadCounts(); }, [projectId]);
   const toolSig = runs.filter((r) => r.kind === 'tool').map((r) => r.id + r.status).join();
   useEffect(() => { refresh(); bumpFiles(); }, [toolSig]);
@@ -126,19 +122,13 @@ export default function FilesPanel({ projectId, nodes = [], runs, openRun, appen
     refresh(); bumpFiles();
   };
   // a drop on a folder (or a breadcrumb): a row dragged from this category moves in, files from the computer upload into it
-  const fileSaved = async (item, folder) => {
-    setSmv(null); setErr('');
-    try { await api.setSavedFolder(item.kind, item.id, folder); await loadSaved(); toast('Moved', `${item.name || 'Item'} → ${folder ? folder.split('/').join(' › ') : 'Global (top)'}`); } catch (e) { setErr(e.message); }
-  };
   const dropOnDir = (e, target) => {
-    const sv = kind === 'global' && e.dataTransfer.getData('application/x-sf-saved');
-    if (sv) { e.preventDefault(); e.stopPropagation(); setDropDir(null); const x = JSON.parse(sv); const it = [...(saved.presets || []).map((p) => ({ ...p, kind: 'preset' })), ...(saved.clips || []).map((c) => ({ ...c, kind: 'clip' }))].find((i) => i.kind === x.kind && i.id === x.id); fileSaved({ ...x, name: it?.name }, target); return; }
     const raw = e.dataTransfer.getData('application/x-sf-file');
     if (raw) { const x = JSON.parse(raw); if (x.from !== kind) return; e.preventDefault(); e.stopPropagation(); setDropDir(null); setDragFile(null); moveInto(x.folder ?? x.name, target); return; }
     if (e.dataTransfer.files.length) { e.preventDefault(); e.stopPropagation(); setDropDir(null); setDrag(false); upload(e.dataTransfer.files, kind, target); }
   };
   const dirDrag = (target) => ({
-    onDragOver: (e) => { const t = e.dataTransfer.types; if (kind === 'global' && t.includes('application/x-sf-saved')) { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'move'; setDropDir(target); return; } if (t.includes('application/x-sf-file') ? !!dragFile && dragFile !== `d:${target}` && !(dragFile.startsWith('d:') && target.startsWith(`${dragFile.slice(2)}/`)) : t.includes('Files')) { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = t.includes('Files') ? 'copy' : 'move'; setDropDir(target); } },
+    onDragOver: (e) => { const t = e.dataTransfer.types; if (t.includes('application/x-sf-file') ? !!dragFile && dragFile !== `d:${target}` && !(dragFile.startsWith('d:') && target.startsWith(`${dragFile.slice(2)}/`)) : t.includes('Files')) { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = t.includes('Files') ? 'copy' : 'move'; setDropDir(target); } },
     onDragLeave: () => setDropDir((d) => (d === target ? null : d)), onDrop: (e) => dropOnDir(e, target),
   });
 
@@ -155,9 +145,8 @@ export default function FilesPanel({ projectId, nodes = [], runs, openRun, appen
     catch (e) { setErr(e.message); }
   };
   const openMove = (e, f, folder = false) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setMv((m) => (m?.name === f.name ? null : { name: f.name, folder, x: Math.max(8, Math.min(r.right - 210, window.innerWidth - 220)), y: Math.min(r.bottom + 4, window.innerHeight - 320) })); };
-  useEffect(() => { if (!smv) return undefined; const close = () => setSmv(null); window.addEventListener('mousedown', close); return () => window.removeEventListener('mousedown', close); }, [smv]);
   useEffect(() => { if (!mv) return undefined; const close = () => setMv(null); window.addEventListener('mousedown', close); return () => window.removeEventListener('mousedown', close); }, [mv]);
-  useEscLayer(() => setSmv(null), !!smv); useEscLayer(() => setMv(null), !!mv); // Esc closes the menu only, not the Files window under it
+  useEscLayer(() => setMv(null), !!mv); // Esc closes the menu only, not the Files window under it
 
   // ---- rename (media only) ----
   const startRename = async (f) => {
@@ -264,20 +253,7 @@ export default function FilesPanel({ projectId, nodes = [], runs, openRun, appen
               <button className="fe-ghead" onClick={() => toggle(g.id, g.files.length)} aria-expanded={!shut}><Icon name="chevron" size={11} className={`fe-caret ${shut ? '' : 'open'}`} /><Icon name={g.icon} size={14} /><span>{g.label}</span><em>{g.files.length}</em></button>
               {!shut && <ul className="fx-list fe-list">{g.files.map((f) => row(f, g))}</ul>}
             </section>); })}
-          {!groups.length && !shownDirs.length && newDir === null && !(kind === 'global' && cwd && [...(saved.presets || []), ...(saved.clips || [])].some((i) => i.folder === cwd)) && <div className="fx-empty fe-empty">{q ? <>No results for “{q}”.</> : <>This folder is empty.<br /><span className="small">Drop files here, use Upload, or make a New folder.</span></>}</div>}
-          {kind === 'global' && !q && (() => {
-            const here = (i) => ((i.folder && dirs.includes(i.folder)) ? i.folder : '') === cwd; // a folder that no longer exists = top level
-            const ps = (saved.presets || []).filter(here); const cs = (saved.clips || []).filter((c) => !c.template && here(c)); const ts = (saved.clips || []).filter((c) => c.template && here(c));
-            const openMove = (e, item) => { const r = e.currentTarget.getBoundingClientRect(); setSmv((m) => (m?.id === item.id ? null : { ...item, x: Math.max(8, Math.min(r.right - 210, window.innerWidth - 220)), y: Math.min(r.bottom + 4, window.innerHeight - 320) })); };
-            const common = { projectId, onChanged: loadSaved, onMove: openMove };
-            const sec = (show, icon, title, note, list) => show && <section className="fe-group"><div className="fe-ghead static"><Icon name={icon} size={14} /><span>{title}</span></div>{!cwd && <div className="muted small fe-note">{note}</div>}{list}</section>;
-            if (!saved.presets || !saved.clips) return null;
-            return (<>
-              {sec(!cwd || cs.length > 0, 'film', 'SceneClaw clips', 'Scenes saved from nodes (not rendered). Click one to add it to this project’s timeline. Drag one onto a folder to file it there.', <ClipsList {...common} items={cs} onPick={onAddClip} />)}
-              {sec(!cwd || ps.length > 0, 'archive', 'Node presets', 'Nodes saved with a right-click → Save to Global (settings only, never media). Click one to add it to this project. Drag one onto a folder to file it there.', <PresetsList {...common} items={ps} onPick={onAddPreset} />)}
-              {sec(!cwd || ts.length > 0, 'puzzle', 'Templates', 'Templates saved from Template nodes. Add one from Nodes → Sub-nodes → Saved template. Drag one onto a folder to file it there.', <ClipsList {...common} kind="templates" items={ts} />)}
-            </>);
-          })()}
+          {!groups.length && !shownDirs.length && newDir === null && <div className="fx-empty fe-empty">{q ? <>No results for “{q}”.</> : <>This folder is empty.<br /><span className="small">Drop files here, use Upload, or make a New folder.</span></>}</div>}
         </div>
       </main>
     </div>
@@ -288,10 +264,6 @@ export default function FilesPanel({ projectId, nodes = [], runs, openRun, appen
       {!mv.folder && moveTargets(mv.name, kind).map((id) => { const k = KINDS.find((x) => x.id === id); return <button key={id} onClick={() => doMove(mv.name, kind, id)}><Icon name={k.icon} size={14} /><span>{k.label}</span><em>{k.hint}</em></button>; })}
       {(() => { const here = parentOf(mv.name); const opts = ['', ...[...dirs].sort(natural)].filter((d) => d !== here && d !== mv.name && !(mv.folder && d.startsWith(`${mv.name}/`)));
         return opts.length > 0 && <><div className="fe-movehead fe-movesub">A folder in {cur.label}</div><div className="fe-movedirs">{opts.map((d) => <button key={d || '.'} onClick={() => { setMv(null); moveInto(mv.name, d); }}><Icon name="folder" size={14} /><span title={d || cur.label}>{d ? d.split('/').join(' › ') : `${cur.label} (top)`}</span></button>)}</div></>; })()}
-    </div>, document.body)}
-    {smv && createPortal(<div className="fe-movemenu" style={{ left: smv.x, top: smv.y }} onMouseDown={(e) => e.stopPropagation()}><div className="fe-movehead">Move “{smv.name.length > 26 ? `${smv.name.slice(0, 24)}…` : smv.name}” to</div>
-      {(() => { const opts = ['', ...[...dirs].sort(natural)].filter((d) => d !== (dirs.includes(smv.folder) ? smv.folder : ''));
-        return opts.length ? <div className="fe-movedirs">{opts.map((d) => <button key={d || '.'} onClick={() => fileSaved(smv, d)}><Icon name="folder" size={14} /><span title={d || 'Global'}>{d ? d.split('/').join(' › ') : 'Global (top)'}</span></button>)}</div> : <div className="muted small" style={{ padding: 8 }}>Make a folder in Global first.</div>; })()}
     </div>, document.body)}
     {importing && <ImportFromProject projectId={projectId} startKind={kind} onDone={refresh} onClose={() => setImporting(false)} />}
     {pv && <MediaPreview {...pv} onClose={() => setPv(null)} />}

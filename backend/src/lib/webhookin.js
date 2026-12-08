@@ -15,11 +15,12 @@ import { targetOf, specOf, checkValue, applyValue } from './fieldtargets.js';
 import { mutate, fire, note } from './engine.js';
 import { logEvent } from './log.js';
 import { handleMessage } from './mcpserver.js';
+import { mountWebapp } from './webapp.js';
 import { receiveUpload } from './mcpfiles.js';
 import { latestVideo } from './placeholders.js';
 
-import { DEFAULTS, MAX_BYTES, webhookConfig, tokenFor, existingToken, videoLinkKey, baseUrl } from './hookcfg.js';
-export { DEFAULTS, webhookConfig, tokenFor, baseUrl };
+import { DEFAULTS, MAX_BYTES, webhookConfig, tokenFor, existingToken, videoLinkKey, baseUrl, directUrl } from './hookcfg.js';
+export { DEFAULTS, webhookConfig, tokenFor, baseUrl, directUrl };
 
 // ---- JSON paths: a.b[0].c
 const toks = (p) => String(p || '').replace(/\[(\d+)\]/g, '.$1').split('.').map((s) => s.trim()).filter(Boolean);
@@ -34,8 +35,12 @@ const setPath = (obj, p, v) => {
 
 // ---- the node's outputs and what each is wired to (a sub-node's input, or a tool option: fieldtargets.js)
 // output.valueMode: 'upload' (default: base64 file) | 'pick' (choose an existing file, a Literal) — only for file sub-nodes
+// A Web Interface node is a webhook whose fields are its inputs: the JSON path of an input is its id (a file's type travels as "<id>__type").
+const listOf = (node) => (node.type === 'webapp'
+  ? (Array.isArray(node.data?.inputs) ? node.data.inputs : []).filter((i) => i?.id).map((i) => ({ ...i, path: i.id, valueMode: i.fileMode === 'pick' ? 'pick' : 'upload', typeMode: 'path', typePath: `${i.id}__type` }))
+  : node.data?.outputs || []);
 export function outputsOf(project, node) {
-  return (node.data?.outputs || []).map((o) => {
+  return listOf(node).map((o) => {
     const t = targetOf(project, node.id, `out:${o.id}`);
     return { ...o, t, target: t ? t.node : null, fmt: t?.kind === 'input' ? t.fmt : null, opt: t?.kind === 'option' ? t.opt : null };
   });
@@ -111,7 +116,7 @@ async function validate(project, node, body) {
 export async function receive(pid, nodeId, body) {
   const key = `${pid}/${nodeId}`; let project, node;
   try { project = getProject(pid); } catch { return { status: 404, body: { ok: false, error: 'project not found' } }; }
-  node = project.nodes.find((n) => n.id === nodeId && n.type === 'inwebhook');
+  node = project.nodes.find((n) => n.id === nodeId && (n.type === 'inwebhook' || n.type === 'webapp'));
   if (!node) return { status: 404, body: { ok: false, error: 'webhook node not found' } };
   if (body === null || typeof body !== 'object' || Array.isArray(body)) { addLog(key, { ok: false, status: 400, summary: 'body is not a JSON object' }); return { status: 400, body: { ok: false, error: 'the body must be a JSON object' } }; }
   const { ops, errors } = await validate(project, node, body);
@@ -126,7 +131,7 @@ export async function receive(pid, nodeId, body) {
       applyValue(t, op.spec, op.o.opt || op.o.fmt, op.value, op.o.listMode); touch(t.id);
     }
   });
-  const title = node.data?.title || 'Incoming Webhook';
+  const title = node.data?.title || (node.type === 'webapp' ? 'Web Interface' : 'Incoming Webhook');
   note(pid, `${title} received a request`, `${ops.length} output${ops.length === 1 ? '' : 's'} delivered.`);
   addLog(key, { ok: true, status: 200, summary: `${ops.length} output${ops.length === 1 ? '' : 's'} delivered`, delivered: ops.map((o) => o.o.name || o.o.id) });
   fire(pid, nodeId, 'receive', [nodeId]);
@@ -139,7 +144,7 @@ let server;
 export function startListener() {
   const c = webhookConfig(); const app = express();
   const auth = (q, res, next) => {
-    const t = (q.headers.authorization || '').replace(/^Bearer\s+/i, '') || q.headers['x-webhook-token'] || q.query.token;
+    const t = (q.headers.authorization || '').replace(/^Bearer\s+/i, '') || q.headers['x-webhook-token'] || q.query.reverse_proxy || q.query.token; // ?reverse_proxy= (the old ?token= still works)
     const want = existingToken(q.params.project, q.params.node); // never created here: unknown ids cannot grow the token file
     if (!want || !sameToken(t, want)) return res.status(401).json({ ok: false, error: 'missing or wrong token (Authorization: Bearer <token>)' });
     next();
@@ -169,7 +174,7 @@ export function startListener() {
   // videoLinkKey: what the link carries, so a shared link cannot call tools) or by that node's own token in an Authorization header
   app.get('/mcp-files/:project/video', (q, res) => {
     let p; try { p = getProject(q.params.project); } catch { return res.status(404).json({ ok: false, error: 'not found' }); }
-    const bearer = (q.headers.authorization || '').replace(/^Bearer\s+/i, ''); const key = String(q.query.token || '');
+    const bearer = (q.headers.authorization || '').replace(/^Bearer\s+/i, ''); const key = String(q.query.reverse_proxy || q.query.token || '');
     const opens = (n) => { const nt = existingToken(p.id, n.id); return !!nt && ((bearer && sameToken(bearer, nt)) || (key && sameToken(key, videoLinkKey(nt)))); };
     if (!p.nodes.some((n) => n.type === 'mcpserver' && n.data?.enabled !== false && opens(n))) return res.status(401).json({ ok: false, error: 'missing or wrong token' });
     const v = latestVideo(p.id); if (!v) return res.status(404).json({ ok: false, error: 'no rendered video yet' });
@@ -179,6 +184,8 @@ export function startListener() {
   app.get('/hooks/:project/:node/openapi.json', auth, async (q, res) => { try { const d = await docOf(q); if (!d) return res.status(404).json({ ok: false, error: 'not found' }); res.json(d.openapi); } catch { res.status(404).json({ ok: false, error: 'not found' }); } });
   app.get('/hooks/:project/:node/schema', auth, async (q, res) => { try { const d = await docOf(q); if (!d) return res.status(404).json({ ok: false, error: 'not found' }); res.json(d.schema); } catch { res.status(404).json({ ok: false, error: 'not found' }); } });
   app.post('/hooks/:project/:node', auth, express.json({ limit: Math.ceil(MAX_BYTES * 4 / 3) + 1048576 }), async (q, res) => { try { const r = await receive(q.params.project, q.params.node, q.body); res.status(r.status).json(r.body); } catch (e) { res.status(500).json({ ok: false, error: e.message }); } });
+  // Web Interface nodes: the page and its API (webapp.js). Behind the same token check; the page is reached through the frontend port's proxy too.
+  mountWebapp(app, { auth, receive, json: express.json({ limit: Math.ceil(MAX_BYTES * 4 / 3) + 1048576 }) });
   app.use((err, q, res, _n) => (q.path.startsWith('/mcp/') ? res.status(err.status || 400).json({ jsonrpc: '2.0', id: null, error: { code: err.type === 'entity.parse.failed' ? -32700 : -32600, message: err.type === 'entity.parse.failed' ? 'Parse error: the body is not valid JSON' : err.message } }) : res.status(err.status || 400).json({ ok: false, error: err.type === 'entity.parse.failed' ? 'the body is not valid JSON' : err.message })));
   const s = http.createServer(app); server = s;
   // resolves with null once listening, or with the error message (port in use, bad host…)

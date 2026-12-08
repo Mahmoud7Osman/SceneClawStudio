@@ -15,6 +15,7 @@ import { expectedMs } from '../progress.js';
 // params: { scope: 'all' | <nodeId>, agents?: [ids] (default: all enabled, by stage), skipUnchanged, feedback?,
 //           framePath?, frameNote?, anyModel? (whole-video fixes: a reference frame for every scene agent, any FRAME_MODELS model)
 //           render: 'full' | 'preview' | 'none', draft?: bool, concurrency?: 1..8, models?: {agentId: model}, efforts?: {agentId: effort} }
+const EFFORT_IDS = ['low', 'medium', 'high', 'xhigh', 'max'];
 export default async function pipeline({ projectId, params, emit, child, signal }) {
   const project = getProject(projectId);
   if (!params.scope || params.scope === 'all') {
@@ -31,6 +32,10 @@ export default async function pipeline({ projectId, params, emit, child, signal 
   if (start) for (let cur = start.id; cur && !onTimeline.has(cur); cur = mainEdges(project).find((e) => e.source === cur)?.target) onTimeline.add(cur);
   nodes = single ? nodes.filter((n) => n.id === params.scope) : nodes.filter((n) => (!start || onTimeline.has(n.id)) && needsGeneration(project, n)); // prompt-less nodes stay plain
   if (!nodes.length) throw new Error('Nothing to generate: no video node has a prompt. Attach a Prompt node to a video node, or to Start to share it with every node.');
+  // the Start node's own choices (its Model / Effort ports): used when the run does not name one (a trigger-started preview)
+  const startData = start?.data || {}; const fromStart = (prefix, ok) => Object.fromEntries(Object.entries(startData).filter(([k, v]) => k.startsWith(prefix) && v && ok(k.slice(prefix.length), v)).map(([k, v]) => [k.slice(prefix.length), v]));
+  const models = { ...fromStart('agentModel_', (id, v) => listAgents().find((a) => a.id === id)?.models.some((m) => m.id === v)), ...(params.models || {}) };
+  const efforts = { ...fromStart('agentEffort_', (_id, v) => EFFORT_IDS.includes(v)), ...(params.efforts || {}) };
   const renderStep = params.render !== 'none';
   let completed = 0; const failures = []; const rerun = new Set(); const failed = new Set();
   // Progress is a WEIGHTED estimate, not "steps done / steps": each step weighs what it usually takes (a Remotion agent run is several times a design run),
@@ -74,9 +79,9 @@ export default async function pipeline({ projectId, params, emit, child, signal 
         if (!stale(n, a)) { emit({ type: 'log', text: `skip ${a.id} · ${title} (unchanged)` }); completed++; tick(`skipped ${a.id} · ${title}`); continue; }
         const key = `${n.id}|${a.id}`; const w = wAgent.get(a.id) || 90_000; addTask(key, w); running.set(key, { w, frac: 0, label: `${a.name} · ${title}` }); report(`${a.name} · ${title}`);
         emit({ type: 'log', text: `${a.name} · ${title}` });
-        const r = await child({ kind: 'agent', agent: a.id, model: params.models?.[a.id], node: n.id, label: single ? a.name : `${a.name} · ${title}`,
+        const r = await child({ kind: 'agent', agent: a.id, model: models[a.id], node: n.id, label: single ? a.name : `${a.name} · ${title}`,
           onProgress: (e) => { const r = running.get(key); if (r) { r.frac = Math.min(1, e.value || 0); r.label = `${a.name} · ${title} — ${e.label}`; report(); } },
-          params: { agent: a.id, model: params.models?.[a.id], effort: params.efforts?.[a.id], node: n.id, feedback: a.producesScene ? params.feedback : undefined, feedbackAt: a.producesScene ? params.feedbackAt : undefined, includeFrame: a.producesScene ? !!params.includeFrame : undefined,
+          params: { agent: a.id, model: models[a.id], effort: efforts[a.id], node: n.id, feedback: a.producesScene ? params.feedback : undefined, feedbackAt: a.producesScene ? params.feedbackAt : undefined, includeFrame: a.producesScene ? !!params.includeFrame : undefined,
             ...(a.producesScene && params.framePath ? { framePath: params.framePath, frameNote: params.frameNote } : {}), ...(params.anyModel ? { anyModel: true } : {}) } });
         running.delete(key); doneW += w; completed++; tick(`${a.id} · ${title}`);
         if (r.status !== 'done') { failed.add(n.id); failures.push(`${a.name} on "${title}": ${r.error || r.status}`); emit({ type: 'log', text: `${a.id} · ${title}: ${r.error || r.status}` }); }

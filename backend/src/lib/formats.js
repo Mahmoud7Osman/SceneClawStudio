@@ -7,6 +7,9 @@
 //                ref:true   (single file) data.<field> holds 'dir/name' instead of a bare name (the Background Track node)
 //                pick       where the "choose an existing file" Literal looks: project folders, and 'global' (the Global library). Values are what the
 //                           node stores ('assets/logo.png', 'global/song.mp3', or a bare name for Media / Transcript). See fieldtargets.js.
+import { getAgent, listAgents } from './agents.js';
+import { isVideo } from './graph.js';
+import { nodeEngine, agentEngine } from './engines.js';
 export const INPUT_FORMATS = {
   prompt: { label: 'Prompt', kind: 'text', field: 'text', hint: 'Instruction text for the agents' },
   context: { label: 'Context', kind: 'text', field: 'text', also: { urls: '', images: [] }, hint: 'Background text' },
@@ -47,7 +50,24 @@ export const TOOL_OPTIONS = {
   templategen: [{ key: 'durationSec', label: 'Duration (s)', kind: 'number', min: 1, max: 60, field: 'durationSec', hint: 'Length of the example in seconds (ignored when Static)' },
     { key: 'static', label: 'Static', kind: 'boolean', field: 'static', hint: 'Make a static template: the base visual look only (no animation, no duration)' }],
 };
-export const optionOf = (toolType, key) => (TOOL_OPTIONS[toolType] || []).find((o) => o.key === key);
+// Start node: per AGENT, a Model and an Effort choice ("model:<agentId>" / "effort:<agentId>", ports "opt:model:<agentId>" ...). A trigger-started
+// preview (Start → Preview / Bulk Preview) uses them (executors/pipeline.js). An agent that writes scenes for an engine the project does not use
+// (Manim, ThreeD) has no port while no node of that engine exists. Values are stored flat on the Start node: agentModel_<id> / agentEffort_<id>.
+export const agentShown = (project, a) => !a.producesScene || agentEngine(a) === 'remotion' || !project || (project.nodes || []).some((n) => isVideo(n) && nodeEngine(n) === agentEngine(a)); // Remotion is the default engine: always there
+export const START_RATIOS = ['source', '16:9', '9:16', '1:1', '4:5', '4:3', '21:9']; // "source" = follow the first video (stored as no ratio)
+const startOption = (key) => {
+  if (key === 'ratio') return { key, label: 'Aspect ratio', kind: 'enum', source: 'ratios', field: 'ratio', hint: 'Shape of the whole video ("source" = the first video\'s own shape). Applies to the live preview and every render' };
+  const m = /^(model|effort):(.+)$/.exec(String(key)); const a = m && getAgent(m[2]); if (!a) return undefined;
+  const who = a.name.replace(/ Agent$/i, '');
+  return m[1] === 'model'
+    ? { key, label: `${who} · Model`, kind: 'enum', source: `models:${a.id}`, field: `agentModel_${a.id}`, agent: a.id, hint: `Claude model the ${a.name} uses when a trigger starts the preview` }
+    : { key, label: `${who} · Effort`, kind: 'enum', source: 'efforts', field: `agentEffort_${a.id}`, agent: a.id, hint: `Reasoning effort of the ${a.name} when a trigger starts the preview` };
+};
+export const startOptions = (project) => [startOption('ratio'), ...listAgents().filter((a) => agentShown(project, a)).flatMap((a) => [startOption(`model:${a.id}`), startOption(`effort:${a.id}`)])];
+export const optionOf = (toolType, key, project) => {
+  if (toolType === 'start') { const o = startOption(key); return o && (o.key === 'ratio' || !project || agentShown(project, getAgent(o.agent))) ? o : undefined; }
+  return (TOOL_OPTIONS[toolType] || []).find((o) => o.key === key);
+};
 
 // "image/png" -> "png" (senders often have a MIME type, not an extension)
 const MIME = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg', 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/wave': 'wav', 'audio/vnd.wave': 'wav', 'audio/aac': 'aac', 'audio/opus': 'opus', 'audio/x-m4a': 'm4a', 'audio/mp4': 'm4a', 'audio/ogg': 'ogg', 'audio/flac': 'flac', 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm', 'video/x-matroska': 'mkv', 'model/gltf-binary': 'glb', 'application/pdf': 'pdf', 'application/json': 'json', 'text/plain': 'txt', 'text/markdown': 'md', 'application/x-subrip': 'srt', 'text/vtt': 'vtt', 'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx', 'application/vnd.ms-powerpoint': 'ppt', 'application/vnd.oasis.opendocument.presentation': 'odp', 'application/vnd.apple.keynote': 'key' };

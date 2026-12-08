@@ -118,7 +118,7 @@ export async function sendOut({ projectId, cfg, ctx, signal, log = () => {} }) {
     if (signal?.aborted) throw new Error('cancelled');
     if (attempt) { log(`Retry ${attempt} of ${cfg.retries} in ${2 * attempt}s…`); await new Promise((r) => setTimeout(r, 2000 * attempt)); }
     const req = await buildRequest(projectId, cfg, ctx, { log: attempt ? () => {} : log }); // build errors (bad template, no video) cannot be fixed by retrying: they throw out
-    if (!attempt) { log(`${req.method} ${req.url} · ${cfg.body}${req.files.length ? ` · file part ${req.files.join(', ')}` : ''}`); if (Object.keys(req.headers).length) log(`Headers: ${Object.keys(req.headers).join(', ')}`); if (cfg.body === 'json') { const b = req.shown.replace(/([?&]token=)[^&"\s\\]+/g, '$1…'); log(`Body: ${b.slice(0, 400)}${b.length > 400 ? '…' : ''}`); } } // link keys ($$video_url$$) stay out of the run log
+    if (!attempt) { log(`${req.method} ${req.url} · ${cfg.body}${req.files.length ? ` · file part ${req.files.join(', ')}` : ''}`); if (Object.keys(req.headers).length) log(`Headers: ${Object.keys(req.headers).join(', ')}`); if (cfg.body === 'json') { const b = req.shown.replace(/([?&](?:token|reverse_proxy)=)[^&"\s\\]+/g, '$1…'); log(`Body: ${b.slice(0, 400)}${b.length > 400 ? '…' : ''}`); } } // link keys ($$video_url$$) stay out of the run log
     try {
       const res = await fetch(req.url, { method: req.method, headers: req.headers, body: await req.body, redirect: 'manual', signal: AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(cfg.timeoutSec * 1000)]) });
       const snippet = (await res.text().catch(() => '')).replace(/\s+/g, ' ').trim().slice(0, 500);

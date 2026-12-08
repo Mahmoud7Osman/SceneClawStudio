@@ -1,12 +1,12 @@
 // Mirror of backend/src/lib/graph.js — keep the two in sync.
 export const MAIN_TYPES = ['start', 'finish', 'video', 'transition', 'scene'];
 export const ATTACH_TYPES = ['prompt', 'examples', 'assets', 'skill', 'context', 'music', 'sfx', 'media', 'transcript', 'brand', 'template', 'mcptool'];
-export const TOOL_TYPES = ['setvalue', 'randomnumber', 'framepuller', 'base64enc', 'base64dec', 'scriptwriter', 'voicebox', 'transcribe', 'research', 'autocut', 'webcontext', 'pptx', 'pptemplate', 'recorder', 'templategen', 'glbmaker', 'inwebhook', 'outwebhook', 'mediasplit', 'mediamerge', 'mediainject', 'transcriptsplit', 'shellcmd', 'delay', 'startup', 'variable', 'compare', 'arithmetic', 'mcpserver', 'chromakey', 'previewscreen'];
+export const TOOL_TYPES = ['setvalue', 'randomnumber', 'framepuller', 'base64enc', 'base64dec', 'scriptwriter', 'voicebox', 'transcribe', 'research', 'autocut', 'webcontext', 'pptx', 'pptemplate', 'recorder', 'templategen', 'glbmaker', 'inwebhook', 'webapp', 'outwebhook', 'mediasplit', 'mediamerge', 'mediainject', 'transcriptsplit', 'shellcmd', 'delay', 'startup', 'variable', 'compare', 'arithmetic', 'mcpserver', 'chromakey', 'previewscreen'];
 // ToolBox nodes where Claude does the work: the "Agents" section, badge "Agent" (mirror of backend/src/lib/graph.js)
 export const AGENT_TYPES = ['scriptwriter', 'research', 'webcontext', 'templategen', 'glbmaker', 'autocut', 'transcriptsplit', 'mediainject'];
 export const isAgentTool = (n) => AGENT_TYPES.includes(n?.type ?? n);
-export const TOOL_LABEL = { setvalue: 'Set Value', randomnumber: 'Random Number', framepuller: 'Single-Frame Puller', base64enc: 'Base64 Encoder', base64dec: 'Base64 Decoder', chromakey: 'Chroma Key', previewscreen: 'Preview Screen', scriptwriter: 'Script Writer Agent', voicebox: 'VoiceBox', transcribe: 'Transcribe', research: 'Research Agent', autocut: 'Autocut Agent', webcontext: 'Web Context Agent', pptx: 'Presentation Parser → Video Nodes', pptemplate: 'Presentation as Template', recorder: 'Recorder', templategen: 'Template Generator Agent', glbmaker: 'GLB Agent', inwebhook: 'Incoming Webhook', outwebhook: 'Outgoing Webhook', mediasplit: 'Media Splitter', mediamerge: 'Media Merger', mediainject: 'Media Injector Agent', transcriptsplit: 'Transcript Splitter Agent', shellcmd: 'Run Shell Command', delay: 'Delay', startup: 'Startup Trigger', variable: 'Variable', compare: 'Comparison Operator', arithmetic: 'Arithmetic Operator', mcpserver: 'MCP Server' };
-export const TOOL_ICON = { setvalue: 'pen', randomnumber: 'swap', framepuller: 'image', base64enc: 'file', base64dec: 'file', chromakey: 'palette', previewscreen: 'media', mediainject: 'timer', arithmetic: 'plus', scriptwriter: 'pen', voicebox: 'volume', transcribe: 'transcript', research: 'search', autocut: 'scissors', webcontext: 'globe', pptx: 'chart', pptemplate: 'palette', recorder: 'record', templategen: 'flask', glbmaker: 'cube', inwebhook: 'inbox', outwebhook: 'upload', mediasplit: 'scissors', mediamerge: 'link', transcriptsplit: 'scissors', shellcmd: 'terminal', delay: 'timer', startup: 'spark', variable: 'box', compare: 'swap', mcpserver: 'plug' };
+export const TOOL_LABEL = { setvalue: 'Set Value', randomnumber: 'Random Number', framepuller: 'Single-Frame Puller', base64enc: 'Base64 Encoder', base64dec: 'Base64 Decoder', chromakey: 'Chroma Key', previewscreen: 'Preview Screen', scriptwriter: 'Script Writer Agent', voicebox: 'VoiceBox', transcribe: 'Transcribe', research: 'Research Agent', autocut: 'Autocut Agent', webcontext: 'Web Context Agent', pptx: 'Presentation Parser → Video Nodes', pptemplate: 'Presentation as Template', recorder: 'Recorder', templategen: 'Template Generator Agent', glbmaker: 'GLB Agent', inwebhook: 'Incoming Webhook', webapp: 'Web Interface', outwebhook: 'Outgoing Webhook', mediasplit: 'Media Splitter', mediamerge: 'Media Merger', mediainject: 'Media Injector Agent', transcriptsplit: 'Transcript Splitter Agent', shellcmd: 'Run Shell Command', delay: 'Delay', startup: 'Startup Trigger', variable: 'Variable', compare: 'Comparison Operator', arithmetic: 'Arithmetic Operator', mcpserver: 'MCP Server' };
+export const TOOL_ICON = { setvalue: 'pen', randomnumber: 'swap', framepuller: 'image', base64enc: 'file', base64dec: 'file', chromakey: 'palette', previewscreen: 'media', mediainject: 'timer', arithmetic: 'plus', scriptwriter: 'pen', voicebox: 'volume', transcribe: 'transcript', research: 'search', autocut: 'scissors', webcontext: 'globe', pptx: 'chart', pptemplate: 'palette', recorder: 'record', templategen: 'flask', glbmaker: 'cube', inwebhook: 'inbox', webapp: 'globe', outwebhook: 'upload', mediasplit: 'scissors', mediamerge: 'link', transcriptsplit: 'scissors', shellcmd: 'terminal', delay: 'timer', startup: 'spark', variable: 'box', compare: 'swap', mcpserver: 'plug' };
 export const isMain = (n) => MAIN_TYPES.includes(n?.type);
 export const isTool = (n) => TOOL_TYPES.includes(n?.type);
 export const isAttachment = (n) => ATTACH_TYPES.includes(n?.type);
@@ -165,10 +165,10 @@ export const outputTargets = (nodes, edges, toolId, type) => { const ids = new S
 
 // ---- Ports (mirror of backend/src/lib/graph.js)
 // Tool nodes: left "trigger" (in); right "output" (data), "finish" and "fail" (triggers out). Incoming Webhook: right "out:<id>" (one data port per output row) and "receive" (trigger).
-// Start: left "trigger-preview" and "trigger-render".
-export const NO_TRIGGER_TOOLS = ['previewscreen', 'recorder', 'inwebhook', 'mcpserver', 'startup', 'variable']; // no Trigger input (a recording needs a person; the webhook is started from outside)
+// Start: left "trigger-preview", "trigger-bulk" (regenerate ALL previews) and "trigger-render".
+export const NO_TRIGGER_TOOLS = ['previewscreen', 'recorder', 'inwebhook', 'webapp', 'mcpserver', 'startup', 'variable']; // no Trigger input (a recording needs a person; the webhook is started from outside)
 export const hasTriggerIn = (n) => isTool(n) && !NO_TRIGGER_TOOLS.includes(n.type);
-export const hasFinishOut = (n) => isTool(n) && n.type !== 'previewscreen' && n.type !== 'recorder' && n.type !== 'inwebhook' && n.type !== 'mcpserver' && n.type !== 'variable';
+export const hasFinishOut = (n) => isTool(n) && n.type !== 'previewscreen' && n.type !== 'recorder' && n.type !== 'inwebhook' && n.type !== 'webapp' && n.type !== 'mcpserver' && n.type !== 'variable';
 export const isTriggerSource = (c) => ['finish', 'fail', 'receive', 'preview', 'render', 'true', 'false'].includes(c.sourceHandle); // true / false: the Comparison Operator; preview / render: the Finish node's ports
 // What a sub-node can receive from a webhook (served by the backend: formats.js is the single source; this is the fallback until it loads)
 export let webhookFormats = { prompt: { kind: 'text' }, context: { kind: 'text' }, template: { kind: 'text' }, examples: { kind: 'file' }, assets: { kind: 'file' }, skill: { kind: 'file' }, media: { kind: 'file' }, transcript: { kind: 'file' }, music: { kind: 'file' }, pptx: { kind: 'file', toolOnly: true }, pptemplate: { kind: 'file', toolOnly: true } };
@@ -188,7 +188,19 @@ export let toolOptions = {
 export const setToolOptions = (o) => { toolOptions = o || toolOptions; };
 export const OPT_PREFIX = 'opt:';
 export const isOptionHandle = (h) => String(h || '').startsWith(OPT_PREFIX);
-export const optionOf = (type, handle) => (toolOptions[type] || []).find((o) => `${OPT_PREFIX}${o.key}` === handle);
+// Start node: a Model and an Effort choice for every agent that applies to this project (backend formats.js startOptions is the same rule).
+// Manim / ThreeD agents only appear while a node of that engine exists.
+export let agentList = [];
+export const setAgentList = (a) => { agentList = a || []; };
+const agentUsed = (a, nodes) => !a.producesScene || !['manim', 'three'].includes(a.engine) || nodes.some((n) => (n.type === 'video' || n.type === 'scene') && n.data?.engine === a.engine);
+const startOpt = (key) => {
+  if (key === 'ratio') return { key, label: 'Aspect ratio', kind: 'enum', source: 'ratios', what: 'ratio' };
+  const m = /^(model|effort):(.+)$/.exec(String(key)); const a = m && agentList.find((x) => x.id === m[2]); if (!a) return undefined;
+  const who = a.name.replace(/ Agent$/i, '');
+  return { key, label: `${who} · ${m[1] === 'model' ? 'Model' : 'Effort'}`, kind: 'enum', source: m[1] === 'model' ? `models:${a.id}` : 'efforts', agent: a.id, what: m[1] };
+};
+export const startAgentOptions = (nodes) => [startOpt('ratio'), ...agentList.filter((a) => agentUsed(a, nodes)).flatMap((a) => [startOpt(`model:${a.id}`), startOpt(`effort:${a.id}`)])];
+export const optionOf = (type, handle) => (type === 'start' ? (String(handle).startsWith(OPT_PREFIX) ? startOpt(String(handle).slice(OPT_PREFIX.length)) : undefined) : (toolOptions[type] || []).find((o) => `${OPT_PREFIX}${o.key}` === handle));
 // ---- Variable: text, number, boolean, choice (a list) or file. Wiring its "give" port into a typed input LOCKS its type to that input.
 export const VAR_TYPES = ['text', 'number', 'boolean', 'choice', 'file'];
 export const VAR_LABEL = { text: 'Text', number: 'Number', boolean: 'True / False', choice: 'Choice', file: 'File' };
@@ -231,3 +243,4 @@ export function wireTarget(nodes, edges, sourceId, handle) {
   if (n.type === 'mediasplit' && String(e.targetHandle).startsWith('in:')) { const s = (n.data?.splits || []).find((x) => `in:${x.id}` === e.targetHandle); return s ? { node: n, kind: 'text', label: `${nodeTitle(n)} → ${s.name || 'split'}` } : null; }
   return webhookFormats[n.type] ? { node: n, kind: webhookFormats[n.type].kind, label: nodeTitle(n) } : null;
 }
+export const START_TRIGGERS = ['trigger-preview', 'trigger-bulk', 'trigger-render']; // the target ports of the Start node

@@ -12,10 +12,12 @@
 # Network exposure: the editor API has no login (it can run Claude with edit rights and shell commands), so the backend listens on the
 # container's own 127.0.0.1 and is reached only through the frontend's proxy; publish 9898 on 127.0.0.1 as above, never as -p 9898:9898
 # (that opens the editor to your LAN), and don't attach the container to networks with containers you don't trust.
-# Incoming Webhooks / MCP Server nodes (token-protected) listen on 0.0.0.0:9897 inside the container; to use them add
-#     -p 127.0.0.1:9897:9897      (or another host address if outside callers must reach it)
-# and, when callers reach it under another address (a LAN IP, a tunnel), set WEBHOOK_PUBLIC_URL in .env so the API docs and
-# $$video_url$$ links use that address instead of http://localhost:9897.
+# Incoming Webhooks / MCP Server nodes (token-protected, and every future HTTP-serving node) are reached THROUGH port 9898 by default: the frontend
+# forwards /hooks, /mcp, /mcp-files, /mcp-upload and /webapp (the Web Application node's page + API) to the listener inside the container
+# (frontend/hook-proxy.js), so the docs and $$video_url$$ links show http://localhost:9898/hooks/<project>/<node>. The listener's host/port can be changed in the editor; the proxy follows.
+# Those paths accept ANY host name (an ngrok / Cloudflare tunnel, your own domain, an IP): the node token is their protection. Behind a tunnel or
+# domain, set WEBHOOK_PUBLIC_URL in .env so the docs / links show it. The editor page and /api stay limited to localhost and IP addresses; to open the
+# editor itself under a domain, add it to ALLOWED_HOSTS. Publishing the listener port too (-p 127.0.0.1:9897:9897) is optional: a second, direct route.
 #
 # Optional NVIDIA GPU (Settings → Hardware: Chromium on the GPU through Vulkan, NVENC). Needs the NVIDIA driver and the NVIDIA Container
 # Toolkit on the HOST (https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/), then just add --gpus all:

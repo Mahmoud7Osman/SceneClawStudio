@@ -49,7 +49,7 @@ export default function McpToolSection({ project, node, update, save }) {
   const setP = (id, patch) => update({ params: params.map((p) => (p.id === id ? { ...p, ...patch } : p)) });
   const wired = (id) => project.edges.filter((e) => e.source === node.id && e.sourceHandle === `out:${id}`).map((e) => { const n = project.nodes.find((x) => x.id === e.target); if (!n) return null; const o = isOptionHandle(e.targetHandle) && optionOf(n.type, e.targetHandle); return { n, label: o ? `${nodeTitle(n)} → ${o.label}` : nodeTitle(n) }; }).filter(Boolean);
   const derivedOf = (p) => (p.name ? mine?.wiredTo?.[p.name] : null); // wired to a tool option or a file node: type + Literal values come from there
-  const trig = (h) => project.edges.filter((e) => e.source === node.id && e.sourceHandle === h).map((e) => { const t = project.nodes.find((n) => n.id === e.target); return t ? (t.type === 'start' ? `Start → ${e.targetHandle === 'trigger-render' ? 'Render' : 'Preview'}` : nodeTitle(t)) : null; }).filter(Boolean);
+  const trig = (h) => project.edges.filter((e) => e.source === node.id && e.sourceHandle === h).map((e) => { const t = project.nodes.find((n) => n.id === e.target); return t ? (t.type === 'start' ? `Start → ${e.targetHandle === 'trigger-render' ? 'Render' : e.targetHandle === 'trigger-bulk' ? 'Bulk Preview' : 'Preview'}` : nodeTitle(t)) : null; }).filter(Boolean);
   const insert = (name) => {
     const txt = `$$${name}$$`; const el = resultRef.current; const v = d.result || '';
     if (!el) return update({ result: v + txt }); const a = el.selectionStart ?? v.length; const b = el.selectionEnd ?? a;

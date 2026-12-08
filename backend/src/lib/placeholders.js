@@ -66,7 +66,7 @@ export function projectVars(projectId, ctx = {}) {
   const prev = listRuns(projectId, { kind: 'pipeline' }).find((r) => !r.node && !r.parent && !/^Whole-video/.test(r.label || '')); // the last "Generate Preview": not a child pipeline, not a whole-video change / frame fix
   const rt = describeRuntime(projectId);
   let video_url = '';
-  try { const srv = v && getProject(projectId).nodes.find((n) => n.type === 'mcpserver' && n.data?.enabled !== false); if (srv) video_url = `${baseUrl()}/mcp-files/${encodeURIComponent(projectId)}/video?token=${videoLinkKey(tokenFor(projectId, srv.id))}`; /* a download-only key, never the node token (that one can call tools) */ } catch { /* no link */ }
+  try { const srv = v && getProject(projectId).nodes.find((n) => n.type === 'mcpserver' && n.data?.enabled !== false); if (srv) video_url = `${baseUrl()}/mcp-files/${encodeURIComponent(projectId)}/video?reverse_proxy=${videoLinkKey(tokenFor(projectId, srv.id))}`; /* a download-only key, never the node token (that one can call tools) */ } catch { /* no link */ }
   const vars = {
     last_error: lastError(projectId), runtime_status: renderStatus(projectId).text, runtime_busy: rt.busy ? 'true' : 'false', video_url,
     project: name, project_id: projectId, event: ctx.event || 'manual', source: ctx.source || '', timestamp: now.toISOString(), date: now.toISOString().slice(0, 10),

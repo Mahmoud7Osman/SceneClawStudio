@@ -1,0 +1,104 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import Icon from '../Icon.jsx';
+import { api } from '../../lib/api.js';
+import { toast } from '../../lib/notify.jsx';
+import { copyText } from '../../lib/links.js';
+
+const rid = () => Math.random().toString(36).slice(2, 8);
+const KIND = { button: 'Button', textarea: 'Text', text: 'Text', choice: 'Choice', boolean: 'Switch', number: 'Number', file: 'File upload', none: 'Not wired' };
+const ago = (t) => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`; };
+function CopyBtn({ text, label = 'Copy' }) {
+  const [ok, setOk] = useState(false);
+  return <button className="mini" onClick={async () => { if (!(await copyText(text))) return toast('Could not copy', 'Select the text and copy it by hand.', 'error'); setOk(true); setTimeout(() => setOk(false), 1200); }}>{ok ? 'Copied' : label}</button>;
+}
+const Sw = ({ checked, onChange, title, sub }) => (<label className="whx-sw"><input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} /><span>{title}{sub && <small>{sub}</small>}</span></label>);
+
+// Web Interface panel. Inputs: what the page asks for (each is a port on the node; what it is wired to decides what it is on the page).
+// Open: the links to the page (one fixed dashboard template). Connect: the address + token. Activity: what the page did.
+export default function WebAppSection({ project, node, update, save }) {
+  const d = node.data; const inputs = d.inputs || []; const on = d.enabled !== false;
+  const [tab, setTab] = useState('inputs'); const [doc, setDoc] = useState(null); const [log, setLog] = useState([]); const [err, setErr] = useState(''); const [show, setShow] = useState(false);
+
+  // The document comes from the server, built from the editor's CURRENT nodes (unsaved edits included): this node, what it is wired to, and the wires.
+  const payload = useMemo(() => {
+    const out = project.edges.filter((e) => e.source === node.id && String(e.sourceHandle).startsWith('out:')); const ids = new Set(out.map((e) => e.target));
+    const vars = [...ids].filter((id) => project.nodes.find((n) => n.id === id)?.type === 'variable'); // a Variable takes the type of the input it feeds: include what it feeds
+    const vEdges = project.edges.filter((e) => vars.includes(e.source) && e.sourceHandle === 'value'); for (const e of vEdges) ids.add(e.target);
+    return { nodes: [{ id: node.id, type: node.type, position: node.position, data: d }, ...project.nodes.filter((n) => ids.has(n.id)).map((n) => ({ id: n.id, type: n.type, position: n.position, data: n.data }))], edges: [...out, ...vEdges, ...project.edges.filter((e) => ids.has(e.target) && e.target !== node.id && vars.includes(e.target))] };
+  }, [project.nodes, project.edges, node.id, node.type, node.position, d]);
+  const sig = JSON.stringify(payload);
+  const load = () => api.webappDoc(project.id, node.id, payload).then((r) => { if (r.error) throw new Error(r.error); setDoc(r.doc); setLog(r.log || []); setErr(''); }).catch((e) => setErr(e.message));
+  useEffect(() => { const h = setTimeout(load, 300); return () => clearTimeout(h); }, [sig, project.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (tab !== 'activity') return undefined; const t = setInterval(load, 3000); return () => clearInterval(t); }, [tab, sig]); // eslint-disable-line react-hooks/exhaustive-deps
+
+
+  const setI = (id, patch) => update({ inputs: inputs.map((i) => (i.id === id ? { ...i, ...patch } : i)) });
+  const info = (id) => doc?.inputs?.find((i) => i.id === id); // what the server made of it (its kind comes from what it is wired to)
+  const wired = doc?.inputs?.filter((i) => i.kind !== 'none').length || 0;
+  const link = doc?.url;
+
+  return (<div className="whx">
+    <div className="whx-url"><span className={`whx-post ${on ? '' : 'off'}`} style={on ? undefined : { background: '#4a5266', color: '#cbd0dd' }}>{on ? 'WEB · serving' : 'WEB · off'}</span>
+      <code className="grow ellipsis" title={link}>{doc ? link.replace(/reverse_proxy=.*/, 'reverse_proxy=…') : 'loading…'}</code>{doc && <CopyBtn text={link} label="Copy link" />}</div>
+    {err && <div className="whx-bad">{err}</div>}
+    <Sw checked={on} onChange={(v) => update({ enabled: v })} title="Serve this web interface" sub="Off: the page and its API answer 503." />
+    <Sw checked={d.improve !== false} onChange={(v) => update({ improve: v })} title="Suggest Changes and Auto Fix on the Home page" sub="Lets people with the link change the whole video (like the Video section’s whole-video tools) from the page. Off: the two buttons are hidden." />
+    <div className="whx-tabs">{[['inputs', `Inputs${inputs.length ? ` · ${inputs.length}` : ''}`], ['page', 'Open'], ['connect', 'Connect'], ['activity', 'Activity']].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
+
+    {tab === 'inputs' && <div className="whx-pane">
+      <label><span>App name <span className="muted">(shown on the page; empty = the project's name)</span></span><input value={d.appName || ''} placeholder={project.name} onChange={(e) => update({ appName: e.target.value })} /></label>
+      <label><span>Description <span className="muted">(shown under the name on the page)</span></span><textarea rows={2} value={d.description || ''} placeholder="e.g. Order a product video: pick the style, type the headline, then start the render." onChange={(e) => update({ description: e.target.value })} /></label>
+      <div className="whx-info">Each input is a port on the node. <b>Wire it to a trigger</b> (Start → Preview / Bulk Preview / Render, a tool's Trigger) and it becomes a <b>button</b> on the page. <b>Wire it to a Prompt / Context input, a tool option or a Media / Assets input</b> and it becomes a <b>field</b>, typed by what it feeds.</div>
+      {doc?.problems?.map((p, i) => <div className="whx-warn" key={i}>{p}</div>)}
+      {inputs.length === 0 && <div className="muted small">No inputs yet.</div>}
+      {inputs.map((i) => { const x = info(i.id); const kind = x?.kind || 'none'; const isData = !['button', 'none'].includes(kind); return (
+        <div className="whx-fld" key={i.id}>
+          <div className="whx-fld-h">
+            <input className="grow" value={i.name || ''} placeholder="Name shown on the page" onChange={(e) => setI(i.id, { name: e.target.value })} />
+            <span className={`wa-kind ${kind}`} title={x?.what ? `Sends: ${x.what.join(', ')}` : x?.target ? `Feeds: ${x.target}` : x?.problem || ''}>{KIND[kind] || kind}</span>
+            <button className="ghost mini" title="Remove this input" onClick={() => update({ inputs: inputs.filter((y) => y.id !== i.id) })}><Icon name="trash" /></button>
+          </div>
+          <input value={i.description || ''} placeholder="Description (shown under it on the page)" onChange={(e) => setI(i.id, { description: e.target.value })} />
+          {kind === 'button' && x.what?.length > 0 && <div className="muted small">Pressing it sends: {x.what.join(' · ')}</div>}
+          {isData && <>
+            {x.target && <div className="muted small">Feeds: {x.target}{x.options ? ` · ${x.options.length} choice${x.options.length === 1 ? '' : 's'}` : ''}{x.accept ? ` · ${x.accept.join(', ')}` : ''}</div>}
+            {x.note && <div className="whx-warn">{x.note}</div>}
+            <div className="whx-2">
+              <label className="whx-sw" style={{ alignItems: 'center' }}><input type="checkbox" checked={x.required} onChange={(e) => setI(i.id, { required: e.target.checked })} /><span>Required</span></label>
+              {x.canPick && <label><span>Files</span><select value={x.fileMode || 'upload'} onChange={(e) => setI(i.id, { fileMode: e.target.value })}><option value="upload">Upload a new file</option><option value="pick">Pick an existing file</option></select></label>}
+              {!x.canPick && kind !== 'file' && <label><span>Default</span><input value={i.default ?? ''} placeholder="(none)" onChange={(e) => setI(i.id, { default: e.target.value })} /></label>}
+            </div></>}
+        </div>); })}
+      <button className="whx-add" onClick={() => update({ inputs: [...inputs, { id: rid(), name: '', description: '' }] })}>+ Add an input</button>
+      <div className="muted small">There is no Send button: the page sends its fields when a <b>button</b> input is pressed, then starts what that button is wired to.</div>
+    </div>}
+
+    {tab === 'page' && <div className="whx-pane wa-page">
+      <div className="muted small">The page is a ready-made dashboard (light / dark switch, works on a phone) that builds its controls from this node's inputs and its name from the project, so changing inputs needs no update. Nothing has to be created: it is always available while this node is on.</div>
+      {link && <><div className="whx-h">Open it</div>
+        <div className="wa-links"><div className="wa-link"><code title={link}>{link}</code><button className="mini" onClick={() => window.open(link, '_blank', 'noopener')}>Open</button><CopyBtn text={link} /></div>
+          {doc.lan?.map((u) => <div className="wa-link" key={u}><code title={u}>{u}</code><CopyBtn text={u} label="Copy" /></div>)}</div>
+        {doc.lan?.length > 0 && <div className="muted small">The first link uses <code>localhost</code>: it works on this computer only. The others use this computer's network address, for a phone or another computer on the same network.</div>}
+        {!doc.lan?.length && <div className="muted small">For another device, open it with the address that device uses to reach SceneClaw (set <code>WEBHOOK_PUBLIC_URL</code> in <code>.env</code> to make this link show it, e.g. your tunnel or domain).</div>}</>}
+    </div>}
+
+    {tab === 'connect' && <div className="whx-pane">
+      <div className="whx-h">Address</div>
+      <div className="muted small">The page and its API are served under <code>/webapp/{project.id}/{node.id}/</code> by the same listener as Incoming Webhooks and MCP Servers, and reached through the <b>frontend port</b> (the reverse proxy), so one published port is enough.</div>
+      <div className="whx-h">Access token</div>
+      <div className="whx-token"><code className="grow ellipsis">{doc ? (show ? doc.token : '•'.repeat(32)) : '…'}</code>
+        <button className="mini" onClick={() => setShow(!show)}>{show ? 'Hide' : 'Show'}</button>{doc && <CopyBtn text={doc.token} />}
+        <button className="mini" title="Invalidates every link made with the old token" onClick={async () => { if (confirm('Generate a new token? Existing links stop working.')) { try { await api.webappToken(project.id, node.id); load(); } catch (e) { toast('Could not make a new token', e.message, 'error'); } } }}>New token</button></div>
+      <div className="muted small">The token is part of the page's link (<code>?reverse_proxy=…</code>) and is sent with every request the page makes. Treat the link like a password. A new token invalidates the old links.</div>
+      <div className="whx-h">API</div>
+      {doc && <div className="whx-code-box"><div className="whx-code-h"><span className="muted small">What the page calls (Bearer token)</span></div>
+        <pre className="whx-pre">{`GET  …/api/config\nPOST …/api/submit        {"values": {"<input id>": value}}\nPOST …/api/press/<input id>\nGET  …/api/status\nGET  …/api/video`}</pre></div>}
+    </div>}
+
+    {tab === 'activity' && <div className="whx-pane">
+      {log.length === 0 ? <div className="muted small">Nothing yet: open the page and press a button or send the form.</div> : <div className="whx-table">{log.map((l, i) => (
+        <div className="whx-row" key={i}><div className="whx-row-h"><span className={`whx-code ${l.ok ? 'ok' : ''}`}>{l.ok ? 'ok' : 'fail'}</span><span className="grow" /><span className="muted small">{new Date(l.ts).toLocaleTimeString()}</span></div>
+          <div className="whx-row-d"><span>{l.summary}</span>{l.what?.length > 0 && <code className="small ellipsis">→ {l.what.join(', ')}</code>}</div></div>))}</div>}
+    </div>}
+  </div>);
+}

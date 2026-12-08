@@ -6,10 +6,11 @@
 //   option  a ToolBox node's "opt:<key>" port: an option of that tool (formats.js TOOL_OPTIONS): enum (Literal), boolean, text or number
 // Rule for every kind: a value that is not sent leaves the node as it is.
 import path from 'node:path';
-import { INPUT_FORMATS, TOOL_OPTIONS, optionOf } from './formats.js';
+import { INPUT_FORMATS, TOOL_OPTIONS, START_RATIOS, optionOf } from './formats.js';
 import { listFiles, scopeDir } from './storage.js';
 import { readJson } from './fsx.js';
 import { getTool as getToolbox } from './toolbox.js';
+import { getAgent } from './agents.js';
 import { restProfiles } from './voicebox.js';
 
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -23,7 +24,7 @@ export function targetsOf(project, sourceId, handle) {
       const s = (node.data?.splits || []).find((x) => `in:${x.id}` === e.targetHandle); return s ? { kind: 'input', node, fmt: { kind: 'text', label: `Timing of “${s.name || s.id}” (start-end, seconds)`, split: s.id }, label: `${node.data?.title || 'Media Splitter'} → ${s.name || s.id}` } : null;
     }
     if (node.type === 'variable' && e.targetHandle === 'input') return variableTarget(project, node, lockOf(project, node)); // a Variable takes ONE webhook field / MCP parameter
-    if (String(e.targetHandle || '').startsWith(OPT_PREFIX)) { const opt = optionOf(node.type, e.targetHandle.slice(OPT_PREFIX.length)); return opt ? { kind: 'option', node, opt, label: `${node.data?.title || node.type} → ${opt.label}` } : null; }
+    if (String(e.targetHandle || '').startsWith(OPT_PREFIX)) { const opt = optionOf(node.type, e.targetHandle.slice(OPT_PREFIX.length), project); return opt ? { kind: 'option', node, opt, label: `${node.data?.title || node.type} → ${opt.label}` } : null; }
     const fmt = INPUT_FORMATS[node.type]; return fmt ? { kind: 'input', node, fmt, label: fmt.label } : null;
   }).filter(Boolean);
 }
@@ -58,7 +59,8 @@ export async function choicesFor(pid, opt) {
   if (opt.source === 'voices') { const v = await voices(); return { values: v.list ? ['default', ...v.list] : null, map: (x) => (x === 'default' ? '' : x), note: v.note }; }
   if (opt.source === 'tones') { const t = tones(pid); return { values: ['neutral', ...t.keys()], map: (x) => (x === 'neutral' ? '' : t.get(x) ?? x), note: t.size ? undefined : 'No Saved Speech Instructions yet: save some in the VoiceBox panel to offer them here.' }; }
   if (opt.source === 'efforts') return { values: EFFORTS };
-  if (opt.source.startsWith('models:')) { const t = getToolbox(opt.source.slice(7)); return { values: (t?.models || [{ id: 'haiku' }, { id: 'sonnet' }, { id: 'opus' }]).map((m) => m.id) }; }
+  if (opt.source === 'ratios') return { values: START_RATIOS, map: (x) => (x === 'source' ? '' : x) };
+  if (opt.source.startsWith('models:')) { const t = getToolbox(opt.source.slice(7)) || getAgent(opt.source.slice(7)); return { values: (t?.models || [{ id: 'haiku' }, { id: 'sonnet' }, { id: 'opus' }]).map((m) => m.id) }; }
   return { values: null };
 }
 
@@ -157,7 +159,7 @@ export function variableTarget(project, node, lock) {
   return { kind: 'option', node, opt, label };
 }
 // the values a Variable may take (for its dropdown): a choice -> the locked input's list (live) or its own; a file -> the existing files
-const LIVE_SOURCES = /^(voices|tones|efforts|models:[\w-]+)$/;
+const LIVE_SOURCES = /^(voices|tones|efforts|ratios|models:[\w-]+)$/;
 export async function variableChoices(project, node, canvasSource = '') {
   let lock = lockOf(project, node);
   if (canvasSource && LIVE_SOURCES.test(canvasSource) && (!lock || lock.type !== 'choice')) lock = { type: 'choice', key: `choice:${canvasSource}`, source: canvasSource, label: null }; // wired on the canvas, not saved yet
@@ -170,6 +172,7 @@ export async function variableChoices(project, node, canvasSource = '') {
 function mapChoice(pid, o, v) {
   if (o.source === 'voices') return v === 'default' ? '' : v;
   if (o.source === 'tones') return v === 'neutral' ? '' : tones(pid).get(v) ?? v;
+  if (o.source === 'ratios') return v === 'source' ? '' : v;
   return v;
 }
 // Push every Variable's value into the inputs its "value" port is wired to (a value that is empty leaves the input as it is). Inside engine.mutate() or on a draft.

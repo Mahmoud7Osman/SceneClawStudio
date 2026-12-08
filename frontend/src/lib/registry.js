@@ -32,6 +32,8 @@ import RecorderSection from '../components/sections/RecorderSection.jsx';
 import PptxSection from '../components/sections/PptxSection.jsx';
 import PresentationTemplateSection from '../components/sections/PresentationTemplateSection.jsx';
 import WebhookInNode from '../components/WebhookInNode.jsx';
+import WebAppNode from '../components/WebAppNode.jsx';
+import WebAppSection from '../components/sections/WebAppSection.jsx';
 import WebhookInSection from '../components/sections/WebhookInSection.jsx';
 import McpServerNode from '../components/McpServerNode.jsx';
 import McpToolNode from '../components/McpToolNode.jsx';
@@ -50,7 +52,7 @@ import { transitionTitle } from './graph.js';
 export const nodeTypes = {
   video: VideoNode, transition: TransitionNode, start: TerminalNode, finish: TerminalNode, scene: VideoNode /* legacy */,
   prompt: AttachNode, examples: AttachNode, assets: AttachNode, skill: AttachNode, context: AttachNode, music: AttachNode, sfx: AttachNode,
-  setvalue: ToolNode, randomnumber: ToolNode, framepuller: ToolNode, base64enc: ToolNode, base64dec: ToolNode, chromakey: ToolNode, previewscreen: PreviewScreenNode, scriptwriter: ToolNode, voicebox: ToolNode, transcribe: ToolNode, research: ToolNode, autocut: ToolNode, webcontext: ToolNode, pptx: ToolNode, pptemplate: ToolNode, recorder: ToolNode, templategen: ToolNode, glbmaker: ToolNode, inwebhook: WebhookInNode, outwebhook: ToolNode, shellcmd: ToolNode, delay: ToolNode, startup: ToolNode, variable: ToolNode, compare: ToolNode, arithmetic: ToolNode, mediasplit: ToolNode, mediamerge: ToolNode, transcriptsplit: ToolNode, mediainject: ToolNode, mcpserver: McpServerNode, mcptool: McpToolNode,
+  setvalue: ToolNode, randomnumber: ToolNode, framepuller: ToolNode, base64enc: ToolNode, base64dec: ToolNode, chromakey: ToolNode, previewscreen: PreviewScreenNode, scriptwriter: ToolNode, voicebox: ToolNode, transcribe: ToolNode, research: ToolNode, autocut: ToolNode, webcontext: ToolNode, pptx: ToolNode, pptemplate: ToolNode, recorder: ToolNode, templategen: ToolNode, glbmaker: ToolNode, inwebhook: WebhookInNode, webapp: WebAppNode, outwebhook: ToolNode, shellcmd: ToolNode, delay: ToolNode, startup: ToolNode, variable: ToolNode, compare: ToolNode, arithmetic: ToolNode, mediasplit: ToolNode, mediamerge: ToolNode, transcriptsplit: ToolNode, mediainject: ToolNode, mcpserver: McpServerNode, mcptool: McpToolNode,
   media: AttachNode, transcript: AttachNode, brand: AttachNode, template: AttachNode,
 };
 export const defaultNodeData = {
@@ -72,6 +74,7 @@ export const defaultNodeData = {
   templategen: { title: 'Template Generator Agent', durationSec: 5 },
   glbmaker: { title: 'GLB Agent', durationSec: 5, model: '' },
   inwebhook: { title: 'Incoming Webhook', outputs: [] },
+  webapp: { title: 'Web Interface', enabled: true, appName: '', description: '', inputs: [] },
   outwebhook: { title: 'Outgoing Webhook', url: '', method: 'POST', headers: [], body: 'json', fields: [{ id: 'f1', key: 'project', type: 'text', value: '$$project$$' }], retries: 0 },
   transcriptsplit: { title: 'Transcript Splitter Agent', file: '', splits: [] },
   mediamerge: { title: 'Media Merger', gap: 1, inputs: [{ id: 'a' }, { id: 'b' }] },
@@ -99,7 +102,7 @@ export const defaultNodeData = {
   voicebox: { title: 'VoiceBox', script: '', profile: '', import: true, unloadAfter: true, deleteAfter: true },
   sfx: { pack: 'sensory-ui/crisp', volume: 0.5 }, // a sound PACK: the agents choose the individual sounds from it
 };
-export const nodeKindLabel = (n) => (n?.data?.engine === 'three' && (n.type === 'video' || n.type === 'scene') ? 'ThreeD Video node' : n?.data?.engine === 'manim' && (n.type === 'video' || n.type === 'scene') ? 'Manim node' : ({ transition: 'Transition node', start: 'Start node', finish: 'Finish node', prompt: 'Prompt node', examples: 'Examples node', assets: 'Assets node', skill: 'Skill node', context: 'Context node', music: 'Background Track node', sfx: 'Sound Pack node', recorder: 'ToolBox · Recorder', inwebhook: 'ToolBox · Incoming Webhook', outwebhook: 'ToolBox · Outgoing Webhook', shellcmd: 'ToolBox · Run Shell Command', delay: 'ToolBox · Delay', startup: 'ToolBox · Startup Trigger', variable: 'ToolBox · Variable', compare: 'ToolBox · Comparison Operator', arithmetic: 'ToolBox · Arithmetic Operator', mediasplit: 'ToolBox · Media Splitter', mediamerge: 'ToolBox · Media Merger', mediainject: 'Agent · Media Injector Agent', transcriptsplit: 'Agent · Transcript Splitter Agent', mcpserver: 'ToolBox · MCP Server', mcptool: 'MCP Tool node', glbmaker: 'Agent · GLB Agent', templategen: 'Agent · Template Generator Agent', template: 'Template node', scriptwriter: 'Agent · Script Writer Agent', voicebox: 'ToolBox · VoiceBox', transcribe: 'ToolBox · Transcribe', research: 'Agent · Research Agent', autocut: 'Agent · Autocut Agent', webcontext: 'Agent · Web Context Agent', pptx: 'ToolBox · Presentation Parser → Video Nodes', pptemplate: 'ToolBox · Presentation as Template', media: 'Media node', transcript: 'Transcript node', brand: 'Brand node', filter: 'Filter node' }[n.type] || 'Video node'));
+export const nodeKindLabel = (n) => (n?.data?.engine === 'three' && (n.type === 'video' || n.type === 'scene') ? 'ThreeD Video node' : n?.data?.engine === 'manim' && (n.type === 'video' || n.type === 'scene') ? 'Manim node' : ({ transition: 'Transition node', start: 'Start node', finish: 'Finish node', prompt: 'Prompt node', examples: 'Examples node', assets: 'Assets node', skill: 'Skill node', context: 'Context node', music: 'Background Track node', sfx: 'Sound Pack node', recorder: 'ToolBox · Recorder', inwebhook: 'ToolBox · Incoming Webhook', webapp: 'ToolBox · Web Interface', outwebhook: 'ToolBox · Outgoing Webhook', shellcmd: 'ToolBox · Run Shell Command', delay: 'ToolBox · Delay', startup: 'ToolBox · Startup Trigger', variable: 'ToolBox · Variable', compare: 'ToolBox · Comparison Operator', arithmetic: 'ToolBox · Arithmetic Operator', mediasplit: 'ToolBox · Media Splitter', mediamerge: 'ToolBox · Media Merger', mediainject: 'Agent · Media Injector Agent', transcriptsplit: 'Agent · Transcript Splitter Agent', mcpserver: 'ToolBox · MCP Server', mcptool: 'MCP Tool node', glbmaker: 'Agent · GLB Agent', templategen: 'Agent · Template Generator Agent', template: 'Template node', scriptwriter: 'Agent · Script Writer Agent', voicebox: 'ToolBox · VoiceBox', transcribe: 'ToolBox · Transcribe', research: 'Agent · Research Agent', autocut: 'Agent · Autocut Agent', webcontext: 'Agent · Web Context Agent', pptx: 'ToolBox · Presentation Parser → Video Nodes', pptemplate: 'ToolBox · Presentation as Template', media: 'Media node', transcript: 'Transcript node', brand: 'Brand node', filter: 'Filter node' }[n.type] || 'Video node'));
 
 // Settings sections shown per node type, in order. Each gets { project, node, update, selectNode, addAttachment }.
 export const settingsSections = {
@@ -127,6 +130,7 @@ export const settingsSections = {
   webcontext: [{ id: 'webcontext', title: 'Context from web', Component: WebContextSection }, { id: 'attach', title: 'Inputs (attached nodes)', Component: AttachmentsSection }],
   templategen: [{ id: 'templategen', title: 'Template Generator', Component: TemplateGenSection }, { id: 'attach', title: 'Inputs (attached nodes)', Component: AttachmentsSection }],
   inwebhook: [{ id: 'inwebhook', title: 'Incoming Webhook', Component: WebhookInSection }],
+  webapp: [{ id: 'webapp', title: 'Web Interface', Component: WebAppSection }],
   mcpserver: [{ id: 'mcpserver', title: 'MCP Server', Component: McpServerSection }, { id: 'attach', title: 'Tools (attached MCP Tool nodes)', Component: AttachmentsSection }],
   mcptool: [{ id: 'mcptool', title: 'MCP Tool', Component: McpToolSection }],
   startup: [{ id: 'startup', title: 'Startup Trigger', Component: StartupSection }],

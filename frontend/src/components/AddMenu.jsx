@@ -2,8 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Icon from './Icon.jsx';
 import { api } from '../lib/api.js';
+import { toast } from '../lib/notify.jsx';
 import { NODE_DRAG, setDrag } from '../lib/dragNode.js';
-import { presetTypeLabel, presetLabel } from './NodePresets.jsx';
+import { presetTypeLabel, presetLabel, presetHint } from './NodePresets.jsx';
 import { ATTACH_ICON, ATTACH_LABEL, ATTACH_HINT, isAttachment, isTerminal, nodeTitle } from '../lib/graph.js';
 
 const SECTIONS = [
@@ -14,10 +15,10 @@ const SECTIONS = [
   { id: 'mcp', label: 'MCP / HTTP', icon: 'plug', color: '#38bdf8', hint: 'Talk to the outside: webhooks in and out, and an MCP server for AI clients' },
   { id: 'attach', label: 'Sub-nodes', icon: 'clipboard', color: '#fbbf24', hint: 'Inputs for a node (prompt, context, background track...): select a node first' },
   { id: 'annotation', label: 'Annotation', icon: 'edit', color: '#ff5c7a', hint: 'Draw on the canvas · saved with the project, not rendered' },
-  { id: 'global', label: 'Global Nodes', icon: 'archive', color: '#a78bfa', hint: 'Everything you saved to Global: node presets, SceneClaw clips and templates' },
+  { id: 'global', label: 'Global Nodes', icon: 'archive', color: '#a78bfa', hint: 'Everything you saved to Global: nodes, node groups, SceneClaw clips and templates. Manage them here (rename, delete, share, import)' },
 ];
 // which section each built-in node lives in (the rest stay where they are declared)
-const MOVE = { setvalue: 'logic', randomnumber: 'logic', arithmetic: 'logic', scriptwriter: 'agents', research: 'agents', webcontext: 'agents', templategen: 'agents', glbmaker: 'agents', autocut: 'agents', transcriptsplit: 'agents', mediainject: 'agents', startup: 'logic', delay: 'logic', variable: 'logic', compare: 'logic', shellcmd: 'logic', inwebhook: 'mcp', outwebhook: 'mcp', mcpserver: 'mcp', mcptool: 'mcp' };
+const MOVE = { setvalue: 'logic', randomnumber: 'logic', arithmetic: 'logic', scriptwriter: 'agents', research: 'agents', webcontext: 'agents', templategen: 'agents', glbmaker: 'agents', autocut: 'agents', transcriptsplit: 'agents', mediainject: 'agents', startup: 'logic', delay: 'logic', variable: 'logic', compare: 'logic', shellcmd: 'logic', inwebhook: 'mcp', webapp: 'mcp', outwebhook: 'mcp', mcpserver: 'mcp', mcptool: 'mcp' };
 const ITEMS = [
   { s: 'annotation', type: 'text', icon: 'T', label: 'Text', hint: 'Click on the canvas and type', kw: 'annotation annotate paint draw note label text write' },
   { s: 'annotation', type: 'rect', icon: '▭', label: 'Rectangle', hint: 'Drag to draw a box', kw: 'annotation annotate paint draw rectangle box square shape' },
@@ -34,6 +35,7 @@ const ITEMS = [
   { s: 'toolbox', type: 'webcontext', icon: 'globe', label: 'Web Context Agent', hint: 'Link (+ prompt) in → notes from the page, as a Context node', kw: 'web context browser website page link read scrape info facts notes' },
   { s: 'toolbox', type: 'pptx', icon: 'chart', label: 'Presentation Parser → Video Nodes', hint: '.pptx in → a chain of Video nodes (slide picture + notes), beside the timeline', kw: 'presentation parser video nodes powerpoint pptx ppt slides deck presentation keynote notes' },
   { s: 'toolbox', type: 'pptemplate', icon: 'palette', label: 'Presentation as Template', hint: 'Presentation in → an Assets node with its logos and visuals (no duplicates) + one Examples node per slide picture', kw: 'presentation template powerpoint pptx ppt odp keynote slides deck logo logos visuals images extract assets brand branding examples screenshots' },
+  { s: 'toolbox', type: 'webapp', icon: 'globe', label: 'Web Interface', hint: 'A professional dashboard page that gives this project buttons and inputs from any device, through the reverse proxy', kw: 'web interface application app page website frontend form button ui interface mobile phone dashboard remote control http server inputs' },
   { s: 'toolbox', type: 'inwebhook', icon: 'inbox', label: 'Incoming Webhook', hint: 'Receives JSON (and files as base64) from outside and feeds the sub-nodes you wire its outputs to', kw: 'incoming webhook http api request post receive trigger inbox endpoint' },
   { s: 'toolbox', type: 'previewscreen', icon: 'media', label: 'Preview Screen', hint: 'A small TV on the canvas: plays the Remotion live preview, or whatever you wire into its input (a Media / Assets node: video, audio, image)', kw: 'preview screen tv monitor player play watch listen video audio live remotion' },
   { s: 'toolbox', type: 'framepuller', icon: 'image', label: 'Single-Frame Puller', hint: 'One frame of the video as a picture, at a % of its length (0% first frame, 100% last). Input: Finish → Preview or a Video node; output: an image', kw: 'single frame puller still screenshot thumbnail image picture grab capture percent first last frame remotion' },
@@ -73,7 +75,7 @@ const matches = (text, q) => q.toLowerCase().split(/\s+/).filter(Boolean).every(
 const Plus = () => (<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v11M2.5 8h11" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>);
 
 // The "+ Nodes" button (bottom-left of the canvas). Sections: Timeline, Toolbox, Sub-nodes (attachments), Annotation; search spans all of them.
-export default function AddMenu({ onAdd, onAnnotate, selectedLabel, nodes = [], onFocus, onAddPreset, onAddClip, onAddTemplate, onManagePresets }) {
+export default function AddMenu({ onAdd, onAnnotate, selectedLabel, nodes = [], onFocus, onAddPreset, onAddClip, onAddTemplate, onManagePresets, onSharePreset }) {
   const [open, setOpen] = useState(false); const [q, setQ] = useState(''); const [tab, setTab] = useState('timeline'); const [active, setActive] = useState(0);
   const ref = useRef(); const pop = useRef(); const input = useRef(); const [dragging, setDragging] = useState(false); const [glob, setGlob] = useState({ presets: null, clips: null });
   const close = () => { setOpen(false); setQ(''); };
@@ -86,7 +88,14 @@ export default function AddMenu({ onAdd, onAnnotate, selectedLabel, nodes = [], 
     window.addEventListener('pointerdown', h, true); window.addEventListener('mousedown', h, true); window.addEventListener('keydown', k);
     return () => { window.removeEventListener('pointerdown', h, true); window.removeEventListener('mousedown', h, true); window.removeEventListener('keydown', k); };
   }, []);
-  useEffect(() => { if (open) { setTimeout(() => input.current?.focus(), 0); api.presets().then((presets) => setGlob((g) => ({ ...g, presets }))).catch(() => setGlob((g) => ({ ...g, presets: [] }))); api.clips().then((clips) => setGlob((g) => ({ ...g, clips }))).catch(() => setGlob((g) => ({ ...g, clips: [] }))); } }, [open]);
+  const loadGlob = () => { api.presets().then((presets) => setGlob((g) => ({ ...g, presets }))).catch(() => setGlob((g) => ({ ...g, presets: [] }))); api.clips().then((clips) => setGlob((g) => ({ ...g, clips }))).catch(() => setGlob((g) => ({ ...g, clips: [] }))); };
+  useEffect(() => { if (open) { setTimeout(() => input.current?.focus(), 0); loadGlob(); } }, [open]);
+  // managing a saved node right on its row: rename, delete (and share, for nodes and groups)
+  const manage = {
+    rename: async (x) => { const n = prompt('Rename', x.raw.name); if (n && n.trim()) { try { await (x.kind === 'preset' ? api.renamePreset(x.raw.id, n.trim()) : api.renameClip(x.raw.id, n.trim())); loadGlob(); } catch (e) { toast('Could not rename', e.message, 'error'); } } },
+    del: async (x) => { if (!confirm(`Delete “${x.t.label}” from Global? Nodes already added from it are not affected.`)) return; try { await (x.kind === 'preset' ? api.deletePreset(x.raw.id) : api.deleteClip(x.raw.id)); toast('Deleted', x.t.label); loadGlob(); } catch (e) { toast('Could not delete', e.message, 'error'); } },
+    share: (x) => { close(); onSharePreset?.(x.raw); },
+  };
   useEffect(() => setActive(0), [q, tab]);
 
   const searching = !!q.trim();
@@ -94,11 +103,11 @@ export default function AddMenu({ onAdd, onAnnotate, selectedLabel, nodes = [], 
   const found = useMemo(() => (searching ? nodes.filter((n) => matches(haystack(n), q)).slice(0, 6) : []), [q, nodes]);
   // everything saved to Global, as rows: node presets, SceneClaw clips, saved templates
   const globals = useMemo(() => {
-    const row = (g, group, icon, label, hint, pick, kw = '') => ({ g, group, t: { s: 'global', icon, label, hint, kw, pick } });
+    const row = (g, group, icon, label, hint, pick, kw = '', raw = null, kind = '') => ({ g, group, raw, kind, t: { s: 'global', icon, label, hint, kw, pick } });
     const all = [
-      ...(glob.presets || []).map((p) => row(p.id, 'Node presets', 'archive', presetLabel(p), `${presetTypeLabel(p.type)}${p.files?.length ? ` · uses ${p.files.length} file${p.files.length === 1 ? '' : 's'}` : ''}`, (at) => onAddPreset?.(p, at), p.type)),
-      ...(glob.clips || []).filter((c) => !c.template).map((c) => row(c.id, 'SceneClaw clips', 'film', c.name, `${c.type} · ${c.durationSec}s`, (at) => onAddClip?.(c, at))),
-      ...(glob.clips || []).filter((c) => c.template).map((c) => row(c.id, 'Saved templates', 'puzzle', c.name, c.static ? 'static template' : `template · ${c.durationSec}s`, (at) => onAddTemplate?.(c, at))),
+      ...(glob.presets || []).map((p) => row(p.id, 'Nodes and node groups', p.type === 'group' ? 'copy' : 'archive', presetLabel(p), presetHint(p), (at) => onAddPreset?.(p, at), p.type, p, 'preset')),
+      ...(glob.clips || []).filter((c) => !c.template).map((c) => row(c.id, 'SceneClaw clips', 'film', c.name, `${c.type} · ${c.durationSec}s`, (at) => onAddClip?.(c, at), '', c, 'clip')),
+      ...(glob.clips || []).filter((c) => c.template).map((c) => row(c.id, 'Saved templates', 'puzzle', c.name, c.static ? 'static template' : `template · ${c.durationSec}s`, (at) => onAddTemplate?.(c, at), '', c, 'clip')),
     ];
     return searching ? all.filter((x) => matches(`${x.t.label} ${x.t.hint} ${x.group} ${x.t.kw}`.toLowerCase(), q)) : tab === 'global' ? all : [];
   }, [glob, q, tab, searching]);
@@ -132,10 +141,14 @@ export default function AddMenu({ onAdd, onAnnotate, selectedLabel, nodes = [], 
         {!searching && <div className="am-rail" role="tablist">{SECTIONS.map((x) => (<button key={x.id} role="tab" aria-selected={tab === x.id} className={tab === x.id ? 'on' : ''} style={{ '--c': x.color }} onClick={() => setTab(x.id)}><span className="am-rico"><Icon name={x.icon} size={17} /></span><span className="am-rlabel">{x.label}</span><em>{count(x.id)}</em></button>))}</div>}
         <div className="am-body">
           {!searching && <div className="am-sub">{cur.hint}</div>}
-          {!searching && tab === 'global' && <button className="am-import" onClick={() => { close(); onManagePresets?.(); }}><Icon name="download" size={15} /> Import a preset (.json / .zip) or manage presets…</button>}
+          {!searching && tab === 'global' && <button className="am-import" onClick={() => { close(); onManagePresets?.(); }}><Icon name="download" size={15} /> Manage Global nodes · import a .json / .zip…</button>}
           {items.map((t) => row(t, list.findIndex((x) => x.t === t)))}
-          {groups.map((g) => (<React.Fragment key={g}><div className="am-sub am-group">{g}</div>{globals.filter((x) => x.group === g).map((x) => React.cloneElement(row(x.t, list.findIndex((y) => y.t === x.t)), { key: g + x.g }))}</React.Fragment>))}
-          {!searching && tab === 'global' && glob.presets && glob.clips && !globals.length && <div className="am-empty">Nothing saved to Global yet.<br />Right-click a node and choose “Save to Global”.</div>}
+          {groups.map((g) => (<React.Fragment key={g}><div className="am-sub am-group">{g}</div>{globals.filter((x) => x.group === g).map((x) => (<div className="am-gwrap" key={g + x.g}>{row(x.t, list.findIndex((y) => y.t === x.t))}
+            <div className="am-acts">
+              {x.kind === 'preset' && <button className="ghost mini" title="Share as a .json / .zip file" onClick={() => manage.share(x)}><Icon name="upload" size={14} /></button>}
+              <button className="ghost mini" title="Rename" onClick={() => manage.rename(x)}><Icon name="edit" size={14} /></button>
+              <button className="ghost mini danger" title="Delete from Global" onClick={() => manage.del(x)}><Icon name="trash" size={14} /></button></div></div>))}</React.Fragment>))}
+          {!searching && tab === 'global' && glob.presets && glob.clips && !globals.length && <div className="am-empty">Nothing saved to Global yet.<br />Right-click a node (or a selection of nodes) and choose “Save to Global”.</div>}
           {searching && found.length > 0 && <div className="am-sub">On the canvas</div>}
           {found.map((n) => { const i = list.findIndex((x) => x.n === n); return (
             <button key={n.id} className={`am-item ${i === active ? 'active' : ''}`} style={{ '--c': '#8a92a6' }} onMouseEnter={() => setActive(i)} onClick={() => run(list[i])}>

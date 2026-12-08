@@ -14,7 +14,11 @@ bootstrap(); // creates ~/sceneclaw-studio (+ global/, agents/) if missing
 const app = express();
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 // Reject cross-site requests (CSRF) and DNS-rebinding: only local pages may drive this server.
+// SCENECLAW_ALLOW_ALL_ORIGINS=1 (./start.sh --allow-all-origins) turns every check below off: any host name, origin and client may use the editor's API.
+// The API has NO login: whoever can reach it can read projects and run shell / agent nodes on this computer. Use it only on a network you trust.
+const ALL = /^(1|true|yes|on)$/i.test(String(process.env.SCENECLAW_ALLOW_ALL_ORIGINS || ''));
 app.use((q, res, next) => {
+  if (ALL) return next();
   const origin = q.headers.origin;
   if (!LOCAL.test(q.headers.host || '') || (origin && !LOCAL.test(origin.replace(/^https?:\/\//, '')))) return res.status(403).json({ error: 'forbidden origin' });
   // Requests relayed by the frontend's proxy carry the real client in X-Forwarded-For: only a client on this machine may pass
@@ -23,7 +27,8 @@ app.use((q, res, next) => {
   if (fwd.some((a) => !/^(127\.\d+\.\d+\.\d+|::1|::ffff:127\.\d+\.\d+\.\d+)$/.test(a))) return res.status(403).json({ error: 'forbidden client' });
   next();
 });
-app.use(cors({ origin: [/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/] }));
+app.use(cors({ origin: ALL ? true : [/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/] }));
+if (ALL) console.log('WARNING: SCENECLAW_ALLOW_ALL_ORIGINS is on: the editor API accepts any origin and any client, with no login.');
 
 // Route plugins: every file in routes/ exports `mount` (path) and a default router factory.
 // A new feature = a new file there; nothing else changes.

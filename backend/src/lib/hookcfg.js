@@ -22,5 +22,8 @@ export const existingToken = (pid, nodeId) => (readJson(tokFile(), {}) || {})[`$
 export const videoLinkKey = (nodeToken) => crypto.createHmac('sha256', String(nodeToken)).update('sceneclaw-video-link').digest('hex').slice(0, 40);
 
 const hostPart = (h) => (h.includes(':') ? `[${h.replace(/^\[|\]$/g, '')}]` : h); // IPv6 literals need brackets in a URL
-// WEBHOOK_PUBLIC_URL: the address outside callers use (Docker port mapping, LAN IP, tunnel); it replaces the listener's own host:port in docs and links
-export const baseUrl = () => { const pub = String(process.env.WEBHOOK_PUBLIC_URL || '').trim().replace(/\/+$/, ''); if (/^https?:\/\//i.test(pub)) return pub; const c = webhookConfig(); return `http://${['0.0.0.0', '::'].includes(c.host) ? 'localhost' : hostPart(c.host)}:${c.port}`; };
+// The address callers use. DEFAULT: the frontend port (FRONTEND_PORT, 9898): its proxy (frontend/hook-proxy.js) forwards /hooks, /mcp… to the listener, so one
+// published port reaches the editor AND every HTTP-serving node. Any new node that answers HTTP must build its URLs with this function.
+// WEBHOOK_PUBLIC_URL replaces it (a tunnel / reverse-proxy domain, a LAN IP). directUrl() is the listener's own address (host:port), the optional second route.
+export const baseUrl = () => { const pub = String(process.env.WEBHOOK_PUBLIC_URL || '').trim().replace(/\/+$/, ''); if (/^https?:\/\//i.test(pub)) return pub; return `http://localhost:${Number(process.env.FRONTEND_PORT) || 9898}`; };
+export const directUrl = () => { const c = webhookConfig(); return `http://${['0.0.0.0', '::'].includes(c.host) ? 'localhost' : hostPart(c.host)}:${c.port}`; };

@@ -144,6 +144,7 @@ function GlobalSuggest({ runs, openRun, start, agents, models, busy }) {
       {bad && <div className="err small">Enter a valid time, e.g. 72.4, 1:12.4 or 01:12.4.</div>}
     </div>}
     <label className="check"><input type="checkbox" checked={redesign} onChange={(e) => setRedesign(e.target.checked)} /> Redesign with the Visual Design Agent first</label>
+    <div className="muted small">Keep this OFF when fixing visual mistakes, only turn it on when you want to change the whole design of object, scene or a specific motion graphic</div>
     <button className="primary" disabled={!text.trim() || bad || busy} title={busy ? 'Wait for the running generation to finish' : ''} onClick={apply}>Apply to every node</button>
     {past.length > 0 && <><h4>Previous whole-video changes</h4><ul className="cards">{past.slice(0, 5).map((r) => (<li key={r.id}>
       <span className="grow small">{r.frameAt != null && <span className="pill" style={{ marginRight: 6 }}><Icon name="timer" /> {showTime(r.frameAt)}</span>}{r.feedback || new Date(r.startedAt).toLocaleString()}</span>

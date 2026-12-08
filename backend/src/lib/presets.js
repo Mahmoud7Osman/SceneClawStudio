@@ -14,7 +14,11 @@ import { projectDir } from './storage.js';
 import { ensureDir, readJson, writeJson, slug, safeJoin } from './fsx.js';
 import { writeZip, extractZip } from './zipio.js';
 
+// A GROUP preset (type 'group') is several nodes at once: data = { nodes: [{ id, type, position (relative to the top-left one), data }], edges: [{ source, target,
+// sourceHandle?, targetHandle? }] } (only the wires BETWEEN the grouped nodes). Adding it to a project gives every node a fresh id and rebuilds the wires.
 export const FORMAT = 'sceneclaw-node-preset';
+export const GROUP = 'group';
+const MAX_GROUP = 200;
 export const presetsDir = () => path.join(config.globalDir, 'presets');
 const pfile = (id) => path.join(presetsDir(), `${path.basename(String(id))}.json`);
 const err = (m, status = 400) => Object.assign(new Error(m), { status });
@@ -35,12 +39,14 @@ export function sanitize(data) {
 }
 const walkStrings = (v, f) => { if (typeof v === 'string') f(v); else if (Array.isArray(v)) v.forEach((x) => walkStrings(x, f)); else if (v && typeof v === 'object') Object.entries(v).forEach(([k, x]) => { if (!PROSE.has(k)) walkStrings(x, f); }); };
 export function fileRefs(type, data) {
+  if (type === GROUP) { const all = new Map(); for (const n of data?.nodes || []) for (const f of fileRefs(n.type, n.data)) all.set(`${f.kind}/${f.name}`, f); return [...all.values()]; }
   const out = new Map(); const add = (kind, name) => { if (name && KINDS.includes(kind)) out.set(`${kind}/${name}`, { kind, name }); };
   for (const [k, kind] of Object.entries(BARE[type] || {})) if (typeof data?.[k] === 'string') add(kind, data[k]);
   walkStrings(data, (s) => { const m = REF.exec(s); if (m) add(m[1], m[2]); });
   return [...out.values()];
 }
 const stripRefs = (type, data, gone) => {
+  if (type === GROUP) return { ...data, nodes: (data.nodes || []).map((n) => ({ ...n, data: stripRefs(n.type, n.data, gone) })) };
   const d = JSON.parse(JSON.stringify(data));
   for (const [k, kind] of Object.entries(BARE[type] || {})) if (typeof d[k] === 'string' && gone.has(`${kind}/${d[k]}`)) d[k] = '';
   const strip = (v) => (typeof v === 'string' ? (gone.has(v) ? undefined : v) : Array.isArray(v) ? v.map(strip).filter((x) => x !== undefined) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => { if (PROSE.has(k)) return [k, x]; const y = strip(x); return [k, y === undefined ? '' : y]; })) : v);
@@ -56,6 +62,22 @@ export function fromNode(node, name) {
   const data = sanitize(node.data);
   const title = String(name || data.title || data.name || type).trim().slice(0, 80) || type;
   return { name: title, type, data, files: fileRefs(type, data) };
+}
+// a GROUP preset from live nodes ([{ id, type, position, data }]) and the project's edges: only savable nodes, only the wires between them
+export function fromNodes(nodes, edges, name) {
+  const list = (Array.isArray(nodes) ? nodes : []).filter((n) => n && typeof n.id === 'string' && n.type && !NO_PRESET.has(n.type) && !n.data?.clipId);
+  if (list.length < 2) throw err('Select at least two nodes (Start, Finish and clip nodes cannot be saved).');
+  if (list.length > MAX_GROUP) throw err(`A group can hold up to ${MAX_GROUP} nodes.`);
+  return groupOf(list, edges, String(name || '').trim().slice(0, 80) || `Group of ${list.length} nodes`);
+}
+function groupOf(list, edges, name) {
+  const ids = new Set(list.map((n) => n.id)); const num = (v) => (Number.isFinite(+v) ? +v : 0);
+  const x0 = Math.min(...list.map((n) => num(n.position?.x))); const y0 = Math.min(...list.map((n) => num(n.position?.y)));
+  const nodes = list.map((n) => ({ id: n.id, type: String(n.type), position: { x: Math.round(num(n.position?.x) - x0), y: Math.round(num(n.position?.y) - y0) }, data: sanitize(n.data) }));
+  const wires = (Array.isArray(edges) ? edges : []).filter((e) => e && ids.has(e.source) && ids.has(e.target) && e.source !== e.target)
+    .map((e) => ({ source: e.source, target: e.target, ...(e.sourceHandle ? { sourceHandle: String(e.sourceHandle) } : {}), ...(e.targetHandle ? { targetHandle: String(e.targetHandle) } : {}) }));
+  const data = { nodes, edges: wires };
+  return { name, type: GROUP, data, files: fileRefs(GROUP, data) };
 }
 export const listPresets = () => (fs.existsSync(presetsDir()) ? fs.readdirSync(presetsDir()).filter((f) => f.endsWith('.json')).map((f) => readJson(path.join(presetsDir(), f))).filter((p) => p?.id && p.type).sort((a, b) => b.createdAt - a.createdAt) : []);
 export const getPreset = (id) => { const p = readJson(pfile(id)); if (!p) throw err('Preset not found', 404); return p; };
@@ -100,6 +122,12 @@ export const releaseDownload = (token) => { const d = downloads.get(token); if (
 function readDoc(text) {
   let d; try { d = JSON.parse(text); } catch { throw err('This file is not valid JSON.'); }
   if (d?.format !== FORMAT) throw err('This is not a SceneClaw node preset (format mismatch).');
+  if (d?.type === GROUP) { // several nodes: validated node by node, wires only between known ids
+    const raw = Array.isArray(d.data?.nodes) ? d.data.nodes : [];
+    const seen = new Set(); const list = raw.filter((n) => n && typeof n.id === 'string' && typeof n.type === 'string' && !NO_PRESET.has(n.type) && n.data && typeof n.data === 'object' && !seen.has(n.id) && seen.add(n.id));
+    if (list.length < 2 || list.length > MAX_GROUP) throw err('This node group is empty or invalid.');
+    return groupOf(list, d.data.edges, String(d.name || '').trim().slice(0, 80) || `Group of ${list.length} nodes`);
+  }
   if (!d.type || typeof d.type !== 'string' || NO_PRESET.has(d.type) || !d.data || typeof d.data !== 'object') throw err('This preset is incomplete (no node type or settings).');
   const data = sanitize(d.data);
   return { name: String(d.name || d.type).trim().slice(0, 80) || d.type, type: d.type, data, files: fileRefs(d.type, data) };

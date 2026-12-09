@@ -97,7 +97,7 @@ async function render({ projectId, meta, params, emit, signal, child }) {
   // Vulkan (the only GPU backend: with ANGLE/EGL the headless shell silently stays on the CPU). WebGL scenes (@remotion/three) always have a
   // software backend (swangle) as the fallback, which works without a GPU.
   const hw = getRenderPrefs().hardware || {}; // app-wide (on a remote render job: THIS computer's own choice)
-  const softGl = usesWebGl(cwd) ? [`--gl=${process.env.SCENECLAW_GL || 'swangle'}`] : []; // WebGL scenes (@remotion/three, react-three-fiber, the ThreeD node's ../three helpers)
+  const softGl = usesWebGl(cwd, project) ? [`--gl=${process.env.SCENECLAW_GL || 'swangle'}`] : []; // WebGL scenes (@remotion/three, react-three-fiber, the ThreeD node's ../three helpers)
   const gb = gpuBackend(); // Linux: Vulkan, macOS: Metal, Windows: Direct3D 11
   const gpuGl = hw.gpuChromium && gb ? [`--gl=${gb.gl}`] : [];
   if (hw.gpuChromium && !gb) emit({ type: 'log', text: `No GPU backend is known for this operating system (${process.platform}): rendering on the CPU.` });

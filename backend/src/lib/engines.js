@@ -17,6 +17,11 @@ export const projectHasThree = (project) => (project?.nodes || []).some(isThreeN
 import fs from 'node:fs';
 import path from 'node:path';
 export const WEBGL_RE = /@remotion\/three|@react-three\/|\.\.\/three\//;
-export function usesWebGl(cwd) {
-  try { const sd = path.join(cwd, 'src/scenes'); return fs.existsSync(sd) && fs.readdirSync(sd).some((f) => WEBGL_RE.test(fs.readFileSync(path.join(sd, f), 'utf8'))); } catch { return false; }
+// project (optional): only the scenes of nodes that still exist count; the scene file of a deleted node stays on disk but is no longer part of the video.
+export function usesWebGl(cwd, project) {
+  try {
+    const sd = path.join(cwd, 'src/scenes'); if (!fs.existsSync(sd)) return false;
+    const live = project?.nodes ? new Set(project.nodes.map((n) => n.id)) : null;
+    return fs.readdirSync(sd).some((f) => (!live || live.has(f.replace(/\.[^.]+$/, ''))) && WEBGL_RE.test(fs.readFileSync(path.join(sd, f), 'utf8')));
+  } catch { return false; }
 }

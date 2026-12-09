@@ -147,8 +147,10 @@ export function uploadWithProgress(scope, kind, file, onProgress, dir = '') {
 
 // Share a project / group as a ZIP (backend lib/package.js). kind: 'project' | 'group'
 const pkgBase = (kind, id) => `/api/${kind === 'group' ? 'groups' : 'projects'}/${encodeURIComponent(id)}/package`;
-api.packageInfo = (kind, id) => fetch(pkgBase(kind, id)).then(j);
-api.buildPackage = (kind, id) => fetch(pkgBase(kind, id), { method: 'POST' }).then(j);
+// opts: { videos, transcripts, assets, examples, outputs, history, globals, clips: bool, missing: 'empty' | 'prompt' } (what travels in the ZIP)
+const pkgQuery = (o) => `?${new URLSearchParams(Object.entries(o || {}).map(([k, v]) => [k, typeof v === 'boolean' ? (v ? '1' : '0') : String(v)]))}`;
+api.packageInfo = (kind, id, opts) => fetch(pkgBase(kind, id) + pkgQuery(opts)).then(j);
+api.buildPackage = (kind, id, opts) => fetch(pkgBase(kind, id), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(opts || {}) }).then(j);
 // Import a package ZIP with upload progress. group: a group id a single project is filed into.
 export function importPackage(file, onProgress, group = '') {
   return new Promise((resolve, reject) => {

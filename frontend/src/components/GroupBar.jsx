@@ -22,6 +22,8 @@ export function GroupPicker({ data, active, setActive, projectId, onChanged, onI
       const r = await importPackage(file, setPct, active && active !== NONE ? active : ''); await onChanged();
       if (r.group) setActive(r.group.id);
       toast(r.kind === 'group' ? 'Group imported' : 'Project imported', `${r.projects.map((p) => p.name).join(', ')}${r.addedGlobal.length ? ` · ${r.addedGlobal.length} Global file${r.addedGlobal.length === 1 ? '' : 's'} added` : ''}${r.addedClips?.length ? ` · ${r.addedClips.length} SceneClaw clip${r.addedClips.length === 1 ? '' : 's'} added` : ''}`);
+      if (r.missingFiles?.length) toast('Some files are not in this ZIP', `${r.missingFiles.length} node setting${r.missingFiles.length === 1 ? '' : 's'} point at files that were left out (${[...new Set(r.missingFiles.map((m) => m.name))].slice(0, 4).join(', ')}${new Set(r.missingFiles.map((m) => m.name)).size > 4 ? ', …' : ''}). Add them in Files and pick them in the nodes.`, 'error');
+      else if (r.left?.length) toast('Imported without', `${r.left.join(', ')}: the nodes that used them are empty slots, pick your own files.`);
       onImported?.(r);
     } catch (e) { toast('Could not import the ZIP', e.message, 'error'); } finally { setPct(null); if (pick.current) pick.current.value = ''; }
   };

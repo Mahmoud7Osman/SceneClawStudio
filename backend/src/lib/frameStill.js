@@ -34,7 +34,7 @@ function still(cwd, name, frame, signal) {
   ensureDir(path.join(cwd, 'outputs/frames')); const rel = `outputs/frames/${name}.png`;
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new Error('cancelled')); // an abort listener added after the abort never fires
-    const child = spawn('npx', ['remotion', 'still', 'src/index.ts', 'Main', rel, `--frame=${frame}`, '--color-space=bt709', ...(usesWebGl(cwd) ? [`--gl=${process.env.SCENECLAW_GL || 'swangle'}`] : [])], { cwd });
+    const child = spawn('npx', ['remotion', 'still', 'src/index.ts', 'Main', rel, `--frame=${frame}`, '--color-space=bt709', ...(usesWebGl(cwd, getProject(path.basename(cwd))) ? [`--gl=${process.env.SCENECLAW_GL || 'swangle'}`] : [])], { cwd });
     let err = ''; child.stderr.on('data', (b) => { err = (err + b).slice(-400); });
     child.on('error', reject);
     const kill = () => child.kill('SIGTERM'); signal?.addEventListener('abort', kill, { once: true });

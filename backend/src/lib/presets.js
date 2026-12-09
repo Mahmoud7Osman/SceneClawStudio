@@ -28,7 +28,7 @@ const BARE = { media: { file: 'videos' }, transcribe: { file: 'videos' }, medias
 // a file reference: one line, no surrounding spaces, ending in an extension ("assets/logos/acme.svg"). Prose that merely starts with a
 // folder name ("assets/logo.png should be centered") is not one, and text fields (PROSE keys) are never searched for references.
 const REF = /^(videos|transcripts|assets|examples|skills)\/([^\s/][^\n\r]{0,250}\.[A-Za-z0-9]{1,8})$/;
-const PROSE = new Set(['text', 'prompt', 'description', 'notes', 'instructions', 'command', 'rawBody', 'json']);
+export const PROSE = new Set(['text', 'prompt', 'description', 'notes', 'instructions', 'command', 'rawBody', 'json']);
 const NO_PRESET = new Set(['start', 'finish', 'scene']);
 const DROP_KEYS = new Set(['target', 'ctxNodes', 'madeBy']); // ids of OTHER nodes of the source project: meaningless anywhere else
 
@@ -45,7 +45,7 @@ export function fileRefs(type, data) {
   walkStrings(data, (s) => { const m = REF.exec(s); if (m) add(m[1], m[2]); });
   return [...out.values()];
 }
-const stripRefs = (type, data, gone) => {
+export const stripRefs = (type, data, gone) => {
   if (type === GROUP) return { ...data, nodes: (data.nodes || []).map((n) => ({ ...n, data: stripRefs(n.type, n.data, gone) })) };
   const d = JSON.parse(JSON.stringify(data));
   for (const [k, kind] of Object.entries(BARE[type] || {})) if (typeof d[k] === 'string' && gone.has(`${kind}/${d[k]}`)) d[k] = '';

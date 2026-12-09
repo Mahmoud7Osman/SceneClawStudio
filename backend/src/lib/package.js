@@ -5,6 +5,10 @@
 //   clips/<clipId>/...              the SceneClaw clips the projects use (Template nodes from a clip, clip nodes: data.clipId), with their assets
 // Left out (like "Duplicate"): run logs, rendered videos, node previews, node_modules and the public/ symlinks. Tokens (webhook / MCP) live outside
 // the project folder, so they never travel: the importer gets fresh ones.
+// Options (the Share dialog's toggle switches, all on by default): which kinds of content travel. Nodes, settings, scenes and code always do.
+//   videos / transcripts / assets / examples / outputs (generated notes and frames) / history / globals (Global files) / clips (SceneClaw clips)
+//   missing: 'empty' (default when something is left out) clears every node setting that points at a file that does NOT travel, so the nodes arrive
+//   as empty slots and the importer is never asked for files; 'prompt' keeps the references, the importer sees which files are missing and adds them.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,6 +20,7 @@ import { readGroups, writeGroups } from './groups.js';
 import { scaffoldRemotion } from './remotion-scaffold.js';
 import { clipsDir } from './clips.js';
 import { writeZip, extractZip, safeEntry } from './zipio.js';
+import { fileRefs, stripRefs, PROSE } from './presets.js';
 
 export const FORMAT = 'sceneclaw-package';
 const bad = (m, status = 400) => Object.assign(new Error(m), { status });
@@ -27,6 +32,22 @@ const skip = (rel) => {
   const top = rel.split('/')[0];
   return ['.runs', 'node_modules', 'public'].includes(top) || /^outputs\/(\.?(render|master)-.*\.(mp4|webm|gif|mp3|m4a)|previews)/.test(rel) || /\.(part|tmp)$/.test(rel) || /\.before-attachment-nodes$/.test(rel);
 };
+// The content kinds the Share dialog can leave out. Each project file belongs to one (or to "core": project.json, code, skills, always shared).
+export const CATS = ['videos', 'transcripts', 'assets', 'examples', 'outputs', 'history', 'globals', 'clips'];
+const FILE_KIND = { videos: 'videos', transcripts: 'transcripts', assets: 'assets', examples: 'examples' }; // the kinds node settings can point at
+const catOf = (name) => {
+  if (name.startsWith('global/')) return 'globals';
+  if (name.startsWith('clips/')) return 'clips';
+  const top = name.split('/')[2]; // projects/<id>/<top>/...
+  return top === '.history' ? 'history' : CATS.includes(top) ? top : 'core';
+};
+const off = (v) => v === false || v === 0 || v === '0' || v === 'false' || v === 'off';
+// -> { videos: bool, …, missing: 'empty' | 'prompt' } from a body / query object (anything not switched off stays on)
+export function parseOptions(o = {}) {
+  const out = {}; for (const c of CATS) out[c] = !off(o[c]);
+  const left = CATS.some((c) => !out[c]); out.missing = o.missing === 'prompt' ? 'prompt' : o.missing === 'empty' ? 'empty' : left ? 'empty' : 'prompt';
+  return out;
+}
 function projectFiles(id) {
   const base = projectDir(id); const out = [];
   const go = (abs, rel) => {
@@ -64,28 +85,60 @@ function clipRefs(project) {
   return out;
 }
 
-// scope: { project: id } or { group: id }
-export function describe(scope) {
+// "empty" mode: project.json with every node setting that points at a file which does not travel cleared (the node becomes an empty slot).
+// Only settings are touched: prose fields (prompts, notes), scene code and the graph itself stay as they are.
+function globalStrings(data) { const out = new Set(); const walk = (v) => { if (typeof v === 'string') { if (v.startsWith('global/') && !v.startsWith('global/clips/') && !v.startsWith('global/presets/')) out.add(v); } else if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') Object.entries(v).forEach(([k, x]) => { if (!PROSE.has(k)) walk(x); }); }; walk(data); return out; }
+export function emptyRefs(project, opts) {
+  const dropKinds = new Set(Object.entries(FILE_KIND).filter(([c]) => !opts[c]).map(([, k]) => k));
+  let cleared = 0;
+  const nodes = project.nodes.map((n) => {
+    if (!n.data || typeof n.data !== 'object') return n;
+    const gone = new Set();
+    for (const r of fileRefs(n.type, n.data)) if (dropKinds.has(r.kind)) gone.add(`${r.kind}/${r.name}`);
+    if (!opts.globals && !n.data.clipId) for (const g of globalStrings(n.data)) gone.add(g);
+    if (!gone.size) return n;
+    const data = stripRefs(n.type, n.data, gone); cleared += gone.size;
+    return { ...n, data };
+  });
+  return { project: { ...project, nodes }, cleared };
+}
+
+// scope: { project: id } or { group: id }; opts: parseOptions(...)
+export function describe(scope, rawOpts = {}) {
+  const opts = parseOptions(rawOpts);
   let ids; let name; let kind;
   if (scope.group) { const g = readGroups().groups.find((x) => x.id === scope.group); if (!g) throw bad('Unknown group', 404); ids = g.projects; name = g.name; kind = 'group'; if (!ids.length) throw bad('This group has no projects to share.'); }
   else { const p = getProject(scope.project); ids = [p.id]; name = p.name; kind = 'project'; }
   const projects = ids.map((id) => ({ id, name: getProject(id).name }));
-  const entries = []; const seen = new Set();
-  for (const p of projects) { entries.push(...projectFiles(p.id)); for (const g of [...globalRefs(getProject(p.id)), ...clipRefs(getProject(p.id))]) if (!seen.has(g.name)) { seen.add(g.name); entries.push(g); } }
-  return { kind, name, projects, entries, bytes: entries.reduce((a, e) => a + e.size, 0), globals: entries.filter((e) => e.name.startsWith('global/')).length, clips: new Set(entries.filter((e) => e.name.startsWith('clips/')).map((e) => e.name.split('/')[1])).size };
+  const all = []; const seen = new Set();
+  for (const p of projects) { all.push(...projectFiles(p.id)); for (const g of [...globalRefs(getProject(p.id)), ...clipRefs(getProject(p.id))]) if (!seen.has(g.name)) { seen.add(g.name); all.push(g); } }
+  for (const e of all) e.cat = catOf(e.name);
+  const cats = Object.fromEntries(CATS.map((c) => { const l = all.filter((e) => e.cat === c); return [c, { files: l.length, bytes: l.reduce((a, e) => a + e.size, 0) }]; }));
+  const entries = all.filter((e) => e.cat === 'core' || opts[e.cat]);
+  const left = all.filter((e) => !entries.includes(e));
+  return { kind, name, projects, entries, left, cats, opts, bytes: entries.reduce((a, e) => a + e.size, 0), fullBytes: all.reduce((a, e) => a + e.size, 0), globals: entries.filter((e) => e.name.startsWith('global/')).length, clips: new Set(entries.filter((e) => e.name.startsWith('clips/')).map((e) => e.name.split('/')[1])).size };
 }
 
-export async function buildExport(scope) {
-  const d = describe(scope);
+export async function buildExport(scope, rawOpts = {}) {
+  const d = describe(scope, rawOpts);
   const dir = path.join(TMP(), crypto.randomBytes(6).toString('hex')); ensureDir(dir);
   try {
+    const entries = [...d.entries]; let cleared = 0;
+    if (d.opts.missing === 'empty' && CATS.some((c) => !d.opts[c])) { // swap each project.json for a copy whose file references are cleared
+      for (const p of d.projects) {
+        const i = entries.findIndex((e) => e.name === `projects/${p.id}/project.json`); if (i < 0) continue;
+        const r = emptyRefs(readJson(entries[i].file), d.opts); cleared += r.cleared;
+        const tmp = path.join(dir, `project-${p.id}.json`); fs.writeFileSync(tmp, JSON.stringify(r.project, null, 2)); entries[i] = { name: entries[i].name, file: tmp, size: fs.statSync(tmp).size };
+      }
+    }
     const manifest = path.join(dir, `${FORMAT}.json`);
-    fs.writeFileSync(manifest, JSON.stringify({ format: FORMAT, version: 1, kind: d.kind, name: d.name, createdAt: new Date().toISOString(), projects: d.projects }, null, 2));
-    const filename = `${slug(d.name).slice(0, 50) || 'sceneclaw'}-${d.kind}.zip`; const file = path.join(dir, filename);
-    await writeZip(file, [{ name: `${FORMAT}.json`, file: manifest, size: fs.statSync(manifest).size }, ...d.entries]);
+    const options = { ...d.opts, left: CATS.filter((c) => !d.opts[c]) };
+    fs.writeFileSync(manifest, JSON.stringify({ format: FORMAT, version: 1, kind: d.kind, name: d.name, createdAt: new Date().toISOString(), projects: d.projects, options }, null, 2));
+    const filename = `${slug(d.name).slice(0, 50) || 'sceneclaw'}-${d.kind}${options.left.length ? '-lite' : ''}.zip`; const file = path.join(dir, filename);
+    await writeZip(file, [{ name: `${FORMAT}.json`, file: manifest, size: fs.statSync(manifest).size }, ...entries]);
     const token = crypto.randomBytes(12).toString('hex'); downloads.set(token, { file, filename, dir });
     setTimeout(() => { downloads.delete(token); fs.rmSync(dir, { recursive: true, force: true }); }, 30 * 60 * 1000).unref();
-    return { token, filename, kind: d.kind, name: d.name, projects: d.projects.length, files: d.entries.length, globals: d.globals, clips: d.clips, size: fs.statSync(file).size };
+    return { token, filename, kind: d.kind, name: d.name, projects: d.projects.length, files: entries.length, globals: d.globals, clips: d.clips, cleared, left: options.left, size: fs.statSync(file).size };
   } catch (e) { fs.rmSync(dir, { recursive: true, force: true }); throw e; }
 }
 export const takeDownload = (token) => downloads.get(token);
@@ -116,6 +169,8 @@ export async function importPackage(zip, { intoGroup } = {}) {
       scaffoldRemotion(dst, id); getProject(id); // regenerate the Remotion scaffold, run the graph migration
       idMap.set(old, { id, name });
     }
+    const missingFiles = []; // references (in "prompt" packages) to files that did not travel: the importer adds them in Files and picks them again
+    for (const { id, name } of idMap.values()) for (const n of getProject(id).nodes) for (const r of fileRefs(n.type, n.data || {})) { if (!fs.existsSync(path.join(config.home, id, r.kind, r.name))) missingFiles.push({ project: name, node: String(n.data?.title || n.type), kind: r.kind, name: r.name }); }
     if (!idMap.size) throw bad('This ZIP contains no projects.');
     // Global files: added when missing, never overwritten (the importer's own Global files win)
     const addedGlobal = []; const keptGlobal = [];
@@ -134,7 +189,7 @@ export async function importPackage(zip, { intoGroup } = {}) {
       const cur = readGroups(); const g = cur.groups.find((x) => x.id === intoGroup);
       if (g) { writeGroups({ groups: cur.groups.map((x) => (x.id === g.id ? { ...x, projects: [...x.projects, ...[...idMap.values()].map((v) => v.id)] } : x)) }); group = { id: g.id, name: g.name }; }
     }
-    return { kind: man.kind, projects: [...idMap.values()], group: group && { id: group.id, name: group.name }, addedGlobal, keptGlobal, addedClips: clips.added, keptClips: clips.kept };
+    return { kind: man.kind, projects: [...idMap.values()], group: group && { id: group.id, name: group.name }, addedGlobal, keptGlobal, addedClips: clips.added, keptClips: clips.kept, left: Array.isArray(man.options?.left) ? man.options.left : [], missingFiles };
   } catch (e) { for (const id of made) fs.rmSync(path.join(config.home, id), { recursive: true, force: true }); throw e; } // all or nothing
   finally { fs.rmSync(work, { recursive: true, force: true }); try { fs.rmdirSync(path.join(config.home, '.imports')); } catch { /* not empty / gone */ } }
 }

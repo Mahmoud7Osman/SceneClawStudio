@@ -9,7 +9,7 @@ if [ -f "$DIR/dist/cli.js" ] && [ "$(cat "$DIR/.sceneclaw-ref" 2>/dev/null)" = "
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 echo "installing 3d-asset-server $REF into $DIR …"
 curl -fsSL "https://codeload.github.com/arielshad/3d-asset-server/tar.gz/$REF" | tar xz -C "$TMP" --strip-components=1
-( cd "$TMP" && npm ci --no-audit --no-fund --loglevel=error && npm run build:server --loglevel=error && npm prune --omit=dev --loglevel=error )
+( cd "$TMP" && npm ci --include=dev --no-audit --no-fund --loglevel=error && npm run build:server --loglevel=error && npm prune --omit=dev --loglevel=error )
 # replace the contents, not the folder itself: its parent may not be writable (Docker: /opt) or it may be a mount point
 mkdir -p "$DIR"; find "$DIR" -mindepth 1 -delete; cp -a "$TMP"/. "$DIR"/; rm -rf "$TMP"; trap - EXIT
 echo "$REF" > "$DIR/.sceneclaw-ref"

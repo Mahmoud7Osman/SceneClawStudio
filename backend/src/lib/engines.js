@@ -7,6 +7,10 @@ export const nodeEngine = (n) => (SCENE_ENGINES.includes(n?.data?.engine) ? n.da
 export const agentEngine = (a) => (SCENE_ENGINES.includes(a?.engine) ? a.engine : 'remotion');
 export const isThreeNode = (n) => nodeEngine(n) === 'three';
 export const agentFitsNode = (a, n) => !a?.producesScene || agentEngine(a) === nodeEngine(n);
+// Auto Fix (frame fix) worker: the ONE scene agent of an engine (the built-in one first: Remotion Agent, ThreeD Agent, Manim Agent).
+// Auto Fix never offers a choice and never involves a non-scene agent (the Visual Design Agent never takes part in a fix).
+export const engineWorker = (agents, engine) => { const fit = agents.filter((a) => a.enabled !== false && a.producesScene && agentEngine(a) === engine); return fit.find((a) => a.builtIn) || fit[0]; };
+export const nodeWorker = (agents, node) => engineWorker(agents, nodeEngine(node));
 export const projectHasThree = (project) => (project?.nodes || []).some(isThreeNode);
 
 // Does any scene of this project use WebGL (react-three-fiber / @remotion/three)? Then Chromium needs a WebGL backend (--gl).

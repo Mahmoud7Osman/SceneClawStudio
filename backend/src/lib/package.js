@@ -2,6 +2,7 @@
 //   sceneclaw-package.json          { format, version, kind: 'project' | 'group', name, projects: [{ id, name }] }
 //   projects/<id>/...               the project folder (project.json, videos, transcripts, assets, examples, skills, outputs, src, .history)
 //   global/...                      the Global files the projects point at ("global/logo.png"), so the references keep working
+//   clips/<clipId>/...              the SceneClaw clips the projects use (Template nodes from a clip, clip nodes: data.clipId), with their assets
 // Left out (like "Duplicate"): run logs, rendered videos, node previews, node_modules and the public/ symlinks. Tokens (webhook / MCP) live outside
 // the project folder, so they never travel: the importer gets fresh ones.
 import fs from 'node:fs';
@@ -13,6 +14,7 @@ import { ensureDir, readJson, writeJson, safeJoin, slug } from './fsx.js';
 import { projectDir, getProject, listProjects, uniqueId } from './storage.js';
 import { readGroups, writeGroups } from './groups.js';
 import { scaffoldRemotion } from './remotion-scaffold.js';
+import { clipsDir } from './clips.js';
 import { writeZip, extractZip, safeEntry } from './zipio.js';
 
 export const FORMAT = 'sceneclaw-package';
@@ -50,6 +52,18 @@ function globalRefs(project) {
   return out;
 }
 
+// Every SceneClaw clip a node of the project uses (data.clipId: a Template node made from a clip, or a clip node), its whole folder.
+function clipRefs(project) {
+  const out = [];
+  for (const id of new Set(project.nodes.map((n) => n.data?.clipId).filter((x) => typeof x === 'string' && x))) {
+    const b = path.basename(id); if (!b || b === '.' || b === '..' || b !== id) continue;
+    const dir = path.join(clipsDir(), b); if (!fs.existsSync(path.join(dir, 'clip.json'))) continue;
+    const go = (abs, rel) => { for (const d of fs.readdirSync(abs, { withFileTypes: true })) { const r = `${rel}/${d.name}`; const a = path.join(abs, d.name); if (d.isDirectory()) go(a, r); else if (d.isFile()) out.push({ name: `clips/${b}${r}`, file: a, size: fs.statSync(a).size }); } };
+    go(dir, '');
+  }
+  return out;
+}
+
 // scope: { project: id } or { group: id }
 export function describe(scope) {
   let ids; let name; let kind;
@@ -57,8 +71,8 @@ export function describe(scope) {
   else { const p = getProject(scope.project); ids = [p.id]; name = p.name; kind = 'project'; }
   const projects = ids.map((id) => ({ id, name: getProject(id).name }));
   const entries = []; const seen = new Set();
-  for (const p of projects) { entries.push(...projectFiles(p.id)); for (const g of globalRefs(getProject(p.id))) if (!seen.has(g.name)) { seen.add(g.name); entries.push(g); } }
-  return { kind, name, projects, entries, bytes: entries.reduce((a, e) => a + e.size, 0), globals: entries.filter((e) => e.name.startsWith('global/')).length };
+  for (const p of projects) { entries.push(...projectFiles(p.id)); for (const g of [...globalRefs(getProject(p.id)), ...clipRefs(getProject(p.id))]) if (!seen.has(g.name)) { seen.add(g.name); entries.push(g); } }
+  return { kind, name, projects, entries, bytes: entries.reduce((a, e) => a + e.size, 0), globals: entries.filter((e) => e.name.startsWith('global/')).length, clips: new Set(entries.filter((e) => e.name.startsWith('clips/')).map((e) => e.name.split('/')[1])).size };
 }
 
 export async function buildExport(scope) {
@@ -71,7 +85,7 @@ export async function buildExport(scope) {
     await writeZip(file, [{ name: `${FORMAT}.json`, file: manifest, size: fs.statSync(manifest).size }, ...d.entries]);
     const token = crypto.randomBytes(12).toString('hex'); downloads.set(token, { file, filename, dir });
     setTimeout(() => { downloads.delete(token); fs.rmSync(dir, { recursive: true, force: true }); }, 30 * 60 * 1000).unref();
-    return { token, filename, kind: d.kind, name: d.name, projects: d.projects.length, files: d.entries.length, globals: d.globals, size: fs.statSync(file).size };
+    return { token, filename, kind: d.kind, name: d.name, projects: d.projects.length, files: d.entries.length, globals: d.globals, clips: d.clips, size: fs.statSync(file).size };
   } catch (e) { fs.rmSync(dir, { recursive: true, force: true }); throw e; }
 }
 export const takeDownload = (token) => downloads.get(token);
@@ -108,6 +122,7 @@ export async function importPackage(zip, { intoGroup } = {}) {
     const gdir = path.join(work, 'global');
     const go = (abs, rel) => { if (!fs.existsSync(abs)) return; for (const d of fs.readdirSync(abs, { withFileTypes: true })) { const r = rel ? `${rel}/${d.name}` : d.name; if (d.isDirectory()) go(path.join(abs, d.name), r); else if (d.isFile()) { let to; try { to = safeJoin(config.globalDir, r); } catch { continue; } if (['clips', 'presets'].includes(r.split('/')[0])) continue; if (fs.existsSync(to)) keptGlobal.push(r); else { ensureDir(path.dirname(to)); fs.renameSync(path.join(abs, d.name), to); addedGlobal.push(r); } } } };
     go(gdir, '');
+    const clips = importClips(work, [...idMap.values()].map((x) => x.id));
     // a group package becomes a group (a free name); a single project joins the group the caller names (if any)
     let group = null;
     if (man.kind === 'group') {
@@ -119,7 +134,37 @@ export async function importPackage(zip, { intoGroup } = {}) {
       const cur = readGroups(); const g = cur.groups.find((x) => x.id === intoGroup);
       if (g) { writeGroups({ groups: cur.groups.map((x) => (x.id === g.id ? { ...x, projects: [...x.projects, ...[...idMap.values()].map((v) => v.id)] } : x)) }); group = { id: g.id, name: g.name }; }
     }
-    return { kind: man.kind, projects: [...idMap.values()], group: group && { id: group.id, name: group.name }, addedGlobal, keptGlobal };
+    return { kind: man.kind, projects: [...idMap.values()], group: group && { id: group.id, name: group.name }, addedGlobal, keptGlobal, addedClips: clips.added, keptClips: clips.kept };
   } catch (e) { for (const id of made) fs.rmSync(path.join(config.home, id), { recursive: true, force: true }); throw e; } // all or nothing
   finally { fs.rmSync(work, { recursive: true, force: true }); try { fs.rmdirSync(path.join(config.home, '.imports')); } catch { /* not empty / gone */ } }
+}
+
+// The package's SceneClaw clips go into Global's clips/. A clip already here with the SAME scene is reused; a different clip that happens
+// to have the same id is imported under a new id, and the imported projects (clipId, scene paths global/clips/<id>/) point at the new one.
+function importClips(work, projectIds) {
+  const added = []; const kept = []; const src = path.join(work, 'clips');
+  if (!fs.existsSync(src)) return { added, kept };
+  const renames = new Map();
+  for (const d of fs.readdirSync(src, { withFileTypes: true })) {
+    const old = d.name; if (!d.isDirectory() || old === '.' || old === '..') continue;
+    const from = path.join(src, old); const meta = readJson(path.join(from, 'clip.json')); if (!meta) continue;
+    const scene = (dir) => { try { return fs.readFileSync(path.join(dir, 'scene.tsx'), 'utf8'); } catch { return null; } };
+    const here = path.join(clipsDir(), old);
+    if (fs.existsSync(path.join(here, 'clip.json')) && scene(here) === scene(from)) { kept.push(meta.name || old); continue; } // the same clip: reuse it
+    let id = old;
+    if (fs.existsSync(here)) { const base = old.replace(/-[0-9a-f]{4}$/, ''); do id = `${base}-${crypto.randomBytes(2).toString('hex')}`; while (fs.existsSync(path.join(clipsDir(), id))); renames.set(old, id); }
+    const to = path.join(clipsDir(), id); ensureDir(clipsDir()); fs.renameSync(from, to);
+    if (id !== old) {
+      const sc = scene(to); if (sc != null) fs.writeFileSync(path.join(to, 'scene.tsx'), sc.split(`global/clips/${old}/`).join(`global/clips/${id}/`));
+      writeJson(path.join(to, 'clip.json'), { ...meta, id });
+    }
+    added.push(meta.name || id);
+  }
+  if (renames.size) for (const pid of projectIds) { // point the imported projects at the renamed clips
+    const dir = path.join(config.home, pid); const fix = (txt) => { for (const [o, n] of renames) txt = txt.split(`global/clips/${o}/`).join(`global/clips/${n}/`); return txt; };
+    const pj = readJson(path.join(dir, 'project.json'));
+    if (pj) writeJson(path.join(dir, 'project.json'), JSON.parse(fix(JSON.stringify({ ...pj, nodes: pj.nodes.map((n) => (renames.has(n.data?.clipId) ? { ...n, data: { ...n.data, clipId: renames.get(n.data.clipId) } } : n)) }))));
+    for (const sub of ['src/scenes', 'manim']) { const sd = path.join(dir, sub); if (fs.existsSync(sd)) for (const f of fs.readdirSync(sd)) { const a = path.join(sd, f); if (fs.statSync(a).isFile()) { const t = fs.readFileSync(a, 'utf8'); const u = fix(t); if (u !== t) fs.writeFileSync(a, u); } } }
+  }
+  return { added, kept };
 }

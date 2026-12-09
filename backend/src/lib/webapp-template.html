@@ -460,7 +460,7 @@ async function doPress(b, el) {
 const improveCall = (body) => call('api/improve', { method: 'POST', body: JSON.stringify(body) });
 const parseTime = (t) => { t = String(t || '').trim(); if (!t) return null; if (/^\d+(\.\d+)?$/.test(t)) return Number(t); const m = t.match(/^(?:(\d+):)?(\d{1,2}):(\d{1,2}(?:\.\d+)?)$/); return m ? (Number(m[1] || 0) * 3600 + Number(m[2]) * 60 + Number(m[3])) : null; };
 const showTime = (s) => { s = Math.max(0, s); const m = Math.floor(s / 60); return String(m).padStart(2, '0') + ':' + (Math.round((s - m * 60) * 10) / 10).toFixed(1).padStart(4, '0'); };
-let impMode = null; const imp = { suggest: { text: '', timed: false, at: '', frame: true, redesign: false }, fix: { at: '', note: '', dm: 'sonnet', de: '', fm: 'opus', fe: '', agent: '' } };
+let impMode = null; const imp = { suggest: { text: '', timed: false, at: '', frame: true, redesign: false }, fix: { at: '', note: '', dm: 'sonnet', de: '', fm: 'opus', fe: '' } };
 const opt = (list, cur, label) => list.map((o) => { const v = Array.isArray(o) ? o[0] : o, l = Array.isArray(o) ? o[1] : (label ? label(o) : o); return `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`; }).join('');
 const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
 const sw = (id, on, title, sub) => `<label class="switch"><input type="checkbox" id="${id}"${on ? ' checked' : ''}><span class="track"></span><span class="sw-t">${esc(title)}${sub ? `<br><small class="hint">${esc(sub)}</small>` : ''}</span></label>`;
@@ -496,20 +496,19 @@ function renderImprove() {
       await sendImprove({ mode: 'suggest', feedback: o.text.trim(), ...(t != null ? { seconds: t, includeFrame: o.frame } : {}), redesign: o.redesign }, () => { o.text = ''; });
     };
   } else {
-    const o = imp.fix, ag = [['', 'All scene agents'], ...I.agents.map((a) => [a.id, a.name])], ef = [['', 'Default effort'], ...I.efforts];
-    P.innerHTML = `<h3>Auto Fix</h3><p>${impNode ? 'Pick a moment in this node. A reviewer looks at that frame and lists every visual problem, then the scene agent fixes them in this node. Times count from the start of this node: “Use current time” does that for you.' : 'Pick a moment. A reviewer looks at that frame and lists every visual problem, then the scene agents fix the same problems wherever they occur.'}</p>
+    const o = imp.fix, ef = [['', 'Default effort'], ...I.efforts];
+    P.innerHTML = `<h3>Auto Fix</h3><p>${impNode ? 'Pick a moment in this node. A reviewer looks at that frame and lists every visual problem, then this node’s own agent (Remotion, ThreeD or Manim) fixes them. Times count from the start of this node: “Use current time” does that for you.' : 'Pick a moment. A reviewer looks at that frame and lists every visual problem, then each node’s own agent (Remotion, ThreeD or Manim) fixes the same problems wherever they occur.'}</p>
       <div class="row"><label class="f">Frame at<input class="in t" id="fxAt" placeholder="00:12.4" value="${esc(o.at)}"></label>${nowBtn('fxNow')}</div>
       <label class="f">What to look for <small>(optional)</small><textarea class="in" id="fxNote" style="min-height:70px" placeholder="e.g. the subtitle overlaps the logo">${esc(o.note)}</textarea></label>
       <div class="grid2"><label class="f">Detect with<select class="in" id="fxDm">${opt(I.models, o.dm, cap)}</select></label><label class="f">Detect effort<select class="in" id="fxDe">${opt(ef, o.de)}</select></label>
         <label class="f">Fix with<select class="in" id="fxFm">${opt(I.models, o.fm, cap)}</select></label><label class="f">Fix effort<select class="in" id="fxFe">${opt(ef, o.fe)}</select></label></div>
-      ${I.agents.length > 1 ? `<label class="f">Which agent fixes the scenes<select class="in" id="fxAg">${opt(ag, o.agent)}</select></label>` : ''}
       <button class="btn go imp-go" type="button" id="fxGo">Find and fix problems</button>`;
     const bind = (id, k, kind) => { const el = E.get(id); if (!el) return; el.oninput = el.onchange = () => { o[k] = kind === 'bool' ? el.checked : el.value; }; };
-    bind('fxAt', 'at'); bind('fxNote', 'note'); bind('fxDm', 'dm'); bind('fxDe', 'de'); bind('fxFm', 'fm'); bind('fxFe', 'fe'); bind('fxAg', 'agent');
+    bind('fxAt', 'at'); bind('fxNote', 'note'); bind('fxDm', 'dm'); bind('fxDe', 'de'); bind('fxFm', 'fm'); bind('fxFe', 'fe');
     E.get('fxNow').onclick = () => grabTime('fxAt');
     E.get('fxGo').onclick = async () => {
       const t = parseTime(o.at); const host = E.get('impMsgs'); if (t == null) return msg(host, 'err', 'Pick the frame first: play the video and press “Use current time”, or type a time like 00:12.4.');
-      await sendImprove({ mode: 'framefix', seconds: t, note: o.note.trim() || undefined, detectModel: o.dm, detectEffort: o.de || undefined, fixModel: o.fm, fixEffort: o.fe || undefined, agent: o.agent || undefined }, () => { o.note = ''; });
+      await sendImprove({ mode: 'framefix', seconds: t, note: o.note.trim() || undefined, detectModel: o.dm, detectEffort: o.de || undefined, fixModel: o.fm, fixEffort: o.fe || undefined }, () => { o.note = ''; });
     };
   }
   applyBusy();

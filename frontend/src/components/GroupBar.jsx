@@ -21,7 +21,7 @@ export function GroupPicker({ data, active, setActive, projectId, onChanged, onI
     try {
       const r = await importPackage(file, setPct, active && active !== NONE ? active : ''); await onChanged();
       if (r.group) setActive(r.group.id);
-      toast(r.kind === 'group' ? 'Group imported' : 'Project imported', `${r.projects.map((p) => p.name).join(', ')}${r.addedGlobal.length ? ` · ${r.addedGlobal.length} Global file${r.addedGlobal.length === 1 ? '' : 's'} added` : ''}`);
+      toast(r.kind === 'group' ? 'Group imported' : 'Project imported', `${r.projects.map((p) => p.name).join(', ')}${r.addedGlobal.length ? ` · ${r.addedGlobal.length} Global file${r.addedGlobal.length === 1 ? '' : 's'} added` : ''}${r.addedClips?.length ? ` · ${r.addedClips.length} SceneClaw clip${r.addedClips.length === 1 ? '' : 's'} added` : ''}`);
       onImported?.(r);
     } catch (e) { toast('Could not import the ZIP', e.message, 'error'); } finally { setPct(null); if (pick.current) pick.current.value = ''; }
   };

@@ -1,11 +1,12 @@
 // Whole-video changes, started from the Video section (not from one node). Every node's scene agent revises its own scene.
 // params: { mode: 'suggest' | 'framefix', seconds?: time in the WHOLE video, concurrency?,
 //   suggest : feedback, includeFrame?, agents?: [ids], models?, efforts?   (like a node's Suggest changes, applied to every node)
-//   framefix: detectModel, detectEffort?, fixModel, fixEffort?, agent?, note?  (agent: one scene agent id; omitted = all; the frame at `seconds` is reviewed, the findings are fixed in every node) }
+//   framefix: detectModel, detectEffort?, fixModel, fixEffort?, note?  (the frame at `seconds` is reviewed; every node is fixed by its own engine's worker agent, never the Visual Design Agent) }
 import fs from 'node:fs';
 import path from 'node:path';
 import { getProject, projectDir } from '../storage.js';
 import { listAgents } from '../agents.js';
+import { engineWorker, SCENE_ENGINES } from '../engines.js';
 import { nodeTitle } from '../graph.js';
 import { renderVideoStill } from '../frameStill.js';
 import { ensureDir } from '../fsx.js';
@@ -52,8 +53,8 @@ export default async function globalfixExecutor({ projectId, meta, params, emit,
     feedback = `## Frame review findings (whole video)\n${GLOBAL}\nA reviewer (${detectModel}) looked at ${where} and found these problems:\n\n${findings}\n\n` +
       'Fix the CAUSE wherever the same problem occurs in THIS node (the same element, style, layout or animation), so it holds for the whole node. Keep everything that is not broken unchanged.' +
       (params.note?.trim() ? `\nThe user's focus: ${params.note.trim()}` : '');
-    const picked = scenes.find((a) => a.id === params.agent); // the user's choice of fixer; none = every scene agent (each on the nodes it fits)
-    agents = picked ? [picked.id] : scenes.map((a) => a.id); if (picked) meta.fixAgent = picked.id; models = Object.fromEntries(agents.map((id) => [id, fixModel])); efforts = params.fixEffort ? Object.fromEntries(agents.map((id) => [id, params.fixEffort])) : {};
+    const all = listAgents(); // one worker per engine (Remotion / ThreeD / Manim), each on the nodes of its engine: no choice, no Visual Design Agent
+    agents = ['remotion', ...SCENE_ENGINES].map((e) => engineWorker(all, e)).filter(Boolean).map((a) => a.id); models = Object.fromEntries(agents.map((id) => [id, fixModel])); efforts = params.fixEffort ? Object.fromEntries(agents.map((id) => [id, params.fixEffort])) : {};
   } else feedback = `${GLOBAL}\n\n${String(params.feedback).trim()}`;
 
   emit({ type: 'phase', phase: 'fixing' }); emit({ type: 'progress', value: framefix ? 0.3 : 0.1, label: 'every node is being revised' });

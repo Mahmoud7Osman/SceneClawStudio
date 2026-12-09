@@ -137,7 +137,7 @@ export async function submit(pid, nodeId, body, receive) {
 
 // Suggest Changes / Auto Fix from the page: the same whole-video runs as the Video section (globalfix), optionally followed by a render,
 // because the page shows the rendered file. mode 'suggest': { feedback, seconds?, includeFrame?, redesign? }
-// mode 'framefix': { seconds, note?, detectModel?, fixModel?, detectEffort?, fixEffort?, agent? }.   
+// mode 'framefix': { seconds, note?, detectModel?, fixModel?, detectEffort?, fixEffort? } (fixed by each node's own worker agent).   
 export async function improve(pid, node, body) {
   if (node.data?.improve === false) return { status: 403, body: { ok: false, error: 'Changing the video from this page is switched off.' } };
   const b = body && typeof body === 'object' ? body : {};
@@ -156,12 +156,12 @@ export async function improve(pid, node, body) {
   if (!scenes.length) return { status: 422, body: { ok: false, error: 'No scene agent is enabled in SceneClaw.' } };
   const model = (m, d) => (['haiku', 'sonnet', 'opus'].includes(m) ? m : d); const effort = (e) => (EFFORTS.includes(e) ? e : undefined);
   const params = mode === 'framefix'
-    ? { mode, seconds: secs, detectModel: model(b.detectModel, 'sonnet'), fixModel: model(b.fixModel, 'opus'), detectEffort: effort(b.detectEffort), fixEffort: effort(b.fixEffort), note: String(b.note || '').trim().slice(0, 2000) || undefined, agent: scenes.some((a) => a.id === b.agent) ? b.agent : undefined }
+    ? { mode, seconds: secs, detectModel: model(b.detectModel, 'sonnet'), fixModel: model(b.fixModel, 'opus'), detectEffort: effort(b.detectEffort), fixEffort: effort(b.fixEffort), note: String(b.note || '').trim().slice(0, 2000) || undefined } // the fixer is each node's own worker agent: never chosen here
     : { mode, feedback: feedback.slice(0, 8000), agents: (b.redesign ? agents : scenes).map((a) => a.id), ...(secs !== null ? { seconds: secs, includeFrame: b.includeFrame !== false } : {}) };
   const { executors } = await import('./executors/index.js'); const { startRunFull } = await import('./runs.js'); // lazy: the executors import this file
   let spec = { kind: 'globalfix', label: mode === 'framefix' ? 'Auto Fix' : 'Suggest Changes', params }, exec = executors.globalfix;
   if (target) { // only this node: its own Frame fix / Suggest changes
-    const nodeParams = mode === 'framefix' ? { node: target.id, seconds: params.seconds, detectModel: params.detectModel, fixModel: params.fixModel, detectEffort: params.detectEffort, fixEffort: params.fixEffort, agent: params.agent, note: params.note }
+    const nodeParams = mode === 'framefix' ? { node: target.id, seconds: params.seconds, detectModel: params.detectModel, fixModel: params.fixModel, detectEffort: params.detectEffort, fixEffort: params.fixEffort, note: params.note }
       : { scope: target.id, agents: params.agents, skipUnchanged: false, feedback: params.feedback, ...(secs !== null ? { feedbackAt: { start: secs }, ...(params.includeFrame ? { includeFrame: true } : {}) } : {}), render: 'none' };
     spec = { kind: mode === 'framefix' ? 'framefix' : 'pipeline', node: target.id, label: `${mode === 'framefix' ? 'Auto Fix' : 'Suggest Changes'} · ${nodeTitle(target)}`, params: nodeParams }; exec = executors[spec.kind];
   }

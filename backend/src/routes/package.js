@@ -8,7 +8,7 @@ export const mount = '/api';
 export default function pkg() {
   const r = express.Router(); const j = express.json();
   const w = (f) => (q, res, next) => { Promise.resolve().then(() => f(q, res)).then((v) => v !== undefined && res.json(v)).catch(next); };
-  const info = (d) => ({ kind: d.kind, name: d.name, projects: d.projects.length, files: d.entries.length, bytes: d.bytes, globals: d.globals });
+  const info = (d) => ({ kind: d.kind, name: d.name, projects: d.projects.length, files: d.entries.length, bytes: d.bytes, globals: d.globals, clips: d.clips });
   r.get('/projects/:id/package', w((q) => info(describe({ project: q.params.id }))));          // what would be in the ZIP (size, files)
   r.get('/groups/:gid/package', w((q) => info(describe({ group: q.params.gid }))));
   r.post('/projects/:id/package', j, w((q) => buildExport({ project: q.params.id })));          // builds the ZIP -> { token, filename, size }

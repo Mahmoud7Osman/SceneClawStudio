@@ -19,7 +19,7 @@ export default function SharePackageDialog({ kind, id, name, onClose }) {
     {!info && !err && <div className="spinner" />}
     {info && <div className="form">
       <div>{kind === 'group' ? <>The group <b>{info.name}</b> with its <b>{info.projects}</b> project{info.projects === 1 ? '' : 's'}</> : <>The project <b>{info.name}</b></>}: {info.files} files, about {size(info.bytes)} before compression.</div>
-      <div className="muted small">Includes nodes, settings, scenes, history and the project's media, transcripts, assets and examples{info.globals ? `, plus the ${info.globals} Global file${info.globals === 1 ? '' : 's'} they use` : ''}. Rendered videos, previews, run logs and webhook / MCP tokens are left out. Whoever imports the ZIP gets their own copy.</div>
+      <div className="muted small">Includes nodes, settings, scenes, history and the project's media, transcripts, assets and examples{info.globals ? `, plus the ${info.globals} Global file${info.globals === 1 ? '' : 's'} they use` : ''}{info.clips ? `, and the ${info.clips} SceneClaw clip${info.clips === 1 ? '' : 's'} its nodes use` : ''}. Rendered videos, previews, run logs and webhook / MCP tokens are left out. Whoever imports the ZIP gets their own copy.</div>
       {err && <div className="err">{err}</div>}
       <button className="primary" disabled={busy} onClick={go}>{busy ? 'Building the ZIP…' : 'Create ZIP and download'}</button>
     </div>}

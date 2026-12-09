@@ -41,21 +41,23 @@ Created and maintained by [Mahmoud7Osman](https://github.com/Mahmoud7Osman).
 
 ### What you can do
 
-- **Compose on a canvas.** Chain Video and Transition nodes from Start to Finish. The order of the chain is your timeline.
+- **Compose on a canvas.** Chain Video, Manim, ThreeD Video and Transition nodes from Start to Finish. The order of the chain is your timeline.
 - **Attach what a node needs.** Prompt, Context (text, links, screenshots), Examples, Assets, Skills, Brand, Background Track and Sound Pack nodes attach to a node. Attach them to Start to share them with every node.
 - **Let agents build the scenes.** A Visual Design agent plans the scene and a Remotion agent writes it as real React code. Agents run stage by stage, with configurable parallel jobs.
 - **Preview live.** The composition plays in the browser with the Remotion Player. Nothing is rendered until you press Render video, so iterating is instant.
-- **Use the ToolBox.** Script Writer (write a narration script), VoiceBox (speak it), Transcribe (speech to text, with an optional word-level timing file), Autocut Agent (find filler words and approve every cut before anything is removed) and Research (web notes that become a Context node).
+- **Use the tools and agents.** The Nodes menu groups them. **Agents:** Script Writer (a narration script), Research and Web Context (notes that become a Context node), Autocut (finds filler words and false starts, and you approve every cut before anything is removed), Media Injector (inserts pauses at exact words), Transcript Splitter, GLB (an animated 3D model made with Blender) and Template Generator. **Toolbox:** VoiceBox (speak a script), Transcribe (speech to text, with an optional word-level timing file), Chroma Key (green screen), Media Splitter, Media Merger, Single-Frame Puller, Presentation Parser and Presentation as Template (PowerPoint in), Recorder, Preview Screen and Base64 Encoder / Decoder.
+- **Animate with more than React.** Manim nodes make Python math and diagram animations, and ThreeD Video nodes render a real-time 3D scene from GLB models, both as timeline nodes with the same sub-nodes as a Video node.
+- **Automate and connect.** Logic nodes (Startup Trigger, Variable, Set Value, Random Number, Arithmetic and Comparison operators, Delay, Run Shell Command) drive other nodes. Incoming and Outgoing Webhooks talk to other services, an MCP Server node turns a project into an MCP server that AI clients such as Claude can use, and a Web Interface node turns it into a dashboard page you can use from any device.
 - **Stay in control.** Suggest a change at a specific moment or frame, browse the scene version history with a diff and restore, undo and redo, split a long video into nodes by pauses, topics or silence.
-- **Make it yours.** Brand kit, a Render dialog with format (MP4, H.265, WebM, GIF, audio), a quality slider and size controls to shrink files without visible loss, background track that ducks under speech, project groups, and optional GPU acceleration (Render video, Hardware acceleration).
+- **Make it yours.** Brand kit, a Render dialog with format (MP4, H.265, WebM, GIF, audio), a quality slider and size controls to shrink files without visible loss, background track that ducks under speech, project groups, optional GPU acceleration (Render video, Hardware acceleration), and remote rendering: a SceneClaw on another machine can render for you (Settings → Remote rendering).
 
 ### How it works
 
 - **Timeline nodes** form one chain: Start, Video nodes and Transition nodes, Finish.
-- **Attachment nodes** have fixed titles and hang off a node's attach dot (Prompt, Examples, Assets, Skill, Context, Brand, Background Track, Sound Effect).
-- **ToolBox nodes** (Script Writer, VoiceBox, Transcribe, Autocut, Research) are independent of the timeline and have their own inputs and outputs.
+- **Attachment nodes** have fixed titles and hang off a node's attach dot (Prompt, Examples, Assets, Skill, Context, Brand, Background Track, Sound Effect). Tools also take Media, Transcript and Template inputs, and an MCP Tool input exposes a parameter of an MCP Server node.
+- **Agent, Toolbox, Logic and MCP / HTTP nodes** (the sections of the Nodes menu) are independent of the timeline and have their own inputs and outputs. The tool nodes you wire together run as a chain of their own.
 - **Preview and render are separate.** Agent buttons only update the live preview. Rendering is explicit: the toolbar Render video button renders the whole timeline, and each node has its own render buttons.
-- **Where your data lives.** Projects are plain folders in `~/sceneclaw-studio` (installs that predate the rename keep using `~/sceneflow-studio` or `~/claude-sceneflow-studio`).
+- **Where your data lives.** Projects are plain folders in `~/sceneclaw-studio` (installs that predate the rename keep using `~/sceneflow-studio` or `~/claude-sceneflow-studio`). In Docker the data folder is `/data`, backed by the `sceneclaw-data` volume.
 
 ### Extension points
 
@@ -76,43 +78,63 @@ You can extend SceneClaw Studio without changing existing code:
 
 ### Docker (recommended)
 
-One container holds everything: the backend, the production frontend, Remotion with its headless Chrome, ffmpeg, the Claude Code CLI, CPU transcription, Manim and Blender. You only need Docker.
+One container holds everything: the backend, the production frontend, Remotion with its headless Chrome, ffmpeg, the Claude Code CLI, CPU transcription, Manim and Blender. You only need Docker. You do not need to clone this repository: the image is on Docker Hub.
 
-1. Get the code, then from its folder create your settings file:
-
-   ```bash
-   cp .env.example .env
-   ```
-
-   Open `.env` and set one Claude credential: `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`. (Or skip this and log in once in step 4.)
-
-2. Build the image. The first build downloads a few gigabytes and takes a while. Later rebuilds reuse Docker's cache, so after code changes they take seconds.
+1. In any empty folder, create a file named `.env` with your settings. At minimum one Claude credential (`ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`); the full list of options is in [`.env.example`](.env.example). (Or skip the credential and log in once in step 4.)
 
    ```bash
-   docker build -t sceneclaw-studio .
+   ANTHROPIC_API_KEY=sk-ant-...
    ```
 
-3. Run it:
+2. Pull the image:
 
    ```bash
-   docker run -d --name sceneclaw --env-file .env \
-     --add-host=host.docker.internal:host-gateway \
-     -p 127.0.0.1:9898:9898 -v sceneclaw-data:/data sceneclaw-studio
+   docker pull mahmoud9osman/sceneclaw:latest
    ```
 
-4. Open **http://127.0.0.1:9898**. If you did not put a credential in `.env`, log in to Claude once:
+3. Run it, from the folder that holds `.env`:
+
+   ```bash
+   docker run -it --name sceneclaw --gpus all --env-file .env --add-host=host.docker.internal:host-gateway -p 0.0.0.0:9898:9898 -v sceneclaw-data:/data -v sceneclaw-glb:/glb-pack mahmoud9osman/sceneclaw:latest
+   ```
+
+4. The terminal now shows the SceneClaw banner and status, the same as `./start.sh`. Open **http://127.0.0.1:9898**. If you did not put a credential in `.env`, log in to Claude once, from a second terminal:
 
    ```bash
    docker exec -it sceneclaw claude login
    ```
 
-Projects, agents, skills and Claude's login live in the `sceneclaw-data` volume, so they survive rebuilds. Only publish port 9898: the backend (9899) can run Claude with edit rights and must not be exposed.
+What the command does: `-it` runs SceneClaw in this terminal, with colours, and shows the start-up banner and status. **Ctrl+C or closing the terminal stops it.** `--env-file .env` loads your settings; `--add-host` lets the container reach services on your computer, such as Voicebox; `-p` publishes the editor on port 9898; `--gpus all` gives it your NVIDIA GPU (remove it if you have none, for example on a Mac); the two `-v` volumes keep your data. The backend and frontend output is kept in the data volume (`/data/logs`); add `-e SCENECLAW_DEBUG=1` to also show it in the terminal. To run it in the background instead, replace `-it` with `-dt` (and add `--restart unless-stopped` to start it again after a reboot), then read the banner with `docker logs -f sceneclaw`.
+
+Projects, settings, agents, skill packs, Claude's login and the transcription model live in the `sceneclaw-data` volume, and your GLB models (ThreeD nodes) in `sceneclaw-glb`, so they survive updates. Only publish port 9898: the backend (9899) can run Claude with edit rights and must not be exposed.
+
+> **Network exposure.** `-p 0.0.0.0:9898:9898` publishes the editor port on all your network interfaces. By default the editor's API still only answers clients on the same machine, so other devices can load the page but cannot use it. To use the editor from another device, also put `SCENECLAW_ALLOW_ALL_ORIGINS=1` in `.env`: that turns the check off, and since the editor has no login, anyone who can reach the port can then read your projects and run Claude and shell nodes. Do that only on a network you trust. To keep the port on this computer, publish it as `-p 127.0.0.1:9898:9898`.
+
+**Next time.** The stopped container is kept, so start it again with `docker start -ai sceneclaw` (it shows the same banner and stops the same way). Running the long `docker run` command a second time fails with "name already in use" until you remove the old container (see below).
+
+**Updating.** Your data stays in the volumes. Settings in `.env`, the ports and the GPU flag are read when the container is created, so after changing any of them, repeat these steps too:
+
+```bash
+docker rm sceneclaw      # stop it first if it is still running (Ctrl+C in its terminal, or docker stop sceneclaw)
+docker pull mahmoud9osman/sceneclaw:latest
+# then run the same docker run command again
+```
+
+Never add `-v` to `docker rm` and never run `docker volume rm`: that deletes your data. Stopping and starting the container (Ctrl+C, then `docker start -ai sceneclaw`) keeps everything and is enough for everyday use.
+
+**Build the image yourself** instead of pulling it (from a clone of this repository): the first build downloads a few gigabytes, later rebuilds reuse Docker's cache. Then use `sceneclaw-studio` in place of `mahmoud9osman/sceneclaw:latest` in the run command.
+
+```bash
+docker build -t sceneclaw-studio .
+```
 
 **Optional extras**
 
-- **NVIDIA GPU.** Install the NVIDIA driver and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/) on the host and add `--gpus all` to the `docker run` command. Chromium then renders on the GPU through Vulkan, and NVENC encoding becomes available. Turn these on per project in the Render video dialog, Hardware acceleration. Without `--gpus` everything runs on the CPU, and a render whose GPU options fail is retried on the CPU automatically.
+- **NVIDIA GPU.** Needs the NVIDIA driver and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/) on the host (Docker Desktop on Windows works with the WSL2 backend; macOS has no NVIDIA support, so drop `--gpus all` there). Chromium then renders on the GPU through Vulkan, and NVENC encoding becomes available. Turn these on per project in the Render video dialog, Hardware acceleration. Without a GPU everything runs on the CPU, and a render whose GPU options fail is retried on the CPU automatically.
+- **CPU and memory.** A container has no limit by default. On Docker Desktop it can only use what the Docker VM has: raise it in Settings → Resources (on Windows with WSL2, in `%UserProfile%\.wslconfig`).
 - **Speech (Voicebox).** Text to speech runs outside the container. Set `VOICEBOX_URL` in `.env` (on the host: `http://host.docker.internal:17493/mcp`, and Voicebox must listen on `0.0.0.0`). Leave it empty to disable speech.
-- **Smaller image.** Build with `--build-arg WITH_TRANSCRIPTION=0` to skip the CPU transcription tools (about 0.5 GB), and `--build-arg WITH_PPTX=0` to skip LibreOffice (about 0.5 GB). Without LibreOffice, Presentation Parser → Video Nodes needs a PDF export of the deck next to the `.pptx`. `--build-arg WITH_MANIM=0` skips Manim (Manim nodes, about 0.3 GB) and `--build-arg WITH_BLENDER=0` skips Blender (GLB Maker, about 0.6 GB). The image's Manim has no LaTeX, so `MathTex` needs a TeX Live you add yourself (`Text` and shapes work as they are).
+- **Remote rendering server.** To accept renders from other machines (Settings → Remote rendering), add `-p 9988:9988` to the run command. It is protected by an access token and has no TLS: use a LAN or VPN.
+- **Smaller image** (when building yourself). Build with `--build-arg WITH_TRANSCRIPTION=0` to skip the CPU transcription tools (about 0.5 GB), and `--build-arg WITH_PPTX=0` to skip LibreOffice (about 0.5 GB). Without LibreOffice, Presentation Parser → Video Nodes needs a PDF export of the deck next to the `.pptx`. `--build-arg WITH_MANIM=0` skips Manim (Manim nodes, about 0.3 GB) and `--build-arg WITH_BLENDER=0` skips Blender (GLB Maker, about 0.6 GB). The image's Manim has no LaTeX, so `MathTex` needs a TeX Live you add yourself (`Text` and shapes work as they are).
 
 ### From source (without Docker)
 
@@ -140,7 +162,14 @@ Remotion downloads its headless Chrome the first time it needs it. To fetch it a
 
 ### Security
 
-Both servers listen on `127.0.0.1` only, and the backend rejects cross-site and DNS-rebinding requests, because it can run Claude with file-edit rights and execute scripts from `core/`. Override with `HOST=...` only on a network you trust.
+SceneClaw can run Claude with file-edit rights and execute shell commands and scripts, and **the editor has no login**. Whoever can use the editor controls your projects and your computer (or your container).
+
+- **By default only this computer can use the editor.** The API refuses requests from other host names, other origins and (in Docker) clients that are not on the same machine, which also blocks DNS-rebinding and cross-site attacks. `SCENECLAW_ALLOW_ALL_ORIGINS=1` (or `./start.sh --allow-all-origins`) turns those checks off: only do that on a network you trust.
+- **From source:** `./start.sh` listens on `127.0.0.1` only (editor on 9898, the internal API on 9899). `./start.sh --host 0.0.0.0` (or `SCENECLAW_HOST`) listens on your network, but the API checks above still apply.
+- **In Docker:** the backend (9899) is only reachable inside the container, and the editor is reached through port 9898 as you publish it. The `docker run` command above publishes it with `-p 0.0.0.0:9898:9898`, which opens the port on your network (the API checks above still apply); use `-p 127.0.0.1:9898:9898` to keep the port on this computer.
+- **Webhooks, MCP Server and Web Interface nodes** are reached through the same editor port (`/hooks`, `/mcp`, `/webapp`). They accept any host name, so a tunnel or your own domain works, and each node's token is what protects it.
+- **Remote rendering** (port 9988, off unless you switch it on in Settings) is protected by an access token and has no TLS: use a LAN, a VPN or an SSH tunnel. The scenes it renders are code that the server runs.
+- Never expose the editor port to the internet without your own authentication in front of it, such as a reverse proxy with a login or a VPN.
 
 ---
 

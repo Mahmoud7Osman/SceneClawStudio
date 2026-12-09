@@ -5,6 +5,7 @@ import { saveClientProject, fireStartup } from '../lib/engine.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
+import { duplicateOptions } from '../lib/package.js';
 import { listProjects, createProject, renameMedia, moveFile, transcriptsOf, getProject, saveProject, listFiles, listFolders, createFolder, deleteFolder, relocate, relPath, kindDir, checkTop, ASSET_KINDS, projectDir, duplicateProject, deleteProject, projectUsage, cleanupProject } from '../lib/storage.js';
 import { hasLiveRuns, cancelProjectRuns } from '../lib/runs.js';
 import { safeJoin } from '../lib/fsx.js';
@@ -21,7 +22,7 @@ export default function projects() {
   r.put('/projects/:id', express.json({ limit: '10mb' }), wrap((q, res) => res.json(saveClientProject(q.params.id, q.body))));
   const idle = (id) => { if (hasLiveRuns(id)) throw Object.assign(new Error('Wait for running jobs to finish (or cancel them) first.'), { status: 409 }); };
   r.get('/projects/:id/variables/:nodeId/choices', wrap(async (q, res) => { const p = getProject(q.params.id); const n = p.nodes.find((x) => x.id === q.params.nodeId && (x.type === 'variable' || x.type === 'setvalue')); if (!n) throw Object.assign(new Error('Variable not found'), { status: 404 }); res.json(await variableChoices(p, n, String(q.query.source || ''))); })); // ?source = the choice input it is locked to on the canvas (may not be saved yet)
-  r.post('/projects/:id/duplicate', express.json(), wrap((q, res) => res.json(duplicateProject(q.params.id, q.body?.name))));
+  r.post('/projects/:id/duplicate', express.json(), wrap((q, res) => res.json(duplicateProject(q.params.id, q.body?.name, duplicateOptions(q.body)))));
   r.delete('/projects/:id', wrap((q, res) => { idle(q.params.id); cancelProjectRuns(q.params.id); deleteProject(q.params.id); res.json({ ok: true }); })); // a waiting Delay is stopped first
   r.get('/projects/:id/usage', wrap((q, res) => res.json(projectUsage(q.params.id))));
   r.post('/projects/:id/cleanup', express.json(), wrap((q, res) => { idle(q.params.id); res.json(cleanupProject(q.params.id, q.body?.targets || [])); }));

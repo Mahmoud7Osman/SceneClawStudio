@@ -515,7 +515,7 @@ async function doPress(b, el) {
 const improveCall = (body) => call('api/improve', { method: 'POST', body: JSON.stringify(body) });
 const parseTime = (t) => { t = String(t || '').trim(); if (!t) return null; if (/^\d+(\.\d+)?$/.test(t)) return Number(t); const m = t.match(/^(?:(\d+):)?(\d{1,2}):(\d{1,2}(?:\.\d+)?)$/); return m ? (Number(m[1] || 0) * 3600 + Number(m[2]) * 60 + Number(m[3])) : null; };
 const showTime = (s) => { s = Math.max(0, s); const m = Math.floor(s / 60); return String(m).padStart(2, '0') + ':' + (Math.round((s - m * 60) * 10) / 10).toFixed(1).padStart(4, '0'); };
-let impMode = null; const imp = { suggest: { text: '', timed: false, at: '', frame: true, redesign: false }, fix: { at: '', note: '', dm: 'sonnet', de: '', fm: 'opus', fe: '' } };
+let impMode = null; const imp = { suggest: { text: '', timed: false, at: '', frame: true }, fix: { at: '', note: '', dm: 'sonnet', de: '', fm: 'opus', fe: '' } };
 const opt = (list, cur, label) => list.map((o) => { const v = Array.isArray(o) ? o[0] : o, l = Array.isArray(o) ? o[1] : (label ? label(o) : o); return `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`; }).join('');
 const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
 const sw = (id, on, title, sub) => `<label class="switch"><input type="checkbox" id="${id}"${on ? ' checked' : ''}><span class="track"></span><span class="sw-t">${esc(title)}${sub ? `<br><small class="hint">${esc(sub)}</small>` : ''}</span></label>`;
@@ -540,15 +540,14 @@ function renderImprove() {
       <label class="f">What should change?<textarea class="in" id="sgText" placeholder="e.g. Use the same title size on every slide, and never let text overlap the speaker.">${esc(o.text)}</textarea></label>
       ${sw('sgTimed', o.timed, impNode ? 'Point at a moment in this node' : 'Point at a moment in the video', 'Use this when the problem is at a specific time.')}
       <div class="sub" id="sgTimeBox" ${o.timed ? '' : 'hidden'}><div class="row"><label class="f">At<input class="in t" id="sgAt" placeholder="01:12.4" value="${esc(o.at)}"></label>${nowBtn('sgNow')}</div>${sw('sgFrame', o.frame, 'Include a picture of that moment', 'The agents see exactly what you see.')}</div>
-      ${sw('sgRedesign', o.redesign, 'Redesign with the Visual Design Agent first', 'Keep this OFF when fixing visual mistakes, only turn it on when you want to change the whole design of object, scene or a specific motion graphic')}
       <button class="btn go imp-go" type="button" id="sgGo">Apply to ${scope}</button>`;
     const bind = (id, k, kind) => { const el = E.get(id); el.oninput = el.onchange = () => { o[k] = kind === 'bool' ? el.checked : el.value; if (id === 'sgTimed') E.get('sgTimeBox').hidden = !el.checked; }; };
-    bind('sgText', 'text'); bind('sgTimed', 'timed', 'bool'); bind('sgAt', 'at'); bind('sgFrame', 'frame', 'bool'); bind('sgRedesign', 'redesign', 'bool');
+    bind('sgText', 'text'); bind('sgTimed', 'timed', 'bool'); bind('sgAt', 'at'); bind('sgFrame', 'frame', 'bool');
     E.get('sgNow').onclick = () => grabTime('sgAt');
     E.get('sgGo').onclick = async () => {
       const t = o.timed ? parseTime(o.at) : null; const host = E.get('impMsgs');
       if (!o.text.trim()) return msg(host, 'err', 'Describe the change first.'); if (o.timed && t == null) return msg(host, 'err', 'Enter a valid time, e.g. 72.4 or 01:12.4.');
-      await sendImprove({ mode: 'suggest', feedback: o.text.trim(), ...(t != null ? { seconds: t, includeFrame: o.frame } : {}), redesign: o.redesign }, () => { o.text = ''; });
+      await sendImprove({ mode: 'suggest', feedback: o.text.trim(), ...(t != null ? { seconds: t, includeFrame: o.frame } : {}) }, () => { o.text = ''; });
     };
   } else {
     const o = imp.fix, ef = [['', 'Default effort'], ...I.efforts];

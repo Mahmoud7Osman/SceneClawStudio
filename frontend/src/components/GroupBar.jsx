@@ -65,13 +65,13 @@ function NameDlg({ title, initial, onSubmit, onClose }) {
 }
 
 // Horizontal project tabs of the active group.
-export function ProjectTabs({ projects, activeId, onSelect, onRename, after, right }) {
+export function ProjectTabs({ projects, activeId, onSelect, onRename, after, right, more }) {
   const list = useRef(); const [edit, setEdit] = useState(null); // { id, value }
   const cancelled = useRef(false); // Esc: the blur that follows must not save
   const commit = async () => { const e = edit; setEdit(null); if (cancelled.current) { cancelled.current = false; return; } const p = projects.find((x) => x.id === e?.id); const name = e?.value.trim(); if (p && name && name !== p.name) { try { await onRename(p.id, name); } catch (x) { toast('Rename failed', x.message, 'error'); } } };
   // bring the active tab into view; the sticky "+ New project" button covers the strip's right end, so keep the tab left of it
   useEffect(() => {
-    const l = list.current; const b = l?.querySelector('button.on'); if (!b) return;
+    const l = list.current; const b = l?.querySelector('.ptab.on'); if (!b) return;
     const lr = l.getBoundingClientRect(), br = b.getBoundingClientRect(); const nr = l.querySelector('.ptabs-new')?.getBoundingClientRect();
     const right = nr && nr.left > lr.left ? Math.min(lr.right, nr.left) : lr.right;
     if (br.right > right) l.scrollLeft += br.right - right + 8; else if (br.left < lr.left) l.scrollLeft -= lr.left - br.left + 8;
@@ -81,10 +81,13 @@ export function ProjectTabs({ projects, activeId, onSelect, onRename, after, rig
       {projects.map((p) => (edit?.id === p.id
         ? <input key={p.id} className="ptab-edit" autoFocus value={edit.value} maxLength={80} onChange={(e) => setEdit({ ...edit, value: e.target.value })} onFocus={(e) => e.target.select()}
             onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { cancelled.current = true; setEdit(null); } }} />
-        : <button key={p.id} className={p.id === activeId ? 'on' : ''} title={`${p.name} — double-click to rename`} onClick={() => onSelect(p.id)} onDoubleClick={() => { if (onRename) { cancelled.current = false; setEdit({ id: p.id, value: p.name }); } }}>{p.name}</button>))}
+        : <div key={p.id} className={`ptab ${p.id === activeId ? 'on' : ''}`}>
+            <button className="ptab-main" title={`${p.name} — double-click to rename`} onClick={() => onSelect(p.id)} onDoubleClick={() => { if (onRename) { cancelled.current = false; setEdit({ id: p.id, value: p.name }); } }}>{p.name}</button>
+            {more && more(p)}
+          </div>))}
       {!projects.length && <span className="muted small ptabs-empty">No projects in this group yet.</span>}
       <span className="ptabs-new">{after}</span>
     </div>
-    <div className="ptabs-right">{right}</div>
+    {right && <div className="ptabs-right">{right}</div>}
   </nav>);
 }

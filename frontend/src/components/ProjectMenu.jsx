@@ -1,21 +1,29 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
-import Modal from './Modal.jsx';
+import { createPortal } from 'react-dom';
+import Modal, { useEscLayer } from './Modal.jsx';
 import { toast } from '../lib/notify.jsx';
 import { projectLink, videoLink, copyLink } from '../lib/links.js';
-import SharePackageDialog from './SharePackage.jsx';
+import SharePackageDialog, { PARTS, size } from './SharePackage.jsx';
 
-const size = (b) => (b >= 1e9 ? `${(b / 1e9).toFixed(2)} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.ceil(b / 1e3)} kB`);
-
-// Copy links (project, latest video) / rename / duplicate / clean up / delete the current project.
+// Copy links (project, latest video) / rename / duplicate / share / clean up / delete a project. It is the "⋯" at the end of a project tab and acts on THAT
+// tab's project, open or not. The pop-up is a portal (the tab strip scrolls and would clip it).
 export default function ProjectMenu({ project, onChanged, onDeleted, onOpen }) {
-  const [open, setOpen] = useState(false); const [dlg, setDlg] = useState(null); const ref = useRef();
-  useEffect(() => { const h = (e) => !ref.current?.contains(e.target) && setOpen(false); window.addEventListener('mousedown', h); return () => window.removeEventListener('mousedown', h); }, []);
+  const [pos, setPos] = useState(null); const [dlg, setDlg] = useState(null); const btn = useRef(); const pop = useRef(); const open = !!pos;
+  useEscLayer(() => setPos(null), open);
+  useEffect(() => {
+    if (!open) return undefined;
+    const down = (e) => { if (!pop.current?.contains(e.target) && !btn.current?.contains(e.target)) setPos(null); };
+    const close = () => setPos(null);
+    window.addEventListener('mousedown', down); window.addEventListener('resize', close); window.addEventListener('scroll', close, true);
+    return () => { window.removeEventListener('mousedown', down); window.removeEventListener('resize', close); window.removeEventListener('scroll', close, true); };
+  }, [open]);
   if (!project) return null;
-  const item = (label, fn, cls = '') => <button className={`menu-item ${cls}`} onClick={() => { setOpen(false); fn(); }}>{label}</button>;
-  return (<div className="menu" ref={ref}>
-    <button className="ghost" title="Project actions" onClick={() => setOpen(!open)}>⋯</button>
-    {open && <div className="menu-pop">
+  const toggle = (e) => { e.stopPropagation(); if (open) return setPos(null); const r = btn.current.getBoundingClientRect(); setPos({ top: r.bottom + 6, left: Math.max(8, Math.min(r.left, window.innerWidth - 248)) }); };
+  const item = (label, fn, cls = '') => <button className={`menu-item ${cls}`} role="menuitem" onClick={() => { setPos(null); fn(); }}>{label}</button>;
+  return (<>
+    <button ref={btn} className="ptab-more" title={`More options for “${project.name}”`} aria-label={`More options for ${project.name}`} aria-haspopup="menu" aria-expanded={open} onClick={toggle}>⋯</button>
+    {open && createPortal(<div ref={pop} className="menu-pop ptab-pop" role="menu" style={{ position: 'fixed', top: pos.top, left: pos.left, right: 'auto' }}>
       {item('Copy project link', () => copyLink(projectLink(project.id), 'Project link copied', 'Opening it shows this project in the studio.'))}
       {item('Copy link to latest video', () => copyLink(videoLink(project.id, 'latest'), 'Video link copied', 'One click downloads the newest render of this project, also after you render again.'))}
       {item('Rename…', () => setDlg('rename'))}
@@ -23,15 +31,35 @@ export default function ProjectMenu({ project, onChanged, onDeleted, onOpen }) {
       {item('Share as ZIP…', () => setDlg('share'))}
       {item('Clean up disk space…', () => setDlg('cleanup'))}
       {item('Delete project…', () => setDlg('delete'), 'danger-text')}
-    </div>}
+    </div>, document.body)}
     {dlg === 'rename' && <NameDialog title="Rename project" initial={project.name} action="Rename" onClose={() => setDlg(null)}
-      onSubmit={async (name) => { await api.saveProject(project.id, { name }); onChanged(); toast('Project renamed', name); }} />}
-    {dlg === 'duplicate' && <NameDialog title="Duplicate project" initial={`${project.name} (copy)`} action="Duplicate" note="Copies nodes, files, scenes and history. Run logs and rendered videos are not copied."
-      onClose={() => setDlg(null)} onSubmit={async (name) => { const p = await api.duplicateProject(project.id, name); onChanged(); onOpen(p.id); toast('Project duplicated', name); }} />}
+      onSubmit={async (name) => { await api.saveProject(project.id, { name }); onChanged(project.id); toast('Project renamed', name); }} />}
+    {dlg === 'duplicate' && <DuplicateDialog project={project} onClose={() => setDlg(null)}
+      onSubmit={async (name, parts) => { const p = await api.duplicateProject(project.id, name, parts); onChanged(project.id); onOpen(p.id); toast('Project duplicated', name); }} />}
     {dlg === 'share' && <SharePackageDialog kind="project" id={project.id} name={project.name} onClose={() => setDlg(null)} />}
     {dlg === 'cleanup' && <Cleanup project={project} onClose={() => setDlg(null)} />}
-    {dlg === 'delete' && <DeleteDialog project={project} onClose={() => setDlg(null)} onDeleted={onDeleted} />}
-  </div>);
+    {dlg === 'delete' && <DeleteDialog project={project} onClose={() => setDlg(null)} onDeleted={() => onDeleted(project.id)} />}
+  </>);
+}
+
+// What a copy contains. Everything = the whole project (run logs and rendered videos are never copied); Workflow only = nodes, settings, scenes, code
+// and skills. The Global files and clips are shared on this computer, so they are never copied and the nodes keep pointing at them.
+const DUP = ['videos', 'transcripts', 'assets', 'examples', 'outputs', 'history'];
+const DUP_PARTS = PARTS.filter(([k]) => DUP.includes(k));
+const ALL = Object.fromEntries(DUP.map((k) => [k, true])); const NONE = Object.fromEntries(DUP.map((k) => [k, false]));
+function DuplicateDialog({ project, onSubmit, onClose }) {
+  const [name, setName] = useState(`${project.name} (copy)`); const [parts, setParts] = useState(ALL); const [info, setInfo] = useState(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  useEffect(() => { let live = true; api.packageInfo('project', project.id, {}).then((r) => live && setInfo(r)).catch(() => live && setInfo({ cats: {} })); return () => { live = false; }; }, [project.id]);
+  const left = DUP_PARTS.filter(([k]) => !parts[k]);
+  const go = async (e) => { e.preventDefault(); setBusy(true); setErr(''); try { await onSubmit(name.trim(), parts); onClose(); } catch (x) { setErr(x.message); setBusy(false); } };
+  return (<Modal title="Duplicate project" onClose={onClose}><form onSubmit={go} className="form">
+    <input autoFocus value={name} onChange={(e) => setName(e.target.value)} aria-label="Name of the copy" />
+    <div className="row"><button type="button" className="ghost" onClick={() => setParts(NONE)}>Workflow only</button><button type="button" className="ghost" onClick={() => setParts(ALL)}>Everything</button></div>
+    {DUP_PARTS.map(([k, label, hint]) => { const c = info?.cats?.[k]; const empty = info && !c?.files; return (
+      <label key={k} className="np-check"><input type="checkbox" checked={!!parts[k]} disabled={empty} onChange={(e) => setParts({ ...parts, [k]: e.target.checked })} />
+        <span><b>{label}</b> {!info ? null : empty ? <span className="muted small">(none in this project)</span> : <>({c.files} · {size(c.bytes)})</>}<br /><span className="muted small">{hint}</span></span></label>); })}
+    <div className="muted small">Nodes, settings, scenes, code and skills are always copied. Run logs and rendered videos are not.{left.length ? ' Nodes that point at a file that is not copied become empty slots.' : ''}</div>
+    {err && <div className="err">{err}</div>}<button className="primary" disabled={!name.trim() || busy}>{busy ? 'Duplicating…' : left.length ? 'Duplicate (workflow only)' : 'Duplicate'}</button></form></Modal>);
 }
 
 function NameDialog({ title, initial, action, note, onSubmit, onClose }) {

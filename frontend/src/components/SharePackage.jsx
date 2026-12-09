@@ -3,11 +3,11 @@ import { api } from '../lib/api.js';
 import Modal from './Modal.jsx';
 import { toast } from '../lib/notify.jsx';
 
-const size = (b) => (b >= 1e9 ? `${(b / 1e9).toFixed(2)} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.ceil(b / 1e3)} kB`);
+export const size = (b) => (b >= 1e9 ? `${(b / 1e9).toFixed(2)} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.ceil(b / 1e3)} kB`);
 const download = (token, filename) => { const a = document.createElement('a'); a.href = `/api/package/download/${token}`; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); };
 
 // What can be left out of the ZIP. Nodes, settings, scenes, code and skills always travel.
-const PARTS = [
+export const PARTS = [
   ['videos', 'Media', 'The videos and audio in the project’s Files.'],
   ['transcripts', 'Transcripts', 'Transcript and subtitle files.'],
   ['assets', 'Assets', 'Images, logos and other assets of the project.'],

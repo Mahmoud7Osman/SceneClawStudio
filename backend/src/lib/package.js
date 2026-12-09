@@ -103,6 +103,16 @@ export function emptyRefs(project, opts) {
   return { project: { ...project, nodes }, cleared };
 }
 
+// Options of "Duplicate" (same switches as the ZIP's, for what is copied inside the project). Globals and clips stay shared on this computer, so
+// nodes keep pointing at them. Anything switched off is not copied, and the node settings that pointed at it are cleared (empty slots).
+export const DUP_CATS = ['videos', 'transcripts', 'assets', 'examples', 'outputs', 'history'];
+export function duplicateOptions(body = {}) {
+  const o = parseOptions({ ...body, globals: true, clips: true, missing: 'empty' });
+  const left = DUP_CATS.filter((c) => !o[c]);
+  if (!left.length) return {};
+  return { leave: left.map((c) => (c === 'history' ? '.history' : c)), edit: (p) => emptyRefs(p, o).project };
+}
+
 // scope: { project: id } or { group: id }; opts: parseOptions(...)
 export function describe(scope, rawOpts = {}) {
   const opts = parseOptions(rawOpts);

@@ -353,9 +353,15 @@ label.skill-row > .grow { flex:1; min-width:0; }
 .ptabs-list { display:flex; align-items:flex-end; gap:4px; flex:1; min-width:0; overflow-x:auto; }
 .ptabs-empty { padding:8px 4px; } .ptabs-right { display:flex; align-items:center; gap:8px; padding-bottom:4px; flex:none; }
 .ptabs-right .menu-pop { left:auto; right:0; }
-.ptabs-list > button { flex:none; max-width:220px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; background:transparent; color:var(--mut); border-color:transparent; border-bottom:2px solid transparent; border-radius:8px 8px 0 0; padding:6px 14px; }
-.ptabs-list > button:hover { color:var(--fg); background:var(--raise); }
-.ptabs-list > button.on { color:var(--fg); background:var(--bg); border-color:var(--line); border-bottom-color:var(--acc); }
+.ptab { flex:none; display:flex; align-items:stretch; max-width:260px; border:1px solid transparent; border-bottom:2px solid transparent; border-radius:8px 8px 0 0; color:var(--mut); }
+.ptab:hover { color:var(--fg); background:var(--raise); }
+.ptab.on { color:var(--fg); background:var(--bg); border-color:var(--line); border-bottom-color:var(--acc); }
+.ptab-main { min-width:0; max-width:210px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; background:transparent; color:inherit; border:0; border-radius:8px 0 0 0; padding:6px 4px 6px 14px; }
+.ptab-more { flex:none; width:26px; margin:0 4px 0 0; padding:0; align-self:center; height:24px; line-height:1; background:transparent; color:inherit; border:0; border-radius:6px; font-size:16px; opacity:0; }
+.ptab.on .ptab-more, .ptab:hover .ptab-more, .ptab:focus-within .ptab-more, .ptab-more[aria-expanded="true"] { opacity:.75; }
+.ptab-more:hover, .ptab-more[aria-expanded="true"] { opacity:1; background:#7c5cff2e; }
+@media (hover:none) { .ptab-more { opacity:.75; } }
+.ptab-pop { z-index:60; }
 
 /* header: group picker + canvas toolbar */
 .grp-manage { color:var(--mut); font-size:12px; padding:6px 8px; } .grp-manage:hover { color:var(--fg); }
@@ -1092,3 +1098,6 @@ aside button.add svg { flex: none; }
 .am-acts { position:absolute; right:8px; top:50%; transform:translateY(-50%); display:flex; gap:2px; }
 .am-acts .mini { width:30px; height:30px; padding:0; display:grid; place-items:center; opacity:.8; }
 .am-acts .mini:hover { opacity:1; background:var(--raise); } .am-acts .mini.danger:hover { color:#f87171; }
+
+/* Web Interface node: the QR code of a link */
+.wa-qr { display:flex; flex-direction:column; align-items:center; gap:10px; } .wa-qr svg { width:min(320px, 80vw); height:auto; border-radius:10px; background:#fff; } .wa-qr-link { max-width:100%; overflow-wrap:anywhere; font-size:11px; padding:6px 8px; border:1px solid var(--line); background:#0b0e14; border-radius:9px; }

@@ -4,14 +4,19 @@
 # Voicebox is NOT in this image: set VOICEBOX_URL in .env to point at your Voicebox server.
 #
 #   docker build -t sceneclaw-studio .
-#   docker run -d --name sceneclaw --env-file .env \
+#   docker run -it --name sceneclaw --env-file .env \
 #     --add-host=host.docker.internal:host-gateway \
 #     -p 127.0.0.1:9898:9898 -v sceneclaw-data:/data -v sceneclaw-glb:/glb-pack sceneclaw-studio
 #   open http://127.0.0.1:9898        (only 9898 needs publishing: it proxies /api and /media to the backend)
+# The container runs in the foreground and shows the start-up banner and status (the same as ./start.sh, in colour thanks to -t).
+# Ctrl+C or closing the terminal stops it. Next time:  docker start -ai sceneclaw   (settings are fixed when the container is created).
+# Add -e SCENECLAW_DEBUG=1 to stream the backend / frontend output as well. For a background service use -dt and read it with  docker logs -f sceneclaw
 #
 # Network exposure: the editor API has no login (it can run Claude with edit rights and shell commands), so the backend listens on the
-# container's own 127.0.0.1 and is reached only through the frontend's proxy; publish 9898 on 127.0.0.1 as above, never as -p 9898:9898
-# (that opens the editor to your LAN), and don't attach the container to networks with containers you don't trust.
+# container's own 127.0.0.1 and is reached only through the frontend's proxy; publish 9898 on 127.0.0.1 as above to keep it on this computer.
+# -p 0.0.0.0:9898:9898 (what the README uses) opens the port to your LAN, but the API still only answers clients on this machine unless
+# SCENECLAW_ALLOW_ALL_ORIGINS=1 is set: with that there is no login at all, so only on a network you trust. Don't attach the container
+# to networks with containers you don't trust.
 # Incoming Webhooks / MCP Server nodes (token-protected, and every future HTTP-serving node) are reached THROUGH port 9898 by default: the frontend
 # forwards /hooks, /mcp, /mcp-files, /mcp-upload and /webapp (the Web Application node's page + API) to the listener inside the container
 # (frontend/hook-proxy.js), so the docs and $$video_url$$ links show http://localhost:9898/hooks/<project>/<node>. The listener's host/port can be changed in the editor; the proxy follows.

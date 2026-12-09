@@ -3,6 +3,8 @@ import Icon from '../Icon.jsx';
 import { api } from '../../lib/api.js';
 import { toast } from '../../lib/notify.jsx';
 import { copyText } from '../../lib/links.js';
+import Modal from '../Modal.jsx';
+import { qrMatrix } from '../../lib/qr.js';
 
 const rid = () => Math.random().toString(36).slice(2, 8);
 const KIND = { button: 'Button', textarea: 'Text', text: 'Text', choice: 'Choice', boolean: 'Switch', number: 'Number', file: 'File upload', none: 'Not wired' };
@@ -10,6 +12,23 @@ const ago = (t) => { const s = Math.max(0, Math.round((Date.now() - t) / 1000));
 function CopyBtn({ text, label = 'Copy' }) {
   const [ok, setOk] = useState(false);
   return <button className="mini" onClick={async () => { if (!(await copyText(text))) return toast('Could not copy', 'Select the text and copy it by hand.', 'error'); setOk(true); setTimeout(() => setOk(false), 1200); }}>{ok ? 'Copied' : label}</button>;
+}
+// A QR code of exactly this link (to open the page on a phone): drawn as one SVG, with a quiet zone, black on white so every scanner reads it.
+function QrBtn({ link }) {
+  const [open, setOpen] = useState(false);
+  const qr = useMemo(() => { if (!open) return null; try { return { m: qrMatrix(link) }; } catch (e) { return { err: e.message }; } }, [open, link]);
+  const n = qr?.m?.length || 0; const Q = 4; // quiet zone, in modules
+  return (<>
+    <button className="mini" title="Show a QR code of this link" aria-label="Show a QR code of this link" onClick={() => setOpen(true)}>QR</button>
+    {open && <Modal title="QR code" onClose={() => setOpen(false)}>
+      {qr?.err ? <div className="err small">{qr.err}</div> : <div className="wa-qr">
+        <svg viewBox={`0 0 ${n + Q * 2} ${n + Q * 2}`} role="img" aria-label={`QR code of ${link}`} shapeRendering="crispEdges"><rect width="100%" height="100%" fill="#fff" />
+          <path fill="#000" d={qr.m.flatMap((row, y) => row.map((d, x) => (d ? `M${x + Q} ${y + Q}h1v1h-1z` : ''))).join('')} /></svg>
+        <div className="muted small">Scan it with a phone camera to open this link.</div>
+        <code className="wa-qr-link">{link}</code>
+      </div>}
+    </Modal>}
+  </>);
 }
 const Sw = ({ checked, onChange, title, sub }) => (<label className="whx-sw"><input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} /><span>{title}{sub && <small>{sub}</small>}</span></label>);
 
@@ -76,8 +95,8 @@ export default function WebAppSection({ project, node, update, save }) {
     {tab === 'page' && <div className="whx-pane wa-page">
       <div className="muted small">The page is a ready-made dashboard (light / dark switch, works on a phone) that builds its controls from this node's inputs and its name from the project, so changing inputs needs no update. Nothing has to be created: it is always available while this node is on.</div>
       {link && <><div className="whx-h">Open it</div>
-        <div className="wa-links"><div className="wa-link"><code title={link}>{link}</code><button className="mini" onClick={() => window.open(link, '_blank', 'noopener')}>Open</button><CopyBtn text={link} /></div>
-          {doc.lan?.map((u) => <div className="wa-link" key={u}><code title={u}>{u}</code><CopyBtn text={u} label="Copy" /></div>)}</div>
+        <div className="wa-links"><div className="wa-link"><code title={link}>{link}</code><button className="mini" onClick={() => window.open(link, '_blank', 'noopener')}>Open</button><CopyBtn text={link} /><QrBtn link={link} /></div>
+          {doc.lan?.map((u) => <div className="wa-link" key={u}><code title={u}>{u}</code><CopyBtn text={u} label="Copy" /><QrBtn link={u} /></div>)}</div>
         {doc.lan?.length > 0 && <div className="muted small">The first link uses <code>localhost</code>: it works on this computer only. The others use this computer's network address, for a phone or another computer on the same network.</div>}
         {!doc.lan?.length && <div className="muted small">For another device, open it with the address that device uses to reach SceneClaw (set <code>WEBHOOK_PUBLIC_URL</code> in <code>.env</code> to make this link show it, e.g. your tunnel or domain).</div>}</>}
     </div>}

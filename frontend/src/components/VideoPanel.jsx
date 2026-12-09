@@ -123,13 +123,13 @@ export default function VideoPanel({ project, runs, openRun, openRunId, selectNo
 
 // Suggest changes for the WHOLE video: every node's scene agent applies the change where it is relevant in its own scene.
 function GlobalSuggest({ runs, openRun, start, agents, models, busy }) {
-  const [text, setText] = useState(''); const [redesign, setRedesign] = useState(false);
+  const [text, setText] = useState('');
   const [timed, setTimed] = useState(false); const [at, setAt] = useState(''); const [includeFrame, setIncludeFrame] = useState(true);
   const t = parseTime(at); const bad = timed && t == null;
   const past = runs.filter((r) => r.kind === 'globalfix' && r.mode === 'suggest');
   const grab = () => { const s = previewSeconds(); if (s == null) { toast('Open the live preview first', 'Play or scrub the preview, then press “now”.', 'error'); return; } setAt(showTime(s)); };
   const apply = () => {
-    const ids = redesign ? agents.map((a) => a.id) : agents.filter((a) => a.producesScene).map((a) => a.id);
+    const ids = agents.filter((a) => a.producesScene).map((a) => a.id); // only the scene-writing agents: the Visual Design Agent never takes part in a change
     // the text is cleared only once the run has started: a failed start keeps what you typed
     start({ kind: 'globalfix', mode: 'suggest', feedback: text.trim(), agents: ids, models: models(), efforts: storedEfforts(agents), ...(timed && !bad ? { seconds: t, includeFrame } : {}) }).then((ok) => { if (ok) setText(''); });
   };
@@ -143,8 +143,6 @@ function GlobalSuggest({ runs, openRun, start, agents, models, busy }) {
       <div className="muted small">Time counts from the start of the whole video.</div>
       {bad && <div className="err small">Enter a valid time, e.g. 72.4, 1:12.4 or 01:12.4.</div>}
     </div>}
-    <label className="check"><input type="checkbox" checked={redesign} onChange={(e) => setRedesign(e.target.checked)} /> Redesign with the Visual Design Agent first</label>
-    <div className="muted small">Keep this OFF when fixing visual mistakes, only turn it on when you want to change the whole design of object, scene or a specific motion graphic</div>
     <button className="primary" disabled={!text.trim() || bad || busy} title={busy ? 'Wait for the running generation to finish' : ''} onClick={apply}>Apply to every node</button>
     {past.length > 0 && <><h4>Previous whole-video changes</h4><ul className="cards">{past.slice(0, 5).map((r) => (<li key={r.id}>
       <span className="grow small">{r.frameAt != null && <span className="pill" style={{ marginRight: 6 }}><Icon name="timer" /> {showTime(r.frameAt)}</span>}{r.feedback || new Date(r.startedAt).toLocaleString()}</span>

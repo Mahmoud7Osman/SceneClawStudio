@@ -66,45 +66,9 @@ case "$CMD" in
   restart) stop ;;
 esac
 
-# ---- colours and symbols ----------------------------------------------------------------------------------------------------------------
-# Colour only on a terminal, never with NO_COLOR or TERM=dumb: 256 colours when the terminal has them, the basic 8 otherwise.
-# Unicode symbols (block letters, spinner, ✔ ✘ ♥) only in a UTF-8 locale; any other gets plain ASCII.
-C1=; C2=; GRN=; RED=; PINK=; LINK=; DIM=; BOLD=; RST=
-if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-dumb}" != dumb ]; then
-  BOLD=$'\e[1m'; DIM=$'\e[2m'; RST=$'\e[0m'
-  if [ "$(tput colors 2>/dev/null || echo 8)" -ge 256 ]; then
-    C1=$'\e[38;5;45m'; C2=$'\e[38;5;141m'; GRN=$'\e[38;5;84m'; RED=$'\e[38;5;203m'; PINK=$'\e[38;5;205m'; LINK=$'\e[4;38;5;117m'
-  else C1=$'\e[36m'; C2=$'\e[35m'; GRN=$'\e[32m'; RED=$'\e[31m'; PINK=$'\e[35m'; LINK=$'\e[4;36m'; fi
-fi
-case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in *[Uu][Tt][Ff]-8*|*[Uu][Tt][Ff]8*) UTF=1 ;; *) UTF=0 ;; esac
-if [ "$UTF" = 1 ]; then OKM='✔'; BADM='✘'; HEART='♥'; ARROW='›'; frames='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'; NF=10
-else OKM='OK'; BADM='X'; HEART='<3'; ARROW='>'; frames='|/-\'; NF=4; fi
+. "$ROOT/scripts/banner.sh"   # colours, symbols, banner(), support_note(): shared with the Docker entrypoint
 SPIN=0; [ -t 1 ] && [ "$DEBUG" = 0 ] && SPIN=1
 
-banner() {
-  local row
-  echo
-  for row in \
-    '  ______                                     @  ______  __' \
-    ' /      \                                    @ /      \|  \' \
-    '|  ▓▓▓▓▓▓\ _______  ______  _______   ______ @|  ▓▓▓▓▓▓\ ▓▓ ______  __   __   __' \
-    '| ▓▓___\▓▓/       \/      \|       \ /      \@| ▓▓   \▓▓ ▓▓|      \|  \ |  \ |  \' \
-    ' \▓▓    \|  ▓▓▓▓▓▓▓  ▓▓▓▓▓▓\ ▓▓▓▓▓▓▓\  ▓▓▓▓▓▓\@ ▓▓     | ▓▓ \▓▓▓▓▓▓\ ▓▓ | ▓▓ | ▓▓' \
-    ' _\▓▓▓▓▓▓\ ▓▓     | ▓▓    ▓▓ ▓▓  | ▓▓ ▓▓    ▓▓@ ▓▓   __| ▓▓/      ▓▓ ▓▓ | ▓▓ | ▓▓' \
-    '|  \__| ▓▓ ▓▓_____| ▓▓▓▓▓▓▓▓ ▓▓  | ▓▓ ▓▓▓▓▓▓▓▓@ ▓▓__/  \ ▓▓  ▓▓▓▓▓▓▓ ▓▓_/ ▓▓_/ ▓▓' \
-    ' \▓▓    ▓▓\▓▓     \\▓▓     \ ▓▓  | ▓▓\▓▓     \@\▓▓    ▓▓ ▓▓\▓▓    ▓▓\▓▓   ▓▓   ▓▓' \
-    '  \▓▓▓▓▓▓  \▓▓▓▓▓▓▓ \▓▓▓▓▓▓▓\▓▓   \▓▓ \▓▓▓▓▓▓▓@ \▓▓▓▓▓▓ \▓▓ \▓▓▓▓▓▓▓ \▓▓▓▓▓\▓▓▓▓'; do
-    [ "$UTF" = 1 ] || row=${row//▓/#}
-    printf '   %s%s%s%s%s%s\n' "$C1" "${row%%@*}" "$RST" "$C2" "${row##*@}" "$RST"
-  done
-  echo
-  printf '   %s%sS T U D I O%s   %sby%s %sMahmoud Osman%s\n\n' "$BOLD" "$C1" "$RST" "$DIM" "$RST" "$BOLD" "$RST"
-  printf '   %sBuild videos as a chain of nodes.%s Design your own multi-agent workflow, automate\n' "$BOLD" "$RST"
-  printf '   your video production with agents, then turn it into a functioning web app or an\n'
-  printf '   MCP server with one click.\n\n'
-  printf '   %s%s%s\n' "$LINK" "$REPO_URL" "$RST"
-  echo
-}
 step() { [ "$DEBUG" = 1 ] || printf '   %s%s%s %s\n' "$C2" "$ARROW" "$RST" "$1"; }
 
 banner
@@ -202,9 +166,7 @@ else
     printf '     %sEditor%s    %s%s%s\n' "$DIM" "$RST" "$LINK" "$EDITOR_URL" "$RST"
     printf '     %sLogs%s      %s%s%s\n' "$DIM" "$RST" "$DIM" "$LOGDIR" "$RST"
     printf '     %sOutput%s    run %s./start.sh --debug%s to see the backend / frontend output\n\n' "$DIM" "$RST" "$BOLD" "$RST"
-    printf '   %s%s%s %sEnjoying SceneClaw?%s It is free and open source. If it saves you time, you can help fund and\n' "$PINK" "$HEART" "$RST" "$BOLD" "$RST"
-    printf '     support its development: star it, sponsor it or contribute at\n'
-    printf '     %s%s%s\n\n' "$LINK" "$REPO_URL" "$RST"
+    support_note
     printf '   %sCtrl+C to stop.%s\n' "$DIM" "$RST"
   else
     printf '   %s%s%s %sSceneClaw did NOT start%s (%s, %s).\n\n' "$RED" "$BADM" "$RST" "$BOLD" "$RST" "$(up 9899 && echo 'backend :9899 answers' || echo 'backend :9899 is not answering')" "$(upf && echo "frontend :$ED_PORT answers" || echo "frontend :$ED_PORT is not answering")"

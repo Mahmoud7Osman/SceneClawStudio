@@ -36,7 +36,7 @@ export default async function globalfixExecutor({ projectId, meta, params, emit,
   const where = frame ? `the frame at ${mmss(seconds)} of the whole video${on ? `, which shows node "${nodeTitle(on)}" (${mmss(frame.nodeSeconds)} into that node)` : ''}` : '';
   const frameNote = frame ? `This image is ${where}, rendered as the viewer sees it. It may come from ANOTHER node than yours: use it to understand the problem, then fix the same kind of problem in this node's own scene wherever it occurs.` : undefined;
 
-  let feedback; let models = params.models || {}; let efforts = params.efforts || {}; let agents = Array.isArray(params.agents) && params.agents.length ? params.agents : scenes.map((a) => a.id);
+  let feedback; let models = params.models || {}; let efforts = params.efforts || {}; const sceneIds = new Set(scenes.map((a) => a.id)); let agents = (Array.isArray(params.agents) && params.agents.length ? params.agents : [...sceneIds]).filter((id) => sceneIds.has(id)); // the Visual Design Agent (or any non-scene agent) never takes part in a change
   if (framefix) {
     const detectModel = pickModel(params.detectModel, 'sonnet'); const fixModel = pickModel(params.fixModel, 'opus');
     Object.assign(meta, { detectModel, fixModel });

@@ -23,7 +23,7 @@ export default async function pipeline({ projectId, params, emit, child, signal 
     if (problems.length) throw new Error(`Generation refused — the timeline must run from Start to Finish:\n• ${problems.join('\n• ')}`);
   }
   const enabled = listAgents().filter((a) => a.enabled !== false);
-  const agents = (params.agents ? params.agents.map(getAgent).filter(Boolean) : enabled).sort((a, b) => (a.stage ?? 9) - (b.stage ?? 9));
+  const agents = (params.agents ? params.agents.map(getAgent).filter(Boolean) : enabled).filter((a) => !params.feedback || a.producesScene).sort((a, b) => (a.stage ?? 9) - (b.stage ?? 9));
   const single = params.scope && params.scope !== 'all';
   if (single && project.nodes.find((n) => n.id === params.scope)?.data?.clipId) throw new Error('This node is a SceneClaw clip: clips never invoke agents.');
   const concurrency = Math.max(1, Math.min(8, Number(params.concurrency) || 3));

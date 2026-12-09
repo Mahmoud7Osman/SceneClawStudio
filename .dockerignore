@@ -5,6 +5,7 @@
 frontend/dist
 .env
 .env.*
+**/*.key
 !.env.example
 **/*.mp4
 **/*.mov

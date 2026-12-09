@@ -128,14 +128,14 @@ export const showTime = (s) => {
 };
 
 function Feedback({ node, mine, start, openRun, agents, spec }) {
-  const [text, setText] = useState(''); const [redesign, setRedesign] = useState(false);
+  const [text, setText] = useState('');
   const [includeFrame, setIncludeFrame] = useState(false); const [timed, setTimed] = useState(false); const [from, setFrom] = useState(''); const [to, setTo] = useState('');
   const past = mine.filter((r) => r.kind === 'agent' && r.feedback && !r.feedback.startsWith('## Frame review findings') && !r.feedback.startsWith('This request comes from the WHOLE-VIDEO view'));
   const a = parseTime(from); const b = parseTime(to); const bad = timed && (a == null || (to.trim() && (b == null || b <= a)));
   const oneFrame = timed && !bad && a != null && b == null; // "Include frame" only applies to a single frame
   const grab = (set) => { const t = previewSeconds(); if (t == null) { toast('Open the live preview first', 'Play or scrub the preview, then press “now”.', 'error'); return; } set(showTime(t)); };
   const apply = () => {
-    const ids = redesign ? agents.map((x) => x.id) : agents.filter((x) => x.producesScene).map((x) => x.id);
+    const ids = agents.filter((x) => x.producesScene).map((x) => x.id); // only the scene-writing agents: the Visual Design Agent never takes part in a change
     const models = Object.fromEntries(agents.map((x) => [x.id, lsRead(`sf.model.${x.id}`) || x.defaultModel])); const at = timed && !bad ? { start: a, ...(b != null ? { end: b } : {}) } : undefined;
     // the text is cleared only once the run has started: a failed start keeps what you typed
     const started = spec ? start(spec({ ids, feedback: text.trim(), feedbackAt: at, includeFrame: oneFrame && includeFrame, models, efforts: storedEfforts(agents) }))
@@ -153,7 +153,6 @@ function Feedback({ node, mine, start, openRun, agents, spec }) {
       <label className="check" title="Renders that exact frame (video + scene) and shows it to the agent. Only available for a single frame: leave Until empty."><input type="checkbox" checked={oneFrame && includeFrame} disabled={!oneFrame} onChange={(e) => setIncludeFrame(e.target.checked)} /> <span><Icon name="image" /> Include frame <span className="muted small">{oneFrame ? '(sends a picture of this frame to the agent)' : '(only for a single frame: fill “At / from”, leave “Until” empty)'}</span></span></label>
       {bad && <div className="err small">{a == null ? 'Enter a valid start time.' : 'The end must be a valid time after the start.'}</div>}
     </div>}
-    <label className="check"><input type="checkbox" checked={redesign} onChange={(e) => setRedesign(e.target.checked)} /> Redesign with the Visual Design Agent first</label>
     <button className="primary" disabled={!text.trim() || bad} onClick={apply}>{timed && !bad && a != null ? `Apply changes ${b != null ? `at ${showTime(a)}–${showTime(b)}` : `to the frame at ${showTime(a)}`}` : 'Apply changes to live preview'}</button>
     {past.length > 0 && <><h4>Previous suggestions</h4><ul className="cards">{past.slice(0, 5).map((r) => (<li key={r.id}>
       <span className="grow small">{r.feedbackAt && <span className="pill" style={{ marginRight: 6 }}><Icon name="timer" /> {showTime(r.feedbackAt.start)}{r.feedbackAt.end ? `–${showTime(r.feedbackAt.end)}` : ''}</span>}{r.feedback}</span><button className={`chip ${r.status}`} onClick={() => openRun(r.id)}>{r.status}</button></li>))}</ul></>}

@@ -136,7 +136,7 @@ export async function submit(pid, nodeId, body, receive) {
 }
 
 // Suggest Changes / Auto Fix from the page: the same whole-video runs as the Video section (globalfix), optionally followed by a render,
-// because the page shows the rendered file. mode 'suggest': { feedback, seconds?, includeFrame?, redesign? }
+// because the page shows the rendered file. mode 'suggest': { feedback, seconds?, includeFrame? }
 // mode 'framefix': { seconds, note?, detectModel?, fixModel?, detectEffort?, fixEffort? } (fixed by each node's own worker agent).   
 export async function improve(pid, node, body) {
   if (node.data?.improve === false) return { status: 403, body: { ok: false, error: 'Changing the video from this page is switched off.' } };
@@ -157,7 +157,7 @@ export async function improve(pid, node, body) {
   const model = (m, d) => (['haiku', 'sonnet', 'opus'].includes(m) ? m : d); const effort = (e) => (EFFORTS.includes(e) ? e : undefined);
   const params = mode === 'framefix'
     ? { mode, seconds: secs, detectModel: model(b.detectModel, 'sonnet'), fixModel: model(b.fixModel, 'opus'), detectEffort: effort(b.detectEffort), fixEffort: effort(b.fixEffort), note: String(b.note || '').trim().slice(0, 2000) || undefined } // the fixer is each node's own worker agent: never chosen here
-    : { mode, feedback: feedback.slice(0, 8000), agents: (b.redesign ? agents : scenes).map((a) => a.id), ...(secs !== null ? { seconds: secs, includeFrame: b.includeFrame !== false } : {}) };
+    : { mode, feedback: feedback.slice(0, 8000), agents: scenes.map((a) => a.id), ...(secs !== null ? { seconds: secs, includeFrame: b.includeFrame !== false } : {}) };
   const { executors } = await import('./executors/index.js'); const { startRunFull } = await import('./runs.js'); // lazy: the executors import this file
   let spec = { kind: 'globalfix', label: mode === 'framefix' ? 'Auto Fix' : 'Suggest Changes', params }, exec = executors.globalfix;
   if (target) { // only this node: its own Frame fix / Suggest changes

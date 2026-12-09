@@ -252,15 +252,20 @@ export const uniqueId = (name) => {
   let id = b, i = 2; while (RESERVED.has(id) || fs.existsSync(path.join(config.home, id))) id = `${b}-${i++}`; return id;
 };
 
-export function duplicateProject(id, name) {
+// opts (optional, "Workflow only"): leave = top-level folders not copied (videos, transcripts, assets, examples, outputs, .history),
+// edit = (project) => project, applied to the copy's project.json (lib/package.js clears the node settings that pointed at left-out files).
+export function duplicateProject(id, name, opts = {}) {
+  const leave = new Set(opts.leave || []);
   const src = projectDir(id); getProject(id);
   const nid = uniqueId(name || `${id}-copy`); const dst = path.join(config.home, nid);
   // run logs, rendered videos and previews are not copied
   fs.cpSync(src, dst, { recursive: true, filter: (f) => { const r = path.relative(src, f); const top = r.split(path.sep)[0];
     // symlinks (node_modules, public/*) are recreated by scaffoldRemotion: cpSync would make them absolute → pointing at the original
-    return !(['.runs', 'node_modules', 'public'].includes(top) || /^outputs[\\/](\.?(render|master)-.*\.(mp4|webm|gif|mp3|m4a)|previews)/.test(r)); } });
+    return !(['.runs', 'node_modules', 'public'].includes(top) || leave.has(top) || /^outputs[\\/](\.?(render|master)-.*\.(mp4|webm|gif|mp3|m4a)|previews)/.test(r)); } });
+  for (const k of leave) if (k !== '.history') ensureDir(path.join(dst, k)); // the folders stay, empty
   const p = readJson(path.join(dst, 'project.json'));
-  writeJson(path.join(dst, 'project.json'), { ...p, id: nid, name: name || `${p.name} (copy)`, updatedAt: new Date().toISOString() });
+  const q = { ...p, id: nid, name: name || `${p.name} (copy)`, updatedAt: new Date().toISOString() };
+  writeJson(path.join(dst, 'project.json'), opts.edit ? opts.edit(q) : q);
   scaffoldRemotion(dst, nid);
   return getProject(nid);
 }

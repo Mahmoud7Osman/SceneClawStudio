@@ -15,7 +15,7 @@ import { runClaude, pickEffort } from '../claude.js';
 
 const CHUNK = 3000; // words per request. A cut instruction can run across parts: an item with "open": true carries into the next request
 
-// Word-level transcript = an SRT with ONE WORD PER CUE (<name>.words.srt, made by core/tools/parakeet-words.sh). Ordinary subtitle SRTs cannot be cut word by word.
+// Word-level transcript = an SRT with ONE WORD PER CUE (<name>.words.srt, made by core/tools/transcribe-words.sh). Ordinary subtitle SRTs cannot be cut word by word.
 export function readWords(file) {
   const words = srtToWords(fs.readFileSync(file, 'utf8'));
   if (!words) throw new Error('This transcript is not word-level. Autocut needs an SRT with one word per cue (.words.srt): use “Create word-level transcript” in the Autocut node.');

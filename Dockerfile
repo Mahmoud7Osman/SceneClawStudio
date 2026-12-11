@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # SceneClaw Studio: one container with the backend (:9899), the production-built frontend (:9898),
-# Remotion (+ headless Chrome), ffmpeg, the Claude Code CLI, CPU transcription (parakeet), Manim and Blender (GLB Maker).
+# Remotion (+ headless Chrome), ffmpeg, the Claude Code CLI, transcription (Cohere Transcribe 2 Nano, GPU or CPU), Manim and Blender (GLB Maker).
 # Voicebox is NOT in this image: set VOICEBOX_URL in .env to point at your Voicebox server.
 #
 #   docker build -t sceneclaw-studio .
@@ -14,9 +14,10 @@
 #
 # Network exposure: the editor API has no login (it can run Claude with edit rights and shell commands), so the backend listens on the
 # container's own 127.0.0.1 and is reached only through the frontend's proxy; publish 9898 on 127.0.0.1 as above to keep it on this computer.
-# -p 0.0.0.0:9898:9898 (what the README uses) opens the port to your LAN, but the API still only answers clients on this machine unless
-# SCENECLAW_ALLOW_ALL_ORIGINS=1 is set: with that there is no login at all, so only on a network you trust. Don't attach the container
-# to networks with containers you don't trust.
+# -p 0.0.0.0:9898:9898 opens the port to your LAN, but the API still only answers clients on this machine (loopback and the container's
+# Docker gateway address, which is how the host's own browser arrives through Docker's port proxy) unless SCENECLAW_ALLOW_ALL_ORIGINS=1 is set:
+# with that there is no login at all, so only on a network you trust. Other containers on the same host also arrive from the gateway, and
+# rootless Docker / Podman may show EVERY client with that address: keep the port on 127.0.0.1 there, and don't run untrusted containers beside it.
 # Incoming Webhooks / MCP Server nodes (token-protected, and every future HTTP-serving node) are reached THROUGH port 9898 by default: the frontend
 # forwards /hooks, /mcp, /mcp-files, /mcp-upload and /webapp (the Web Application node's page + API) to the listener inside the container
 # (frontend/hook-proxy.js), so the docs and $$video_url$$ links show http://localhost:9898/hooks/<project>/<node>. The listener's host/port can be changed in the editor; the proxy follows.
@@ -42,13 +43,13 @@ FROM node:24-trixie-slim
 
 ARG MANIM_VERSION=0.22.1
 # Transcription stack, pinned to the versions tested locally (resolve on Debian trixie's Python 3.13).
-ARG ONNX_ASR_VERSION=0.12.0
-ARG ONNXRUNTIME_VERSION=1.28.0
+ARG TORCH_VERSION=2.11.0
+ARG TRANSFORMERS_VERSION=5.27.0
 ARG HF_HUB_VERSION=2.4.0
 ARG NUMPY_VERSION=2.5.1
 # Build-time switch for LibreOffice (Presentation Parser -> Video Nodes slide pictures, ~0.5 GB). Set to 0 to skip it.
 ARG WITH_PPTX=1
-# Build-time switch for the CPU transcription tool (onnx-asr + onnxruntime, ~0.5 GB). Set to 0 to skip it.
+# Build-time switch for the transcription tools (Cohere Transcribe 2 Nano on PyTorch: ~5 GB with the CUDA libraries). Set to 0 to skip it.
 ARG WITH_TRANSCRIPTION=1
 # Build-time switch for Manim (Manim nodes: Python animations; ~0.3 GB). Set to 0 to skip it. Text/shapes only: no LaTeX, so MathTex needs a TeX Live added by you.
 ARG WITH_MANIM=1
@@ -92,12 +93,14 @@ ENV NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics,video
 # ---- Claude Code CLI (the backend runs every agent as `claude -p`) ---------------------------------------------------
 RUN npm install -g @anthropic-ai/claude-code@latest && npm cache clean --force
 
-# ---- CPU transcription (core/parakeet.sh and core/tools/parakeet-words.sh use PARAKEET_PYTHON) ----------------------------
-# The parakeet model and the silero VAD are downloaded by onnx-asr on first use into HF_HOME (on the /data volume, so only once).
+# ---- Transcription (core/transcribe.sh and core/tools/transcribe-words.sh use TRANSCRIBE_PYTHON) ---------------------------
+# Cohere Transcribe 2 Nano (CohereLabs/cohere-transcribe-2.0-nano, 450M, Apache-2.0) through Hugging Face Transformers. Word timestamps are the
+# model's own (torchaudio's forced_align reads its timing heads: no separate alignment model). The standard PyTorch wheels carry CUDA 13: with
+# --gpus and a host driver >= 580 the model runs on the GPU, otherwise on the CPU (slower; the scripts fall back by themselves). The weights (~1 GB) download on first use into HF_HOME (on /data, so once).
 RUN if [ "$WITH_TRANSCRIPTION" = "1" ]; then \
-      python3 -m venv /opt/parakeet \
-   && /opt/parakeet/bin/pip install --no-cache-dir onnx-asr==${ONNX_ASR_VERSION} onnxruntime==${ONNXRUNTIME_VERSION} \
-        huggingface_hub==${HF_HUB_VERSION} numpy==${NUMPY_VERSION} ; \
+      python3 -m venv /opt/transcribe \
+   && /opt/transcribe/bin/pip install --no-cache-dir torch==${TORCH_VERSION} torchaudio==${TORCH_VERSION} \
+        transformers==${TRANSFORMERS_VERSION} huggingface_hub==${HF_HUB_VERSION} numpy==${NUMPY_VERSION} ; \
     fi
 
 # ---- Manim (Manim nodes). A private venv; the backend finds it through MANIM_BIN. pycairo and manimpango have no Python 3.13 wheels,
@@ -109,6 +112,11 @@ RUN if [ "$WITH_MANIM" = "1" ]; then \
    && apt-get purge -y --auto-remove build-essential pkg-config python3-dev \
    && rm -rf /var/lib/apt/lists/* ; \
     fi
+
+# ---- GPU: the EGL loader (libglvnd). Recent NVIDIA drivers (seen with 610) load libEGL.so.1 inside their Vulkan driver: without it Vulkan
+# finds no GPU in the container ("Could not get 'vkCreateInstance'", ERROR_INCOMPATIBLE_DRIVER) even with --gpus. 116 KB; harmless without a GPU.
+# (Its own step, after the large Python layers, so adding it does not invalidate them.)
+RUN apt-get update && apt-get install -y --no-install-recommends libegl1 && rm -rf /var/lib/apt/lists/*
 
 # ---- app user + persistent data dir --------------------------------------------------------------------------------
 RUN mkdir -p /app /data /glb-pack /opt/3d-asset-server && chown node:node /app /data /glb-pack /opt/3d-asset-server
@@ -128,13 +136,15 @@ ENV HOME=/home/node \
     DO_NOT_TRACK=1 \
     CLAUDE_CONFIG_DIR=/data/.claude \
     HF_HOME=/data/.cache/huggingface \
-    PARAKEET_PYTHON=/opt/parakeet/bin/python \
+    TRANSCRIBE_PYTHON=/opt/transcribe/bin/python \
+    HF_HUB_DISABLE_TELEMETRY=1 \
+    HF_HUB_DISABLE_XET=1 \
     MANIM_BIN=/opt/manim/bin/manim \
     NODE_ENV=production
 
 # ---- dependencies first (layer cache) --------------------------------------------------------------------------------
 # core = Remotion 4.0.547 (cli, player, transitions, google-fonts, three) + react-three-fiber/three, react 19, uisfx + node-web-audio-api (sound effects)
-# backend = express 5, cors, puppeteer-core (Context from web; drives the Chrome that Remotion downloads below, or CHROME_BIN)
+# backend = express 5, cors, puppeteer-core (Context from web; drives the Chrome that Remotion downloads below, or CHROME_BIN), @hyperframes/core + gsap (Hyperframe Video nodes)
 # frontend = vite 8 + React 19, @xyflow/react, three, tone
 COPY --chown=node:node core/package.json core/package-lock.json core/
 RUN cd core && npm ci --include=dev && npm cache clean --force

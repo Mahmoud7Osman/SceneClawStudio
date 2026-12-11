@@ -2,6 +2,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { getClip, clipsDir } from './clips.js';
+import { writePlatformFiles, checkScene } from './compose.js';
+import { compileHf, hfSource } from './hyperframes/index.js';
+
+// Puts a template's code in the project as scene <sceneId> (src/scenes/<sceneId>.tsx) for a preview or a still.
+// A Hyperframe clip (lang 'html') is compiled as a HyperFrames composition, which generates that scene. -> error text or null
+export async function writeTemplateScene(dir, project, sceneId, t) {
+  const file = path.join(dir, 'src/scenes', `${sceneId}.tsx`); fs.mkdirSync(path.dirname(file), { recursive: true });
+  if (t.lang === 'html') {
+    writePlatformFiles(dir, { ...project, nodes: [...(project.nodes || []), { id: sceneId, type: 'video', data: { engine: 'hyperframes' } }] }, { prune: false });
+    const src = hfSource(dir, sceneId); fs.mkdirSync(path.dirname(src), { recursive: true }); fs.writeFileSync(src, t.code);
+    try { await compileHf(dir, sceneId); } catch (e) { return e.message; }
+  } else fs.writeFileSync(file, t.code);
+  return checkScene(file);
+}
 
 // { label, code } or null
 export function templateCode(t) {
@@ -9,6 +23,7 @@ export function templateCode(t) {
     const st = isStaticTemplate(t); const tag = st ? ' (static: base visual look only)' : '';
     if (t.mode === 'code') return t.code?.trim() ? { label: (t.madeBy ? 'Generated example template' : 'Pasted Remotion code') + tag, code: t.code.trim(), static: st } : null;
     const clip = t.clipId && getClip(t.clipId); if (!clip) return null;
+    if (clip.engine === 'hyperframes') return { label: `SceneFlow clip “${clip.name}” (a HyperFrames composition: HTML, CSS and GSAP — port its look and motion)${tag}`, code: fs.readFileSync(path.join(clipsDir(), path.basename(clip.id), 'scene.html'), 'utf8'), static: st, lang: 'html' };
     return { label: `SceneFlow clip “${clip.name}”${tag}`, code: fs.readFileSync(path.join(clipsDir(), path.basename(clip.id), 'scene.tsx'), 'utf8'), static: st };
   } catch { return null; }
 }

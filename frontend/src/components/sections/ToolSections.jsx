@@ -16,16 +16,16 @@ export function TranscribeSection({ project, node, update, runs, startRun, openR
   useEffect(() => { api.files(project.id, 'videos').then(setFiles).catch(() => {}); api.tools().then(setTools).catch(() => {}); }, [project.id, fv]);
   const media = attachmentsOf(project.nodes, project.edges, node.id).find((a) => a.type === 'media' && a.data?.file);
   const file = media?.data.file || node.data.file || '';
-  const tool = tools.find((t) => t.id === 'parakeet') || tools.find((t) => /transcri/i.test(t.description || ''));
+  const tool = tools.find((t) => t.id === 'transcribe') || tools.find((t) => /transcri/i.test(t.description || ''));
   const r = lastRun(runs, node, ['tool']); const busy = r?.status === 'running';
-  const base = file.replace(/\.[^.]+$/, ''); const words = !!node.data.words && tools.some((t) => t.id === 'parakeet-words');
-  const go = async () => { setErr(''); try { await startRun(node.id, { kind: 'tool', tool: tool.id, node: node.id, file: `videos/${file}`, saveAs: `${base}.srt`, ...(words ? { alsoTool: 'parakeet-words', alsoSaveAs: `${base}.words.srt` } : {}) }); } catch (e) { setErr(e.message); } };
+  const base = file.replace(/\.[^.]+$/, ''); const words = !!node.data.words && tools.some((t) => t.id === 'transcribe-words');
+  const go = async () => { setErr(''); try { await startRun(node.id, words ? { kind: 'tool', tool: 'transcribe-words', node: node.id, file: `videos/${file}`, saveAs: `${base}.words.srt` } : { kind: 'tool', tool: tool.id, node: node.id, file: `videos/${file}`, saveAs: `${base}.srt` }); } catch (e) { setErr(e.message); } };
   return (<>
     <div className="muted small">Input: a Media node attached to this node (hover the dot at its bottom) — or pick a file here. The transcript is saved in Files → Transcripts and also appears as a new <b>Transcript</b> node you can attach to a Video, VoiceBox or Research node.</div>
     <label className="small muted">Media file</label>
     {media ? <div className="muted small"><Icon name="media" /> {media.data.file} (from the attached Media node)</div>
       : <select value={node.data.file || ''} onChange={(e) => update({ file: e.target.value })}><option value="">— none —</option>{files.map((f) => <option key={f.name}>{f.name}</option>)}</select>}
-    <label className="check" title="Also writes <name>.words.srt: one cue per word, each with its own start/end time (parakeet-words.sh). Needed by the Autocut Agent. Adds a few seconds."><input type="checkbox" checked={!!node.data.words} disabled={!tools.some((t) => t.id === 'parakeet-words')} onChange={(e) => update({ words: e.target.checked })} /> Generate exact word-level transcript (.words.srt)</label>
+    <label className="check" title="Writes <name>.words.srt INSTEAD of <name>.srt: one cue per word, each with its own start/end time (transcribe-words.sh). Needed by the Autocut Agent."><input type="checkbox" checked={!!node.data.words} disabled={!tools.some((t) => t.id === 'transcribe-words')} onChange={(e) => update({ words: e.target.checked })} /> Generate exact word-level transcript (.words.srt)</label>
     {!tool && <div className="muted small">No transcription tool found (core/tools).</div>}
     <button className="primary wide" disabled={!file || !tool || busy} onClick={go}>{busy ? 'Transcribing…' : <><Icon name="transcript" /> Transcribe</>}</button>
     {err && <div className="err">{err}</div>}<RunLine r={r} openRun={openRun} />

@@ -14,6 +14,6 @@ export default function clips() {
   r.delete('/clips/:id', w((q) => { deleteClip(q.params.id); return { ok: true }; }));
   r.post('/projects/:id/nodes/:node/save-clip', express.json(), w((q) => saveClip(q.params.id, q.params.node, q.body?.name)));
   r.post('/projects/:id/save-template', express.json({ limit: '5mb' }), w((q) => saveTemplateClip(q.params.id, q.body?.name, q.body?.code, q.body?.durationSec, !!q.body?.static)));
-  r.post('/projects/:id/nodes/:node/use-clip', express.json(), w((q) => applyClip(q.params.id, q.body?.clipId, q.params.node)));
+  r.post('/projects/:id/nodes/:node/use-clip', express.json(), (q, res, next) => { Promise.resolve().then(() => applyClip(q.params.id, q.body?.clipId, q.params.node)).then((c) => res.json(c), next); }); // async: a Hyperframe clip is compiled
   return r;
 }

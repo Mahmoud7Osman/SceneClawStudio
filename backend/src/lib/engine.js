@@ -10,6 +10,7 @@ import { agentEngine } from './engines.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getProject, saveProject, projectDir } from './storage.js';
+import { dropStaleHfWrappers } from './hyperframes/index.js';
 import { writeJson, inDir } from './fsx.js';
 import { startRun, onRunEnd, listRuns } from './runs.js';
 import { executors } from './executors/index.js';
@@ -63,13 +64,21 @@ export function saveClientProject(pid, body) {
     for (const id of Object.keys(touched)) if (touched[id] > b && !nodes.some((n) => n.id === id)) { const sn = cur.nodes.find((x) => x.id === id); if (sn?.data?.madeBy) nodes.push(sn); } // nodes the engine created
     data.nodes = nodes; merged = true;
   }
-  const next = saveProject(pid, { ...data, rev: (cur.rev || 0) + 1, engineTouched: cur.engineTouched || {} });
-  mutate(pid, (d, touch) => syncVariables(d, touch)); // Variables push their values into the inputs they are wired to
-  return { ...next, merged };
+  // Variables push their values into the inputs they are wired to IN THIS SAME WRITE: a second write would bump the revision behind the
+  // editor's back (its next save would then look stale and lose its edits to the merge above) and make it refetch / rebuild the preview.
+  const rev = (cur.rev || 0) + 1; const synced = new Set();
+  if (Array.isArray(data.nodes) && Array.isArray(data.edges)) { const draft = structuredClone({ ...cur, ...data }); syncVariables(draft, (id) => synced.add(id));
+    // a Variable that changed a Media / Transcript node: its Video node takes the new file now (as mutate() does for deliveries)
+    if ([...synced].some((id) => ['media', 'transcript'].includes(draft.nodes.find((n) => n.id === id)?.type))) syncLinks(draft, (id) => synced.add(id));
+    data.nodes = draft.nodes; }
+  const et = { ...(cur.engineTouched || {}) }; for (const id of synced) et[id] = rev; // other editors with an older base get the synced values
+  const next = saveProject(pid, { ...data, rev, engineTouched: et });
+  try { dropStaleHfWrappers(next, projectDir(pid)); } catch { /* best effort: ensureHyperframes repeats it before previews and renders */ } // an engine switched away from HyperFrames
+  return { ...next, merged, synced: next.nodes.filter((n) => synced.has(n.id)) };
 }
 
 // ---- delivery of a tool result
-const REPLACE_KEYS = { media: ['file', 'in', 'out'], transcript: ['file'], context: ['text', 'urls', 'images', 'label'], assets: ['files'], template: ['code', 'durationSec', 'mode', 'use', 'static'] };
+const REPLACE_KEYS = { media: ['file', 'in', 'out', 'filterFrom', 'label', 'alpha'], transcript: ['file'], context: ['text', 'urls', 'images', 'label'], assets: ['files'], template: ['code', 'durationSec', 'mode', 'use', 'static'] };
 export function deliver(pid, toolId, type, data, slot, msg) { // slot: unused (kept so the callers keep their shape). Every node wired to the output port is replaced: a word-level and a plain transcript are never told apart by what the node held before
   let replaced = []; let screenHit = 0;
   mutate(pid, (p, touch) => {
@@ -80,7 +89,9 @@ export function deliver(pid, toolId, type, data, slot, msg) { // slot: unused (k
     if (!hits.length && type === 'assets') { const ex = p.nodes.find((n) => n.type === 'assets' && n.data?.madeBy === toolId); if (ex) hits = [ex]; } // GLB Maker: later versions swap the file in the same node
     if (!hits.length && screenHit) return; // only a Preview Screen was wired: it has the picture, no extra node
     if (hits.length) {
-      const keep = Object.fromEntries((REPLACE_KEYS[type] || Object.keys(data)).filter((k) => k in data).map((k) => [k, data[k]]));
+      // A Media node that takes a NEW file also drops what described the old one (a Chroma Key it was keyed by, a split label, alpha):
+      // those keys are cleared unless the tool sent them. Other types keep the keys the tool did not send.
+      const keep = Object.fromEntries((REPLACE_KEYS[type] || Object.keys(data)).filter((k) => k in data || type === 'media').map((k) => [k, data[k]]));
       for (const n of hits) { Object.assign(n.data, keep); touch(n.id); } replaced = hits.map((n) => n.id); return;
     }
     const tool = p.nodes.find((n) => n.id === toolId); if (!tool) return;
@@ -158,7 +169,7 @@ export function deliverSplits(pid, toolId, outputs) {
     const own = new Set(p.nodes.filter((n) => n.data?.madeBy === toolId).map((n) => n.id));
     const noNew = p.edges.some((e) => e.source === toolId && (String(e.sourceHandle).startsWith(SPLIT_PREFIX) || String(e.sourceHandle).startsWith(TSPLIT_PREFIX)) && !own.has(e.target));
     for (const o of outputs) {
-      putMarked(p, touch, tool, ports, o, { handle: `${SPLIT_PREFIX}${o.id}`, type: 'media', x: 340, count, noNew, data: { file: o.file, in: o.in, out: o.out, label: o.name, filterFrom: o.filterFrom } });
+      putMarked(p, touch, tool, ports, o, { handle: `${SPLIT_PREFIX}${o.id}`, type: 'media', x: 340, count, noNew, data: { file: o.file, in: o.in, out: o.out, label: o.name, filterFrom: o.filterFrom, keyedVia: o.filterFrom ? tool.id : undefined } }); // keyedVia: the key came from the splitter's source (graph.js mediaFilterOf)
       if (o.transcript) putMarked(p, touch, tool, ports, o, { handle: `${TSPLIT_PREFIX}${o.id}`, type: 'transcript', x: 640, count, noNew: !!o.transcript.fromInput, data: { file: o.transcript.file, in: o.transcript.in, out: o.transcript.out, label: o.name } });
     }
   });
@@ -213,9 +224,11 @@ const link = (s) => (String(s || '').match(/https?:\/\/\S+/) || [])[0];
 export const AUTO = {
   transcribe: async (p, node) => {
     const media = atts(p, node).find((a) => a.type === 'media' && a.data?.file); const file = media?.data.file || node.data.file; if (!file) return { skip: 'it has no media' };
-    const tools = listScripts(); const tool = tools.find((t) => t.id === 'parakeet') || tools.find((t) => /transcri/i.test(t.description || '')); if (!tool) return { skip: 'no transcription tool is installed' };
-    const base = file.replace(/\.[^.]+$/, ''); const words = !!node.data.words && tools.some((t) => t.id === 'parakeet-words');
-    return { kind: 'tool', tool: tool.id, node: node.id, file: `videos/${file}`, saveAs: `${base}.srt`, ...(words ? { alsoTool: 'parakeet-words', alsoSaveAs: `${base}.words.srt` } : {}) };
+    const tools = listScripts(); const tool = tools.find((t) => t.id === 'transcribe') || tools.find((t) => /transcri/i.test(t.description || '')); if (!tool) return { skip: 'no transcription tool is installed' };
+    const base = file.replace(/\.[^.]+$/, ''); const words = !!node.data.words && tools.some((t) => t.id === 'transcribe-words');
+    // word-level on: ONLY <name>.words.srt is made (one transcription pass); off: the normal <name>.srt
+    return words ? { kind: 'tool', tool: 'transcribe-words', node: node.id, file: `videos/${file}`, saveAs: `${base}.words.srt` }
+      : { kind: 'tool', tool: tool.id, node: node.id, file: `videos/${file}`, saveAs: `${base}.srt` };
   },
   // an attached Transcript node (fed by a webhook / MCP / another tool) => the agent suggests the chapters AND the nodes are created; else the splits already marked are created
   transcriptsplit: async (p, node) => {

@@ -31,7 +31,8 @@ export default async function framefixExecutor({ projectId, meta, params, emit, 
   if (!node) throw new Error('Node not found.');
   const tpl = params.template ? project.nodes.find((n) => n.id === params.template && n.type === 'template') : null;
   if (params.template && (!tpl || node.type !== 'templategen')) throw new Error('Template node or its Template Generator not found.');
-  const tplCode = tpl && templateCode(tpl.data || {})?.code;
+  const tplT = tpl && templateCode(tpl.data || {}); const tplCode = tplT?.code;
+  if (tplT?.lang === 'html') throw new Error('This template is a Hyperframe clip (HTML): frame fix revises Remotion templates only. Fix the clip on its Hyperframe Video node, then save it as a clip again.');
   if (tpl && !tplCode?.trim()) throw new Error('The template has no code to fix.');
   if (node.data?.clipId) throw new Error('This node is a SceneClaw clip: clips never invoke agents.');
   const seconds = +params.seconds;
@@ -46,12 +47,12 @@ export default async function framefixExecutor({ projectId, meta, params, emit, 
   // 1. the frame
   emit({ type: 'phase', phase: 'rendering-frame' }); emit({ type: 'progress', value: 0.05, label: 'rendering the frame' });
   emit({ type: 'log', text: `Rendering the frame at ${mmss(seconds)}…` });
-  const framePath = await renderFrameStill({ projectId, node: node.id, template: tpl?.id, seconds, runId: meta.id, signal });
+  const framePath = await renderFrameStill({ projectId, node: node.id, template: tpl?.id, seconds, runId: meta.id, signal, emit });
   emit({ type: 'file', path: path.relative(cwd, framePath), action: 'Frame' });
 
   // 2. detection
   emit({ type: 'phase', phase: 'detecting' }); emit({ type: 'progress', value: 0.2, label: `${detectModel} is inspecting the frame` });
-  const sceneRel = tpl ? `src/scenes/tpl-${tpl.id.replace(/[^a-zA-Z0-9_-]/g, '_')}.tsx` : fixer.engine === 'manim' ? `manim/${node.id}.py` : `src/scenes/${node.id}.tsx`; // frameStill wrote the template there
+  const sceneRel = tpl ? `src/scenes/tpl-${tpl.id.replace(/[^a-zA-Z0-9_-]/g, '_')}.tsx` : fixer.engine === 'manim' ? `manim/${node.id}.py` : fixer.engine === 'hyperframes' ? `hyperframes/${node.id}.html` : `src/scenes/${node.id}.tsx`; // frameStill wrote the template there; a Hyperframe node's source is its composition
   const hasScene = fs.existsSync(path.join(cwd, sceneRel));
   const findings = await detectFrame({ cwd, framePath, what: `the frame at ${mmss(seconds)} (from the start of this node) of the scene "${title}"`, sceneRels: hasScene ? [sceneRel] : [], note: params.note, model: detectModel, effort: params.detectEffort, signal, emit });
   if (!findings) throw new Error('The detector returned no findings.');

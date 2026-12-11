@@ -11,17 +11,35 @@ import { COMPAT_DIR, ensureCompat, useCompat, writeNvencConfig } from '../nvenc-
 import { normalizeExport, isDirect, extOf, exportFile } from '../exporter.js';
 import { remoteRender } from '../remoteclient.js';
 import { getRenderPrefs } from '../renderprefs.js';
+import { ensureHyperframes } from '../hyperframes/index.js';
 
 const exec = promisify(execFile);
 // One render at a time per project: renders share the generated manifest and are CPU-heavy.
 const locks = new Map();
-export async function withLock(key, emit, fn) {
+// signal: a job cancelled while it waits leaves the queue at once (the jobs behind it still wait for the one in front of it).
+export async function withLock(key, emit, fn, signal) {
   const prev = locks.get(key);
   let release; const mine = new Promise((r) => { release = r; });
   const tail = (prev || Promise.resolve()).then(() => mine);
   locks.set(key, tail);
-  if (prev) { emit({ type: 'phase', phase: 'queued' }); await prev; }
-  try { return await fn(); } finally { release(); if (locks.get(key) === tail) locks.delete(key); }
+  try {
+    if (prev) { emit({ type: 'phase', phase: 'queued' }); await untilFree(prev, signal); }
+    if (signal?.aborted) throw new Error('cancelled');
+    return await fn();
+  } finally {
+    release();
+    // forget the queue only once everything up to this job has finished: a job cancelled while it waits must not drop the
+    // lock while the job in front of it still holds it (the next job would then run beside it)
+    tail.then(() => { if (locks.get(key) === tail) locks.delete(key); });
+  }
+}
+function untilFree(prev, signal) {
+  if (!signal) return prev;
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(new Error('cancelled'));
+    const stop = () => reject(new Error('cancelled')); signal.addEventListener('abort', stop, { once: true });
+    prev.then(() => { signal.removeEventListener('abort', stop); resolve(); }, () => { signal.removeEventListener('abort', stop); resolve(); });
+  });
 }
 const PROGRESS = /(Rendered|Encoded|Stitched)\s+(\d+)\/(\d+)/;
 // Distro ffmpeg builds often lack libx264 (Fedora ships libopenh264), so pick whatever H.264 encoder exists.
@@ -39,7 +57,8 @@ async function videoCodecArgs() {
 //  - no params.node: the full video -> outputs/render-<run>.mp4, then every node's preview is sliced out of it
 //  - params.node:    just that node's frame range -> outputs/previews/<node>.mp4
 export default function renderExecutor(ctx) {
-  return withLock(ctx.projectId, ctx.emit, () => render(ctx));
+  ctx.meta.scope = ctx.params.node ? 'node' : 'full'; // known while it waits in the queue: a queued node preview is not a full render
+  return withLock(ctx.projectId, ctx.emit, () => render(ctx), ctx.signal);
 }
 
 async function render({ projectId, meta, params, emit, signal, child }) {
@@ -52,6 +71,7 @@ async function render({ projectId, meta, params, emit, signal, child }) {
     const problems = validateChain(project);
     if (problems.length) throw new Error(`Render refused — the timeline must run from Start to Finish:\n• ${problems.join('\n• ')}`);
   }
+  await ensureHyperframes(project, cwd, { onLog: (text) => emit({ type: 'log', text }) }); // Hyperframe nodes: compiled pages up to date
   const plan = compose(project);
   meta.width = plan.width; meta.height = plan.height; meta.fps = plan.fps; // shown by $$runtime_status$$
   const rs = renderSettings(project);
@@ -108,21 +128,33 @@ async function render({ projectId, meta, params, emit, signal, child }) {
   // With an export step the run's progress bar is 0–80% rendering, 80–100% encoding.
   const scale = direct ? 1 : 0.8;
   emit({ type: 'phase', phase: 'rendering' });
+  // Remotion reports two counters (Rendered x/y and Encoded x/y, or Stitched x/y) that run side by side: the bar combines them, 75%
+  // rendering + 25% encoding, so it never jumps back when encoding starts. It never goes back across a GPU→CPU retry either (best), and it
+  // is sent at most every 400 ms or 1% (one event per frame made thousands of stored and streamed events per render).
+  let best = 0; let sentAt = 0; let sentV = -1;
   const attempt = (argv) => new Promise((resolve, reject) => {
     if (signal.aborted) return reject(new Error('cancelled'));
-    const child = spawn('npx', argv, { cwd });
+    const child = spawn('npx', argv, { cwd }); const done = { rendered: 0, encoded: 0 };
     const onData = (b) => {
       const s = b.toString();
       for (const line of s.split(/[\r\n]+/).filter(Boolean)) {
         const m = line.match(PROGRESS);
-        if (m) { if (+m[3] > 0) emit({ type: 'progress', value: scale * +m[2] / +m[3], label: `${m[1]} ${m[2]}/${m[3]}` }); continue; } // progress, not log spam
+        if (m) { // progress, not log spam
+          if (+m[3] > 0) {
+            const f = Math.min(1, +m[2] / +m[3]); if (m[1] === 'Rendered') done.rendered = f; else done.encoded = f;
+            best = Math.max(best, scale * (0.75 * done.rendered + 0.25 * done.encoded)); const now = Date.now();
+            if (best - sentV >= 0.01 || now - sentAt >= 400 || f === 1) { sentV = best; sentAt = now; emit({ type: 'progress', value: best, label: `${m[1]} ${m[2]}/${m[3]}` }); }
+          }
+          continue;
+        }
         emit({ type: 'log', text: line.slice(0, 300) });
       }
     };
     child.stdout.on('data', onData); child.stderr.on('data', onData);
-    child.on('error', reject);
-    signal.addEventListener('abort', () => child.kill('SIGTERM'));
-    child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`Remotion render failed (exit ${code}). Open the terminal log above for the error.`))));
+    const kill = () => child.kill('SIGTERM');
+    signal.addEventListener('abort', kill, { once: true });
+    child.on('error', (e) => { signal.removeEventListener('abort', kill); reject(e); });
+    child.on('close', (code) => { signal.removeEventListener('abort', kill); return code === 0 ? resolve() : reject(new Error(`Remotion render failed (exit ${code}). Open the terminal log above for the error.`)); });
   });
   // EXPERIMENTAL (Settings → Hardware, off by default): encode the final MP4 with NVENC through the nvenv_compatibility folder.
   // Any problem, in preparing it or in the render itself, falls back to the normal CPU render automatically.

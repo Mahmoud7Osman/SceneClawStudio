@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config } from '../config.js';
 import { ensureDir, readJson, writeJson, safeJoin, slug } from './fsx.js';
-import { scaffoldRemotion } from './remotion-scaffold.js';
+import { scaffoldRemotion, ensureProjectScaffold } from './remotion-scaffold.js';
 import { migrateGraph } from './graph.js';
 
 export const ASSET_KINDS = ['videos', 'transcripts', 'assets', 'examples', 'skills', 'outputs'];
@@ -53,6 +53,7 @@ export function getProject(id) {
   const file = path.join(projectDir(id), 'project.json');
   const raw = readJson(file);
   if (!raw) throw Object.assign(new Error('Not found'), { status: 404 });
+  ensureProjectScaffold(projectDir(id), raw.id || id); // a hand-copied project folder gets its node_modules link
   // old projects kept prompt/examples/assets/sfx on the node and music in settings: convert them to attachment nodes
   const { project, changed } = migrateGraph(raw);
   if (changed) {
@@ -261,6 +262,8 @@ export function duplicateProject(id, name, opts = {}) {
   // run logs, rendered videos and previews are not copied
   fs.cpSync(src, dst, { recursive: true, filter: (f) => { const r = path.relative(src, f); const top = r.split(path.sep)[0];
     // symlinks (node_modules, public/*) are recreated by scaffoldRemotion: cpSync would make them absolute → pointing at the original
+    // likewise the HyperFrames asset links (hyperframes/assets, cache/hyperframes/assets -> public): ensureHfDirs recreates them relative
+    if (/^(cache[\\/])?hyperframes[\\/]assets$/.test(r)) return false;
     return !(['.runs', 'node_modules', 'public'].includes(top) || leave.has(top) || /^outputs[\\/](\.?(render|master)-.*\.(mp4|webm|gif|mp3|m4a)|previews)/.test(r)); } });
   for (const k of leave) if (k !== '.history') ensureDir(path.join(dst, k)); // the folders stay, empty
   const p = readJson(path.join(dst, 'project.json'));

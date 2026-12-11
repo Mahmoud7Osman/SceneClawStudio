@@ -14,3 +14,4 @@ ISSUES.md
 !.env.example
 *.pem
 *.key
+*_INTERNAL*

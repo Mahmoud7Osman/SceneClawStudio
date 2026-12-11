@@ -48,6 +48,7 @@ function launch(projectId, { kind, agent, model, node, label, params, parent }, 
   const finish = (status, extra = {}) => {
     if (finished) return; finished = true;
     Object.assign(meta, { status, endedAt: Date.now() }, extra);
+    if (status === 'done' && meta.progress != null) meta.progress = 1; // a finished run is complete, whatever its estimate stopped at (pipelines cap theirs at 99%)
     // Persisting can fail (e.g. disk full mid-render); the run must still leave the live set and resolve `done`,
     // or it would look "running" forever and block delete/cleanup/move until a restart.
     try {
@@ -79,8 +80,9 @@ function launch(projectId, { kind, agent, model, node, label, params, parent }, 
         const sub = c.meta.label && c.meta.label !== spec.kind ? c.meta.label : (spec.agent || spec.kind);
         const forward = (e) => {
           if (e.type === 'progress') onProgress?.(e);
-          else if (['text', 'tool', 'tool_result', 'log'].includes(e.type) && !e.final) emit({ ...stripSeq(e), sub });
-          else if (e.type === 'phase' && e.phase !== 'preparing') emit({ type: 'phase', phase: e.phase, sub });
+          // nested sub-runs keep their own tag under this one's (e.g. "Whole-video change › Remotion Agent · Intro"), so parallel agents stay apart
+          else if (['text', 'tool', 'tool_result', 'log'].includes(e.type) && !e.final) emit({ ...stripSeq(e), sub: e.sub ? `${sub} › ${e.sub}` : sub });
+          else if (e.type === 'phase' && e.phase !== 'preparing') emit({ type: 'phase', phase: e.phase, sub: e.sub ? `${sub} › ${e.sub}` : sub });
         };
         const cctx = live.get(c.meta.id); cctx?.emitter.on('event', forward);
         try { return await c.done; } finally { cctx?.emitter.off('event', forward); ctx.ac.signal.removeEventListener('abort', stop); }
@@ -100,14 +102,18 @@ export function listRuns(projectId, filter = {}) {
   return fs.readdirSync(dir(projectId)).filter((f) => f.endsWith('.json')).map((f) => {
     const m = readJson(path.join(dir(projectId), f));
     const l = m && live.get(m.id); if (l) return { ...l.meta }; // in-memory meta carries live progress
-    if (m?.status === 'running' && !live.has(m.id)) { // server restarted mid-run
-      m.status = 'interrupted'; writeJson(path.join(dir(projectId), f), m);
-      for (const h of interruptHooks) { try { h({ ...m }); } catch (e) { logEvent('error', 'run', `interrupted hook: ${e.message}`, { project: projectId }); } }
-    }
-    return m;
+    return orphaned(projectId, path.join(dir(projectId), f), m);
   }).filter((m) => m && Object.entries(filter).every(([k, v]) => !v || m[k] === v)).sort((a, b) => b.startedAt - a.startedAt);
 }
-export const getRun = (pid, id) => (live.has(id) ? { ...live.get(id).meta } : readJson(metaFile(pid, id)));
+// A run saved as "running" with no live process: the server restarted mid-run. Marked (once) as interrupted, by both the list and getRun.
+function orphaned(projectId, file, m) {
+  if (m?.status === 'running' && !live.has(m.id)) {
+    m.status = 'interrupted'; writeJson(file, m);
+    for (const h of interruptHooks) { try { h({ ...m }); } catch (e) { logEvent('error', 'run', `interrupted hook: ${e.message}`, { project: projectId }); } }
+  }
+  return m;
+}
+export const getRun = (pid, id) => (live.has(id) ? { ...live.get(id).meta } : orphaned(pid, metaFile(pid, id), readJson(metaFile(pid, id))));
 export const hasLiveRuns = (pid) => [...live.values()].some((c) => c.meta.projectId === pid && c.meta.kind !== 'delay'); // (a Comparison is instant) // a waiting Delay (maybe forever, in a loop) does not use the project's files
 export const cancelRun = (id) => { const c = live.get(id); if (c) c.ac.abort(); return !!c; };
 // Cancel every live run of a project (deleting the project: a waiting Delay would otherwise keep writing into it).

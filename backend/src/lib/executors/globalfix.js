@@ -17,7 +17,7 @@ const GLOBAL = 'This request comes from the WHOLE-VIDEO view: it is a GLOBAL cha
 export default async function globalfixExecutor({ projectId, meta, params, emit, child, signal }) {
   const project = getProject(projectId); const cwd = projectDir(projectId);
   const framefix = params.mode === 'framefix';
-  const seconds = params.seconds == null || params.seconds === '' ? null : +params.seconds;
+  let seconds = params.seconds == null || params.seconds === '' ? null : +params.seconds;
   if (seconds != null && (!Number.isFinite(seconds) || seconds < 0)) throw new Error('Pick a valid time in the video.');
   if (framefix && seconds == null) throw new Error('Pick the frame to review.');
   if (!framefix && !String(params.feedback || '').trim()) throw new Error('Describe the change.');
@@ -29,7 +29,11 @@ export default async function globalfixExecutor({ projectId, meta, params, emit,
   let frame = null;
   if (seconds != null && (framefix || params.includeFrame)) {
     emit({ type: 'phase', phase: 'rendering-frame' }); emit({ type: 'progress', value: 0.03, label: 'rendering the frame' });
-    try { frame = await renderVideoStill({ projectId, seconds, runId: meta.id, signal }); emit({ type: 'file', path: path.relative(cwd, frame.path), action: 'Frame' }); }
+    try {
+      frame = await renderVideoStill({ projectId, seconds, runId: meta.id, signal, emit }); emit({ type: 'file', path: path.relative(cwd, frame.path), action: 'Frame' });
+      // a time past the end is clamped to the last frame: the label, the findings and the agents' prompt name the frame really reviewed
+      const at = frame.frame / frame.fps; if (Math.abs(at - seconds) > 1 / frame.fps) { emit({ type: 'log', text: `${mmss(seconds)} is past the end of the video: the last frame (${mmss(at)}) is used.` }); seconds = at; meta.frameAt = at; if (framefix) meta.label = `Whole-video frame fix · ${mmss(at)}`; }
+    }
     catch (e) { if (framefix || signal?.aborted) throw e; emit({ type: 'log', text: `Could not render the frame, continuing without it: ${e.message}` }); }
   }
   const on = frame?.node && project.nodes.find((n) => n.id === frame.node);
@@ -41,7 +45,7 @@ export default async function globalfixExecutor({ projectId, meta, params, emit,
     const detectModel = pickModel(params.detectModel, 'sonnet'); const fixModel = pickModel(params.fixModel, 'opus');
     Object.assign(meta, { detectModel, fixModel });
     emit({ type: 'phase', phase: 'detecting' }); emit({ type: 'progress', value: 0.1, label: `${detectModel} is inspecting the frame` });
-    const sceneRel = on && fs.existsSync(path.join(cwd, 'src/scenes', `${on.id}.tsx`)) ? `src/scenes/${on.id}.tsx` : null;
+    const sceneRel = !on ? null : on.data?.engine === 'hyperframes' && fs.existsSync(path.join(cwd, 'hyperframes', `${on.id}.html`)) ? `hyperframes/${on.id}.html` : fs.existsSync(path.join(cwd, 'src/scenes', `${on.id}.tsx`)) ? `src/scenes/${on.id}.tsx` : null; // the source the detector should read
     const findings = await detectFrame({ cwd, framePath: frame.path, what: where, sceneRels: sceneRel ? [sceneRel] : [], note: params.note, model: detectModel, effort: params.detectEffort, signal, emit });
     if (!findings) throw new Error('The detector returned no findings.');
     ensureDir(path.join(cwd, 'outputs/framefix'));

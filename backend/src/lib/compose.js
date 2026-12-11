@@ -5,7 +5,9 @@
 //             "transition" (sits between two video nodes: preset style + optional agent-written overlay)
 import { getRenderPrefs } from './renderprefs.js';
 import { manimOutput } from './manim.js';
-import { projectHasThree } from './engines.js';
+import { projectHasThree, projectHasHf } from './engines.js';
+import { ensureHfDirs } from './hyperframes/index.js';
+import { HYPERFRAME_TSX } from './hyperframes/HyperFrame.tsx.js';
 import { writeThreeFiles } from './threed/index.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -710,6 +712,7 @@ export function writePlatformFiles(dir, project, { prune = true } = {}) {
   ensureDir(path.join(dir, 'public'));
   ensureSfxLinks(dir, project, { prune });
   if (projectHasThree(project)) writeThreeFiles(dir); // ThreeD Video Node helpers + the shared GLB cache link: only projects that have such a node
+  if (projectHasHf(project)) { w('src/HyperFrame.tsx', HYPERFRAME_TSX); ensureHfDirs(dir); } // Hyperframe Video Node: the iframe player its generated scenes use
   ensureDir(path.join(dir, 'cache'));
   const links = { cache: path.join('..', 'cache'), videos: path.join('..', 'videos'), assets: path.join('..', 'assets'), examples: path.join('..', 'examples'), global: config.globalDir };
   for (const [k, target] of Object.entries(links)) {
@@ -732,12 +735,21 @@ export function manifestSource(project, planOverride) {
   const ident = (id) => `Scene_${id.replace(/[^a-zA-Z0-9]/g, '_')}`;
   const manifest = { fps: plan.fps, width: plan.width, height: plan.height, durationInFrames: plan.durationInFrames, audio: plan.audio,
     items: plan.items.map(({ hasScene, want, sfx, music, ...c }) => c) };
+  // Each scene is loaded on its own (a literal require, bundled lazily by esbuild and webpack alike): a scene that throws while its module
+  // loads (top-level code) becomes a visible error card in ITS slot instead of breaking the bundle for every scene of the video.
   const src = `import React from 'react';
-${withScene.map((c) => `import ${ident(c.id)}, * as Mod_${ident(c.id)} from '../scenes/${c.id}';`).join('\n')}
+declare const require: any;
+const load = (id: string, get: () => any) => {
+  try { return get(); } catch (e: any) {
+    const msg = String((e && e.message) || e); console.error('[SceneClaw] scene ' + id + ' failed to load: ' + msg);
+    return { default: () => React.createElement('div', { style: { position: 'absolute', left: 0, right: 0, top: 0, padding: '14px 20px', background: 'rgba(120,0,0,.9)', color: '#fff', font: '600 22px sans-serif', textAlign: 'center' } }, 'Scene “' + id + '” failed to load: ' + msg) };
+  }
+};
+${withScene.map((c) => `const Mod_${ident(c.id)} = load(${JSON.stringify(c.id)}, () => require('../scenes/${c.id}'));`).join('\n')}
 
 export const manifest = ${JSON.stringify(manifest, null, 2)};
 export const scenes: Record<string, React.ComponentType> = {
-${withScene.map((c) => `  ${JSON.stringify(c.id)}: ${ident(c.id)},`).join('\n')}
+${withScene.map((c) => `  ${JSON.stringify(c.id)}: Mod_${ident(c.id)}.default,`).join('\n')}
 };
 // where a scene places the node's own picture (export const picture = { left, bottom, width }): absent = full frame
 export const pictures: Record<string, any> = {

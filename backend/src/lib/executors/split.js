@@ -45,7 +45,7 @@ export default async function splitExecutor({ projectId, meta, params, emit, sig
     segments = merge(raw, minSec, maxSec);
   } else {
     const tf = inDir(path.join(dir, 'transcripts'), params.transcript || '');
-    if (!params.transcript || !fs.existsSync(tf)) throw new Error('This mode needs a transcript (.srt/.vtt/.json) — run parakeet on the video first.');
+    if (!params.transcript || !fs.existsSync(tf)) throw new Error('This mode needs a transcript (.srt/.vtt/.json) — run Transcribe on the video first.');
     const { segments: cues, exact } = parseTranscript(fs.readFileSync(tf, 'utf8'), path.extname(tf), duration);
     if (!cues.length) throw new Error('The transcript has no cues.');
     if (!exact) emit({ type: 'log', text: 'plain-text transcript: timing is approximate' });

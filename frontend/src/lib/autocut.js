@@ -1,6 +1,6 @@
 // Autocut logic (pure, no DOM): words + removed word indices -> time ranges to drop / keep.
-// Word timestamps come from parakeet token emission times (80 ms frames): starts are usually within one frame, ends are NOT reliable
-// (too short). So a cut runs from the first removed word's START to the NEXT kept word's START (this also drops the pause after a filler),
+// Word timestamps come from Cohere Transcribe 2's own timing heads (10 ms grid). Starts are the dependable edge; a word's end can stop
+// short of its trailing sound. So a cut runs from the first removed word's START to the NEXT kept word's START (this also drops the pause after a filler),
 // and both edges are snapped to the quietest 10 ms of audio nearby so we never slice through a syllable.
 export const HOP = 0.01;
 

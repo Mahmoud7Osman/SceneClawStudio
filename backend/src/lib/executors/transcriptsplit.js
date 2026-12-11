@@ -32,10 +32,14 @@ export function toLines(items, words) {
 }
 
 // The model's reply -> chapters [{from,to,title}], ascending, inside 0..n-1, no overlaps.
-export function parseChapters(text, n) {
+// planned = the number of splits the user defined: then each chapter keeps `k`, the index of the defined split it answers (the item's
+// "n" field when every item has a distinct valid one, else its position in the reply), so sorting by time never swaps names.
+export function parseChapters(text, n, planned = 0) {
   const m = String(text).match(/\[[\s\S]*\]/); if (!m) throw new Error('Claude did not return a chapter list.');
   let a; try { a = JSON.parse(m[0]); } catch { throw new Error('Claude returned an unreadable chapter list.'); }
-  const list = (Array.isArray(a) ? a : []).map((c) => ({ from: Math.trunc(+c.from), to: Math.trunc(+c.to), title: String(c.title || '').replace(/\s+/g, ' ').trim().slice(0, 80) }))
+  const raw = Array.isArray(a) ? a : [];
+  const ns = raw.map((c) => Math.trunc(+c?.n) - 1); const byN = planned && ns.every((k) => k >= 0 && k < planned) && new Set(ns).size === raw.length;
+  const list = raw.map((c, i) => ({ from: Math.trunc(+c.from), to: Math.trunc(+c.to), title: String(c.title || '').replace(/\s+/g, ' ').trim().slice(0, 80), ...(planned ? { k: byN ? ns[i] : i } : {}) }))
     .filter((c) => Number.isInteger(c.from) && Number.isInteger(c.to) && c.from >= 0 && c.to >= c.from && c.to < n).sort((x, y) => x.from - y.from);
   // a chapter that overlaps the previous one (e.g. both claim the boundary line) is trimmed to start after it, not dropped
   const out = []; for (const c of list) { const prev = out[out.length - 1]; if (prev && c.from <= prev.to) c.from = prev.to + 1; if (c.from <= c.to) out.push(c); }
@@ -67,8 +71,8 @@ export default async function transcriptsplitExecutor({ projectId, meta, params,
     const instructions = attachmentsOf(p, node.id).filter((a) => a.type === 'prompt' && !a.data?.isolated).map((a) => a.data?.text?.trim()).filter(Boolean).join('\n\n');
     // splits the user defined (name + optional description): the agent must return EXACTLY these, in this order
     const plan = (node.data?.splits || []).filter((s) => s?.planned && s.id);
-    const required = plan.length ? `## Required chapters: EXACTLY ${plan.length}, in the order they occur in the transcript\n${plan.map((s, i) => `${i + 1}. ${String(s.name || s.suffix).trim()}${String(s.desc || '').trim() ? ` — ${String(s.desc).trim()}` : ''}`).join('\n')}\n\n` : '';
-    const system = plan.length ? `${tool.systemPrompt}\n\nTHE USER HAS DEFINED THE CHAPTERS (see "Required chapters"). Return EXACTLY ${plan.length} items, no more and no fewer, in that order: item 1 is chapter 1, item 2 is chapter 2, and so on. Use each chapter's name and description to decide where it begins and ends, and set "title" to its given name. Chapters stay ascending, never overlap and never cut a sentence; they need to cover the whole transcript only when the descriptions do not say otherwise.` : tool.systemPrompt;
+    const required = plan.length ? `## Required chapters: EXACTLY ${plan.length} (numbered as the user listed them, which may differ from the order they occur in the transcript)\n${plan.map((s, i) => `${i + 1}. ${String(s.name || s.suffix).trim()}${String(s.desc || '').trim() ? ` — ${String(s.desc).trim()}` : ''}`).join('\n')}\n\n` : '';
+    const system = plan.length ? `${tool.systemPrompt}\n\nTHE USER HAS DEFINED THE CHAPTERS (see "Required chapters"). Return EXACTLY ${plan.length} items, no more and no fewer: one per required chapter. Give every item a field "n" = the number of the required chapter it is (1 to ${plan.length}); the user's numbering need not follow the transcript, so find where each one really is. Use each chapter's name and description to decide where it begins and ends, and set "title" to its given name. Chapters stay ascending, never overlap and never cut a sentence; they need to cover the whole transcript only when the descriptions do not say otherwise.` : tool.systemPrompt;
     const prompt = `${instructions ? `## Instructions from the user\n${instructions}\n\n` : ''}${required}## Transcript (${lines.length} lines, \`index|time|text\`)\n${lines.map((l, i) => `${i}|${mmss(l.start)}|${l.text}`).join('\n')}`;
     emit({ type: 'phase', phase: 'thinking' });
     emit({ type: 'log', text: `${lines.length} lines → ${model}. The model sees only the numbered lines${instructions ? ' and your Prompt' : ''}.` });
@@ -77,11 +81,11 @@ export default async function transcriptsplitExecutor({ projectId, meta, params,
     let chapters = null; let got = 'no readable list of';
     for (let attempt = 0; attempt < 2; attempt++) { // defined splits: ask again once when the count is wrong
       const reply = await runClaude({ cwd: projectDir(projectId), prompt: attempt ? `${prompt}\n\n## Correction\nYour previous answer had ${got} chapters. Return EXACTLY ${plan.length}.` : prompt, system, model, effort: pickEffort(params.effort || node.data?.effort), allowedTools: [], signal, maxTurns: 1, onEvent: emit });
-      try { chapters = parseChapters(reply, lines.length); got = String(chapters.length); } catch (e) { if (!plan.length) throw e; chapters = null; }
+      try { chapters = parseChapters(reply, lines.length, plan.length); got = String(chapters.length); } catch (e) { if (!plan.length) throw e; chapters = null; }
       if (!plan.length || chapters?.length === plan.length) break;
     }
     if (plan.length && chapters?.length !== plan.length) throw new Error(`You defined ${plan.length} splits but the agent returned ${chapters ? chapters.length : 'no readable'} chapters, twice. Try again, or describe the splits more clearly.`);
-    splits = plan.length ? chapters.map((c, i) => ({ id: plan[i].id, suffix: plan[i].suffix, name: plan[i].name || plan[i].suffix, desc: plan[i].desc || '', planned: true, in: +lines[c.from].start.toFixed(3), out: +lines[c.to].end.toFixed(3), title: plan[i].name || plan[i].suffix })) : chapters.map((c, i) => ({ id: before[i]?.id || rid(), suffix: `chapter_${i + 1}`, in: +lines[c.from].start.toFixed(3), out: +lines[c.to].end.toFixed(3), title: c.title }));
+    splits = plan.length ? chapters.map((c) => plan[c.k]).every((x, i, arr) => x && arr.indexOf(x) === i) ? chapters.map((c) => ({ id: plan[c.k].id, suffix: plan[c.k].suffix, name: plan[c.k].name || plan[c.k].suffix, desc: plan[c.k].desc || '', planned: true, in: +lines[c.from].start.toFixed(3), out: +lines[c.to].end.toFixed(3), title: plan[c.k].name || plan[c.k].suffix })) : (() => { throw new Error('The agent returned chapters that do not match your defined splits one to one. Try again.'); })() : chapters.map((c, i) => ({ id: before[i]?.id || rid(), suffix: `chapter_${i + 1}`, in: +lines[c.from].start.toFixed(3), out: +lines[c.to].end.toFixed(3), title: c.title }));
     result.suggested = splits; result.file = file;
     emit({ type: 'text', text: `${splits.length} chapter${splits.length === 1 ? '' : 's'} suggested:\n${splits.map((s) => `${s.suffix}  ${mmss(s.in)} → ${mmss(s.out)}  ${s.title}`).join('\n')}`, final: mode === 'suggest' });
     if (mode === 'suggest') return result;

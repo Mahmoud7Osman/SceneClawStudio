@@ -21,3 +21,16 @@ export function scaffoldRemotion(dir, id) {
     try { fs.symlinkSync(path.join(config.coreDir, 'node_modules'), nm, 'dir'); } catch { /* core not installed yet */ }
   }
 }
+
+// A project folder that was copied in by hand (a restored backup, projects moved from a source install into Docker) has no node_modules
+// link, or one that points at the other machine's core folder: Remotion renders ("could not determine executable to run") and the preview
+// bundle then fail. Checked once per project folder per backend run; scaffoldRemotion only adds what is missing.
+const linked = new Set();
+export function ensureProjectScaffold(dir, id) {
+  if (linked.has(dir)) return; linked.add(dir);
+  const nm = path.join(dir, 'node_modules');
+  let ok = false; try { ok = fs.statSync(nm).isDirectory(); } catch { /* missing, or a dangling link */ }
+  if (ok) return;
+  try { fs.rmSync(nm, { force: true }); } catch { /* nothing there */ }
+  try { scaffoldRemotion(dir, id); } catch { linked.delete(dir); }
+}

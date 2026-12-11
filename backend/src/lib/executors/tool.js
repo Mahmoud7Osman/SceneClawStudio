@@ -1,5 +1,5 @@
-// Runs a core/ script (e.g. parakeet.sh) as a background run; stdout streams to the terminal.
-// params: { tool, file: "videos/x.mp4", saveAs?: "x.srt", alsoTool?: "parakeet-words", alsoSaveAs?: "x.words.srt" }
+// Runs a core/ script (e.g. transcribe.sh) as a background run; stdout streams to the terminal.
+// params: { tool, file: "videos/x.mp4", saveAs?: "x.srt", alsoTool?: "transcribe-words", alsoSaveAs?: "x.words.srt" }
 //   -> saveAs writes stdout into transcripts/; alsoTool then runs a second tool on the same file (after the first, never in parallel)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,7 +10,7 @@ import { safeJoin } from '../fsx.js';
 const relOut = (n) => String(n || '').replace(/\\/g, '/').split('/').filter((x) => x && x !== '.' && x !== '..').join('/');
 import { wordsJsonToSrt } from '../wordsSrt.js';
 
-// parakeet-words prints word-level JSON on stdout (an internal pipe format). It is never stored: a <name>.words.srt (one word per cue) is saved instead.
+// transcribe-words prints word-level JSON on stdout (an internal pipe format). It is never stored: a <name>.words.srt (one word per cue) is saved instead.
 // An empty word list ("[]") or one with no usable words is an error, never a file holding "[]".
 const forSave = (rel, raw) => {
   if (!/\.words\.srt$/i.test(rel)) return raw;
@@ -20,7 +20,13 @@ const forSave = (rel, raw) => {
   return srt ?? raw;
 };
 
+// The transcription tools were renamed when Parakeet was replaced by Cohere Transcribe 2: old ids (saved runs, webhooks, agents) still work
+const RENAMED = { parakeet: 'transcribe', 'parakeet-words': 'transcribe-words' };
+export const toolId = (id) => RENAMED[id] || id;
+
 export default async function toolExecutor({ projectId, meta, params, emit, signal }) {
+  if (RENAMED[params.tool]) params = { ...params, tool: RENAMED[params.tool] };
+  if (RENAMED[params.alsoTool]) params = { ...params, alsoTool: RENAMED[params.alsoTool] };
   const tool = listTools().find((t) => t.id === params.tool);
   if (!tool) throw new Error(`unknown tool ${params.tool}`);
   const dir = projectDir(projectId);
@@ -55,5 +61,6 @@ export default async function toolExecutor({ projectId, meta, params, emit, sign
     fs.writeFileSync(safeJoin(dir, words), body.trimEnd() + '\n');
     emit({ type: 'file', path: words, action: 'Saved' });
   }
+  if (!words && /\.words\.srt$/i.test(rel)) words = rel; // a word-level-only run (Transcribe with word level on): its one file IS the word-level transcript
   return { output: rel, ...(words ? { words } : {}) };
 }

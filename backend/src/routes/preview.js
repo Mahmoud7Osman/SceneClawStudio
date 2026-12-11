@@ -4,8 +4,9 @@ import { getProject, projectDir } from '../lib/storage.js';
 import { logEvent } from '../lib/log.js';
 import fs from 'node:fs';
 import { manifestSource, writePlatformFiles, getEsbuild, templatePlan, checkScene } from '../lib/compose.js';
-import { templateCode, templateSeconds } from '../lib/template.js';
+import { templateCode, templateSeconds, writeTemplateScene } from '../lib/template.js';
 import { getClip, clipsDir } from '../lib/clips.js';
+import { ensureHyperframes, compileHf, hfSource } from '../lib/hyperframes/index.js';
 
 export const mount = '/api/projects/:id/preview-bundle';
 // Bundles the project's composition for the in-browser @remotion/player. React/Remotion/transitions are
@@ -18,23 +19,28 @@ export async function previewBundle(projectId, template) {
   if (!esbuild) throw fail(500, 'esbuild not found in core/node_modules');
   try {
       const project = getProject(projectId); const dir = projectDir(project.id);
+      await ensureHyperframes(project, dir); // Hyperframe nodes: compiled pages up to date (an edited composition, a restored version, a fresh copy)
       writePlatformFiles(dir, project, { prune: false });
       let override;
       if (String(template || '').startsWith('clip:')) { // preview of ONE saved SceneClaw clip / template from Global, inside this project's render settings
-        const id = path.basename(String(template).slice(5)); const clip = getClip(id); const src = path.join(clipsDir(), id, 'scene.tsx');
+        const id = path.basename(String(template).slice(5)); const clip = getClip(id); const hf = clip?.engine === 'hyperframes'; const src = path.join(clipsDir(), id, hf ? 'scene.html' : 'scene.tsx');
         if (!clip || !fs.existsSync(src)) throw fail(404, 'Clip not found');
         if (clip.type === 'transition') throw fail(422, 'A transition cannot be previewed on its own: it needs a scene before and after it.');
         const sceneId = `clip-${id.replace(/[^a-zA-Z0-9_-]/g, '_')}`; const file = path.join(dir, 'src/scenes', `${sceneId}.tsx`);
-        fs.mkdirSync(path.dirname(file), { recursive: true }); fs.copyFileSync(src, file);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        if (hf) { // a Hyperframe clip: its composition is compiled in this project (page + generated scene)
+          writePlatformFiles(dir, { ...project, nodes: [...project.nodes, { id: sceneId, type: 'video', data: { engine: 'hyperframes' } }] }, { prune: false });
+          fs.copyFileSync(src, hfSource(dir, sceneId));
+          try { await compileHf(dir, sceneId); } catch (e) { throw fail(422, `The clip does not compile: ${e.message}`); }
+        } else fs.copyFileSync(src, file);
         const err = checkScene(file); if (err) throw fail(422, `The clip does not compile: ${err}`);
         override = templatePlan(project, sceneId, clip.name, clip.durationSec);
       } else if (template) { // preview of ONE Template node on its own
         const node = project.nodes.find((n) => n.id === String(template) && n.type === 'template');
         if (!node) throw fail(404, 'Template node not found');
         const t = templateCode(node.data || {}); if (!t) throw fail(422, 'This template has no code yet (pick a clip or paste/generate code).');
-        const sceneId = `tpl-${node.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`; const file = path.join(dir, 'src/scenes', `${sceneId}.tsx`);
-        fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, t.code);
-        const err = checkScene(file); if (err) throw fail(422, `The template does not compile: ${err}`);
+        const sceneId = `tpl-${node.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+        const err = await writeTemplateScene(dir, project, sceneId, t); if (err) throw fail(422, `The template does not compile: ${err}`); // a Hyperframe clip is compiled first
         override = templatePlan(project, sceneId, node.data?.name || 'Template', templateSeconds(node.data || {}));
       }
       const { plan, src } = manifestSource(project, override);

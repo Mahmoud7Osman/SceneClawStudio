@@ -69,7 +69,9 @@ export async function specOf(pid, t, mode = 'upload') {
   if (t.kind === 'option') {
     const o = t.opt; const c = await choicesFor(pid, o);
     const schema = o.kind === 'boolean' ? { type: 'boolean' } : o.kind === 'number' ? { type: 'number', ...(o.min != null ? { minimum: o.min } : {}), ...(o.max != null ? { maximum: o.max } : {}) } : { type: 'string', ...(c.values ? { enum: c.values } : {}) };
-    return { kind: 'option', valueKind: o.kind, schema, allowed: c.values || null, note: c.note, about: `${o.label} of ${t.node.data?.title || t.node.type}: ${o.hint || ''}`.trim(), choices: c };
+    // A Variable keeps the DISPLAY value ("default", a tone's name): syncVariables maps it (mapChoice) when it reaches the real option.
+    // Mapping here too would store "" for "default" (which the sync skips) or a tone's whole instruction text (not in the Variable's list).
+    return { kind: 'option', valueKind: o.kind, schema, allowed: c.values || null, note: c.note, about: `${o.label} of ${t.node.data?.title || t.node.type}: ${o.hint || ''}`.trim(), choices: t.node.type === 'variable' ? { ...c, map: undefined } : c };
   }
   const f = t.fmt;
   if (f.kind === 'text') return { kind: 'text', valueKind: 'text', schema: { type: 'string' }, about: `${f.label} text` };
@@ -163,6 +165,10 @@ const LIVE_SOURCES = /^(voices|tones|efforts|ratios|models:[\w-]+)$/;
 export async function variableChoices(project, node, canvasSource = '') {
   let lock = lockOf(project, node);
   if (canvasSource && LIVE_SOURCES.test(canvasSource) && (!lock || lock.type !== 'choice')) lock = { type: 'choice', key: `choice:${canvasSource}`, source: canvasSource, label: null }; // wired on the canvas, not saved yet
+  else if (canvasSource.startsWith('file:') && (!lock || lock.key !== canvasSource)) { // a file input wired on the canvas, not saved yet (file:<node type>, or file:* for an Outgoing Webhook input)
+    const f = INPUT_FORMATS[canvasSource.slice(5)];
+    if (canvasSource === 'file:*' || (f && f.kind !== 'text')) lock = { type: 'file', key: canvasSource, fmt: canvasSource === 'file:*' ? undefined : f, label: null };
+  }
   const type = lock?.type || varKind(node); const base = { type, locked: !!lock, lockLabel: lock?.label || null };
   if (type === 'choice') { if (!lock?.source) return { ...base, values: (node.data?.choices || []).map(String).filter(Boolean) }; const c = await choicesFor(project.id, { kind: 'enum', source: lock.source }); return { ...base, values: c.values, note: c.note }; }
   if (type === 'file') return { ...base, values: fileChoices(project.id, pickFmt(lock)) };

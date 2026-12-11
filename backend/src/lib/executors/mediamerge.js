@@ -48,7 +48,9 @@ export default async function mediamergeExecutor({ projectId, meta, params, emit
     let file; try { file = refPath(dir, s.ref); } catch { throw new Error(`Input ${i + 1}: “${s.media.data.file}” is not a usable path.`); }
     if (!file || !fs.existsSync(file)) throw new Error(`Input ${i + 1}: the file “${s.media.data.file}” does not exist.`);
     let info; try { info = inspect(file); } catch { throw new Error(`Input ${i + 1}: could not read “${s.media.data.file}” (is ffprobe installed?).`); }
-    const start = Math.max(0, s.start ?? 0); const end = Math.min(info.dur || Infinity, s.end ?? Infinity); const len = end - start;
+    const start = Math.max(0, s.start ?? 0); const end = Math.min(info.dur || Infinity, s.end ?? Infinity);
+    if (!Number.isFinite(end)) throw new Error(`Input ${i + 1} (${name}): could not read the length of “${s.media.data.file}” (an image, or a stream without a duration). The Media Merger joins audio and video files whose length can be read.`);
+    const len = end - start;
     if (!(len > 0)) throw new Error(`Input ${i + 1} (${name}): nothing to take, the IN/OUT is outside the media (${f3(info.dur)}s long).`);
     return { ...info, file, start: f3(start), end: f3(end), len: f3(len), name };
   });

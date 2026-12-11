@@ -90,8 +90,12 @@ export function previewSourceOf(node) {
 export const mediaOf = (nodes, edges, videoId) => attachmentsOf(nodes, edges, videoId).find((a) => a.type === 'media' && a.data?.file) || null;
 // The Chroma Key node that keys a Video node: the one its Media node carries ("filterFrom")
 export function videoFilter(nodes, edges, videoId) {
-  const id = mediaOf(nodes, edges, videoId)?.data?.filterFrom;
-  return (id && nodes.find((n) => n.id === id && n.type === 'chromakey')) || null;
+  const m = mediaOf(nodes, edges, videoId); const id = m?.data?.filterFrom;
+  const f = (id && nodes.find((n) => n.id === id && n.type === 'chromakey')) || null;
+  // a Media Splitter output stays keyed only while the splitter's source Media is keyed by the same Chroma Key (as backend graph.js mediaFilterOf)
+  const via = f && m.data.keyedVia && nodes.find((n) => n.id === m.data.keyedVia && n.type === 'mediasplit');
+  if (via) { const src = mediaOf(nodes, edges, via.id); if (src && src.data?.filterFrom !== f.id) return null; }
+  return f;
 }
 // The Media node a node takes its picture from. -> { media }
 export const sourceMediaOf = (nodes, edges, id) => ({ media: mediaOf(nodes, edges, id) });
@@ -143,8 +147,10 @@ export function attachmentWarnings(nodes, edges) {
 export const isManim = (n) => (n?.type === 'video' || n?.type === 'scene') && n?.data?.engine === 'manim';
 // ThreeD Video nodes: video nodes with data.engine === 'three' (a real-time 3D scene, react-three-fiber inside Remotion). Same sub-nodes and timeline behaviour as a Video node.
 export const isThree = (n) => (n?.type === 'video' || n?.type === 'scene') && n?.data?.engine === 'three';
-// Engine of a node / of an agent: 'remotion' (default), 'manim' or 'three'. A scene-writing agent works ONLY on nodes of its own engine (mirror of backend/src/lib/engines.js).
-const ENGINES = ['manim', 'three'];
+// Hyperframe Video nodes: video nodes with data.engine === 'hyperframes' (a HyperFrames HTML/GSAP composition as the overlay over the node's video). Same sub-nodes and timeline behaviour as a Video node.
+export const isHyperframe = (n) => (n?.type === 'video' || n?.type === 'scene') && n?.data?.engine === 'hyperframes';
+// Engine of a node / of an agent: 'remotion' (default), 'manim', 'three' or 'hyperframes'. A scene-writing agent works ONLY on nodes of its own engine (mirror of backend/src/lib/engines.js).
+const ENGINES = ['manim', 'three', 'hyperframes'];
 export const nodeEngine = (n) => ((n?.type === 'video' || n?.type === 'scene') && ENGINES.includes(n?.data?.engine) ? n.data.engine : 'remotion');
 export const agentEngine = (a) => (ENGINES.includes(a?.engine) ? a.engine : 'remotion');
 // Which agents work on a node: each scene-writing agent (Remotion / Manim / ThreeD) only on nodes of its own engine; planners and tools on any.
@@ -192,7 +198,7 @@ export const isOptionHandle = (h) => String(h || '').startsWith(OPT_PREFIX);
 // Manim / ThreeD agents only appear while a node of that engine exists.
 export let agentList = [];
 export const setAgentList = (a) => { agentList = a || []; };
-const agentUsed = (a, nodes) => !a.producesScene || !['manim', 'three'].includes(a.engine) || nodes.some((n) => (n.type === 'video' || n.type === 'scene') && n.data?.engine === a.engine);
+const agentUsed = (a, nodes) => !a.producesScene || !ENGINES.includes(a.engine) || nodes.some((n) => (n.type === 'video' || n.type === 'scene') && n.data?.engine === a.engine);
 const startOpt = (key) => {
   if (key === 'ratio') return { key, label: 'Aspect ratio', kind: 'enum', source: 'ratios', what: 'ratio' };
   const m = /^(model|effort):(.+)$/.exec(String(key)); const a = m && agentList.find((x) => x.id === m[2]); if (!a) return undefined;
@@ -244,3 +250,16 @@ export function wireTarget(nodes, edges, sourceId, handle) {
   return webhookFormats[n.type] ? { node: n, kind: webhookFormats[n.type].kind, label: nodeTitle(n) } : null;
 }
 export const START_TRIGGERS = ['trigger-preview', 'trigger-bulk', 'trigger-render']; // the target ports of the Start node
+
+// The part of the graph a webhook / MCP doc depends on, from the editor's CURRENT (unsaved) state: the node, everything wired to it, and on
+// through tool nodes and Variables (a Variable's lock and type come from what ITS value port feeds). The timeline itself (video / transition /
+// Start / Finish nodes) is included where reached but not walked through. Full node data, and every edge between the nodes included.
+const NOT_WALKED = new Set(['video', 'scene', 'transition', 'start', 'finish']);
+export function liveSlice(nodes, edges, rootId) {
+  const byId = new Map(nodes.map((n) => [n.id, n])); const seen = new Set([rootId]); const queue = [rootId];
+  while (queue.length) {
+    const id = queue.shift(); if (id !== rootId && NOT_WALKED.has(byId.get(id)?.type)) continue;
+    for (const e of edges) { const o = e.source === id ? e.target : e.target === id ? e.source : null; if (o && !seen.has(o) && byId.has(o)) { seen.add(o); queue.push(o); } }
+  }
+  return { nodes: [...seen].map((id) => byId.get(id)).filter(Boolean).map((n) => ({ id: n.id, type: n.type, position: n.position, data: n.data })), edges: edges.filter((e) => seen.has(e.source) && seen.has(e.target)).map(({ id, source, sourceHandle, target, targetHandle }) => ({ id, source, sourceHandle, target, targetHandle })) };
+}

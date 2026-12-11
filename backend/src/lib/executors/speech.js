@@ -138,7 +138,7 @@ export default async function speechExecutor({ projectId, meta, params, emit, si
       }
     }
   }
-  if (params.unloadAfter) { // free the GPU for Parakeet / rendering; Voicebox reloads the model on its next use
+  if (params.unloadAfter) { // free the GPU for transcription / rendering; Voicebox reloads the model on its next use
     try { const u = await unloadModels(); emit({ type: 'log', text: u.length ? `unloaded from memory: ${u.join(', ')}` : 'No Voicebox model was loaded.' }); }
     catch (e) { emit({ type: 'log', text: `could not unload Voicebox models: ${e.message}` }); }
   }

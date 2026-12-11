@@ -63,7 +63,7 @@ export default function VoiceBoxSection({ project, node, update, runs, startRun,
     <div className="grp">
       <div className="grp-t">GPU memory</div>
       <label className="check" title="After the audio is downloaded into the project, remove it from Voicebox's own storage (History). Needs 'import' on; nothing is deleted if the download fails."><input type="checkbox" disabled={d.import === false} checked={d.deleteAfter !== false && d.import !== false} onChange={(e) => update({ deleteAfter: e.target.checked })} /> Delete from Voicebox storage once downloaded</label>
-      <label className="check" title="Voicebox keeps its model in GPU memory until told otherwise, which makes Parakeet and other GPU tools fall back to the slow CPU. It reloads automatically (a few seconds) on the next speech."><input type="checkbox" checked={d.unloadAfter !== false} onChange={(e) => update({ unloadAfter: e.target.checked })} /> Free GPU memory after speaking (unload the model)</label>
+      <label className="check" title="Voicebox keeps its model in GPU memory until told otherwise, which makes transcription and other GPU tools fall back to the slow CPU. It reloads automatically (a few seconds) on the next speech."><input type="checkbox" checked={d.unloadAfter !== false} onChange={(e) => update({ unloadAfter: e.target.checked })} /> Free GPU memory after speaking (unload the model)</label>
       <div className="row"><button className="mini" disabled={freeing} onClick={freeGpu}>{freeing ? 'Unloading…' : <><Icon name="refresh" /> Free GPU memory now</>}</button>{gpuMsg && <span className="muted small">{gpuMsg}</span>}</div>
     </div>
 

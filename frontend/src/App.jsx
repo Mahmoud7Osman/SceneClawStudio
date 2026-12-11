@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState, Suspense, laz
 import LiveEdge from './components/LiveEdge.jsx';
 import { ReactFlow, ReactFlowProvider, Background, Controls, MiniMap, addEdge, NodeChangeset, EdgeChangeset, useReactFlow } from '@xyflow/react';
 import { api, runsApi } from './lib/api.js';
-import { nodeTypes, defaultNodeData } from './lib/registry.js';
+import { nodeTypes, defaultNodeData, NOT_IN_PREVIEW } from './lib/registry.js';
 import NodePanel from './components/NodePanel.jsx';
 import VideoPanel from './components/VideoPanel.jsx';
 import FilesMenu from './components/FilesMenu.jsx';
@@ -103,9 +103,9 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
     for (const r of runs) {
       if (before.get(r.id) !== 'running' || r.status === 'running') continue;
       if (['speech', 'tool', 'research', 'webcontext', 'glbmaker'].includes(r.kind) && r.status === 'done') bumpFiles(); // the imported audio shows up in file lists / media pickers right away
-      const big = (r.kind === 'pipeline') || (r.kind === 'render' && r.scope !== 'node') || r.kind === 'export' || r.kind === 'webhook' || r.kind === 'tool' || r.kind === 'split' || r.kind === 'templategen';
+      const big = (r.kind === 'pipeline' && !r.parent) || (r.kind === 'render' && r.scope !== 'node') || r.kind === 'export' || r.kind === 'webhook' || r.kind === 'tool' || r.kind === 'split' || r.kind === 'templategen' || r.kind === 'globalfix' || r.kind === 'framefix'; // a sub-run is announced by its parent
       if (!big) continue;
-      const what = { pipeline: r.node ? 'Node pipeline' : 'Generate video', render: 'Render', export: 'Export', webhook: 'Webhook', tool: r.label || 'Tool', templategen: 'Template generator', split: 'Split', skill: 'Save as skill' }[r.kind];
+      const what = { globalfix: r.label && r.label !== 'globalfix' ? r.label : 'Whole-video change', framefix: 'Frame fix', pipeline: r.node ? 'Node pipeline' : 'Generate video', render: 'Render', export: 'Export', webhook: 'Webhook', tool: r.label || 'Tool', templategen: 'Template generator', split: 'Split', skill: 'Save as skill' }[r.kind];
       notify(`${what} ${r.status === 'done' ? 'finished' : r.status}`, r.status === 'failed' ? (r.error || '').slice(0, 140) : '', r.status === 'done' ? 'ok' : 'error', { onClick: () => { if (r.kind === 'render' || r.kind === 'export') setTab('video'); openRun(r.id); } });
     }
   }, [runs]);
@@ -124,14 +124,16 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
   }, [project]);
   const lastStruct = useRef('');
   // Everything except the four key values of Filter nodes: a save that changes only those must not rebuild the preview.
-  const structOf = (p) => JSON.stringify([p.nodes.map((n) => (n.type === 'chromakey' ? { ...n, data: { ...n.data, keyColor: 0, similarity: 0, smoothness: 0, spillSuppression: 0 } } : n)), p.edges, p.settings]);
+  // Selection, React Flow's transient fields and the contents of tool nodes (ToolBox, agents, Variables, MCP, webhooks) never reach the
+  // preview: a change to only those must not rebuild it. The Chroma Key is the one tool the preview uses (minus its live key values).
+  const structOf = (p) => JSON.stringify([p.nodes.map(({ selected, dragging, measured, width, height, ...n }) => (n.type === 'chromakey' ? { ...n, data: { ...n.data, keyColor: 0, similarity: 0, smoothness: 0, spillSuppression: 0 } } : NOT_IN_PREVIEW.has(n.type) ? { id: n.id, type: n.type } : n)), p.edges, p.settings]);
   // Saving: versioned so "saved" is only shown when the newest edit is on disk.
   const save = useCallback(async () => {
     clearTimeout(timer.current);
     const p = latest.current; if (!p) return;
     const v = version.current; setSaveState('saving');
     try { const r = await api.saveProject(p.id, { nodes: p.nodes, edges: p.edges, settings: p.settings, annotations: p.annotations || [], baseRev: knownRev.current }); if (v === version.current) { setSaveState('saved'); dirty.current = false; }
-      if (!r.merged) knownRev.current = r.rev || knownRev.current;
+      if (!r.merged) { knownRev.current = r.rev || knownRev.current; if (r.synced?.length && v === version.current) { const by = new Map(r.synced.map((x) => [x.id, x])); setProject((cur) => { const n = { ...cur, nodes: cur.nodes.map((x) => (by.has(x.id) ? { ...x, data: by.get(x.id).data } : x)) }; latest.current = n; return n; }); } } // Variable values written into their targets by this save
       else if (v === version.current) { knownRev.current = r.rev; setProject((cur) => { const n = { ...cur, nodes: r.nodes.map((x) => ({ ...x, selected: cur.nodes.find((y) => y.id === x.id)?.selected })) }; latest.current = n; const d = graphDelta({ nodes: p.nodes, edges: [] }, { nodes: r.nodes, edges: [] }); if (d) history.rebase(d); return n; }); } // the engine changed nodes meanwhile: its version wins (also in the undo history)
       const st = structOf(p); if (st !== lastStruct.current) { lastStruct.current = st; setSaveCount((c) => c + 1); } }
     catch { setSaveState('error'); throw new Error('Could not save the project — is the backend running?'); }
@@ -404,7 +406,7 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
   const addClip = async (c, at) => { const sel = at?.hit ? project.nodes.find((n) => n.id === at.hit) || selected : selected;
     setClipPicker(false);
     const id = `n${Date.now().toString(36)}`; const after = sel && (isAttachment(sel) ? parentOf(project.nodes, project.edges, sel.id) : sel);
-    const data = c.type === 'transition' ? { ...defaultNodeData.transition, title: c.name, titleAuto: false, style: 'custom', durationSec: c.durationSec, clipId: c.id, clipName: c.name } : { ...defaultNodeData.video, title: c.name, clipId: c.id, clipName: c.name, clipDuration: c.durationSec };
+    const data = c.type === 'transition' ? { ...defaultNodeData.transition, title: c.name, titleAuto: false, style: 'custom', durationSec: c.durationSec, clipId: c.id, clipName: c.name } : { ...defaultNodeData.video, title: c.name, clipId: c.id, clipName: c.name, clipDuration: c.durationSec, ...(c.engine === 'hyperframes' ? { engine: 'hyperframes' } : {}) };
     try { await api.useClip(project.id, id, c.id); } catch (e) { toast('Could not add the clip', e.message, 'error'); return; }
     change((p) => spliceIn(p, after?.id, [{ id, type: c.type === 'transition' ? 'transition' : 'video', selected: true, data }]));
     setTab('node'); toast('Clip added', `${c.name} — it renders with “Render video”.`);
@@ -472,8 +474,8 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
     }
     const id = `n${Date.now().toString(36)}`;
     const after = sel && (isAttachment(sel) ? parentOf(project.nodes, project.edges, sel.id) : sel); // insert after the main node
-    const engine = type === 'manim' || type === 'three' ? type : null; // a Manim / ThreeD node is a video node animated by that engine
-    change((p) => spliceIn(p, after?.id, [{ id, type: engine ? 'video' : type, selected: true, data: engine ? { ...defaultNodeData.video, title: engine === 'three' ? 'ThreeD Video Node' : 'Manim Node', engine } : { ...defaultNodeData[type] } }]));
+    const engine = type === 'manim' || type === 'three' || type === 'hyperframes' ? type : null; // a Manim / ThreeD / Hyperframe node is a video node animated by that engine
+    change((p) => spliceIn(p, after?.id, [{ id, type: engine ? 'video' : type, selected: true, data: engine ? { ...defaultNodeData.video, title: engine === 'three' ? 'ThreeD Video Node' : engine === 'hyperframes' ? 'Hyperframe Video Node' : 'Manim Node', engine } : { ...defaultNodeData[type] } }]));
     setTab('node');
   };
   // Results of tool nodes (delivery into wired sub-nodes, triggers) are handled by the backend flow engine (backend/src/lib/engine.js).

@@ -34,7 +34,7 @@ export function compatStatus() {
   if (!m) return { dir: COMPAT_DIR, prepared: false, ready: false };
   const here = fs.existsSync(path.join(COMPAT_DIR, 'ffmpeg')) && fs.existsSync(path.join(COMPAT_DIR, 'remotion'));
   const sys = findOnPath('ffmpeg');
-  return { ...m, dir: COMPAT_DIR, prepared: true, ready: !!(m.ready && here), missing: !here, stale: !!(sys && m.ffmpegSourceStat && stat(sys) !== m.ffmpegSourceStat) }; // stale = the system ffmpeg changed since the copy
+  return { ...m, dir: COMPAT_DIR, prepared: true, ready: !!(m.ready && here), missing: !here, stale: !!(sys && m.ffmpegSourceStat && stat(sys) !== m.ffmpegSourceStat) || !('fdkAac' in (m.checks || {})) }; // stale = the system ffmpeg changed since the copy
 }
 
 // Renders using the folder right now: it is never deleted and rebuilt under them.
@@ -62,11 +62,15 @@ async function buildCompat() {
   try { checks.version = (await exec(ff, ['-version'])).stdout.split('\n')[0]; } catch (e) { checks.version = null; checks.error = `the copied ffmpeg does not run: ${String(e.stderr || e.message).slice(0, 200)}`; }
   if (checks.version) {
     try { checks.zscale = /\szscale\s/.test((await exec(ff, ['-hide_banner', '-filters'])).stdout); } catch { checks.zscale = false; }
+    // Remotion encodes the AAC audio with libfdk_aac (and compensates exactly its 2048-sample encoder delay). Distribution ffmpeg builds
+    // (Debian/Ubuntu, so the Docker image) cannot include it (licence), and swapping in ffmpeg's own 'aac' would shift the audio ~21 ms.
+    try { checks.fdkAac = /\slibfdk_aac\s/.test((await exec(ff, ['-hide_banner', '-encoders'])).stdout); } catch { checks.fdkAac = false; }
     try { await exec(ff, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=duration=1:size=640x360:rate=30', '-vf', 'format=yuv420p', '-c:v', 'h264_nvenc', '-f', 'null', '-'], { timeout: 60000 }); checks.nvenc = true; }
     catch (e) { checks.nvenc = false; checks.error = `NVENC test encode failed: ${String(e.stderr || e.message).trim().split('\n').slice(-1)[0].slice(0, 200)}`; }
   }
-  const ready = !!(checks.version && checks.zscale && checks.nvenc);
+  const ready = !!(checks.version && checks.zscale && checks.fdkAac && checks.nvenc);
   if (checks.version && !checks.zscale && !checks.error) checks.error = 'the copied ffmpeg has no zscale filter (needed by Remotion for colour conversion)';
+  if (checks.version && !checks.fdkAac && !checks.error) checks.error = 'the system ffmpeg has no libfdk_aac encoder, which Remotion uses for the audio (distribution builds such as Debian\'s, and so the Docker image, leave it out for licence reasons). The final MP4 is encoded on the CPU; frames still render on the GPU and node previews still use NVENC';
   const m = { ready, preparedAt: new Date().toISOString(), ffmpegVersion: checks.version, ffmpegSource: sysFfmpeg, ffmpegSourceStat: stat(sysFfmpeg), compositor: src, checks, error: checks.error || null };
   fs.writeFileSync(MANIFEST, JSON.stringify(m, null, 2));
   return compatStatus();

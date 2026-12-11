@@ -1,5 +1,5 @@
 // Transcript -> segments. Supports .srt/.vtt/.json ([{start,end,text}] seconds) with real timestamps,
-// and plain text (e.g. parakeet.sh output) which is mapped proportionally by word position (approximate).
+// and plain text (e.g. a plain transcript without times) which is mapped proportionally by word position (approximate).
 // Cues are separated by one or more blank lines; a line holding only spaces/tabs counts as blank.
 export const CUE_GAP = /\n(?:[ \t]*\n)+/;
 // keepDelay: keep the Media Injector's <delay N> tags in the text (the transcript editor shows and saves them); every other use drops them like any tag.

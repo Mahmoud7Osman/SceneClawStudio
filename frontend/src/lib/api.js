@@ -113,14 +113,19 @@ export const runsApi = {
 };
 
 // Follow a run's event stream (history replay + live). Returns a stop() function.
-export function followRun(pid, id, onEvent, onEnd) {
+export function followRun(pid, id, onEvent, onEnd, after = -1) { // after: resume after this event seq (a reconnect)
   const ac = new AbortController();
   (async () => {
     try {
-      const r = await fetch(`/api/projects/${pid}/runs/${id}/events`, { signal: ac.signal });
+      const r = await fetch(`/api/projects/${pid}/runs/${id}/events${after >= 0 ? `?after=${after}` : ''}`, { signal: ac.signal });
+      if (!r.ok || !r.body) throw new Error(`events: HTTP ${r.status}`);
       const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = '';
+      // The server pings every 5 s. A backend that died behind the dev proxy can leave this stream open but silent forever: after 12 s of
+      // nothing, drop it and report the end, so the terminal re-checks the run (and reconnects if it is still going).
+      let dog; const pet = () => { clearTimeout(dog); dog = setTimeout(() => reader.cancel().catch(() => {}), 12000); };
+      pet();
       for (;;) {
-        const { value, done } = await reader.read(); if (done) break;
+        const { value, done } = await reader.read(); pet(); if (done) { clearTimeout(dog); break; }
         buf += dec.decode(value, { stream: true });
         let i; while ((i = buf.indexOf('\n\n')) >= 0) { const blk = buf.slice(0, i); buf = buf.slice(i + 2); const m = blk.match(/^data: (.+)$/m); if (m) onEvent(JSON.parse(m[1])); }
       }

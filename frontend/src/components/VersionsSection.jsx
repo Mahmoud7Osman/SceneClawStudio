@@ -21,7 +21,7 @@ export default function VersionsSection({ project, node, runsSig, onRestored }) 
     try { await api.restoreVersion(project.id, node.id, v.id); onRestored?.(); toast(`Restored version ${v.n}`, 'Re-render the node or check the live preview.'); setView(null); load(); }
     catch (e) { toast('Restore failed', e.message, 'error'); } finally { setBusy(false); }
   };
-  if (!list.length) return <div className="muted small">No versions yet — they appear after the Remotion Agent writes this node's scene.</div>;
+  if (!list.length) return <div className="muted small">No versions yet — they appear after {node.data?.engine === 'hyperframes' ? 'the Hyperframe Agent writes this node\'s composition' : 'the Remotion Agent writes this node\'s scene'}.</div>;
   const current = list[0]?.id;
   return (<>
     <ul className="cards">{list.map((v) => (<li key={v.id}>

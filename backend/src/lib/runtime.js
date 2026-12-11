@@ -1,7 +1,7 @@
 // "What is the project doing right now?": a plain-English description of every running task (describeRuntime), and the
 // render / preview status used by $$runtime_status$$ (renderStatus).
 //   VoiceBox            -> "VoiceBox Speech Generation"
-//   Transcribe          -> "Transcript with parakeet"
+//   Transcribe          -> "Transcript with Cohere Transcribe 2"
 //   render              -> "Rendering in progress, Quality: 70/100 · MP4"
 import { getProject } from './storage.js';
 import { listRuns } from './runs.js';
@@ -18,7 +18,7 @@ function nodeLabel(project, id) {
 }
 const pct = (m) => (typeof m.progress === 'number' && m.progress > 0 && m.progress < 1 ? ` — ${Math.round(m.progress * 100)}%` : '');
 const quality = (m) => (m.scope === 'node' ? 'Preview (this node only)' : m.draft ? 'Draft (half resolution)' : m.quality != null ? `${m.quality}/100${m.format ? ` · ${String(m.format).toUpperCase()}` : ''}` : 'Final');
-const TOOL_TEXT = { parakeet: 'Transcript with parakeet', 'parakeet-words': 'Word-level transcript with parakeet' };
+const TOOL_TEXT = { transcribe: 'Transcript with Cohere Transcribe 2', 'transcribe-words': 'Word-level transcript with Cohere Transcribe 2' };
 
 // what one running run is doing (text without the node), or null when it is just a container of other runs
 function what(m, project) {

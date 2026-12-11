@@ -35,7 +35,7 @@ export function projectEntries(projectId) {
   walk('');
   // Global files (Settings / Files → Global) that the project points at: "global/..." in project.json or in a generated scene
   const text = [fs.readFileSync(path.join(root, 'project.json'), 'utf8')];
-  for (const e of out) if (e.name.startsWith('src/scenes/') && /\.(tsx?|jsx?)$/.test(e.name)) text.push(fs.readFileSync(e.file, 'utf8'));
+  for (const e of out) if ((e.name.startsWith('src/scenes/') && /\.(tsx?|jsx?)$/.test(e.name)) || /^hyperframes\/[^/]+\.html$/.test(e.name)) text.push(fs.readFileSync(e.file, 'utf8')); // Hyperframe compositions reach Global files as assets/global/…
   for (const m of new Set(text.join('\n').match(/global\/[^"'`\s)\]}>,;\\]+/g) || [])) {
     const rel = m.slice(7).replace(/[.:]+$/, ''); let f; try { f = inDir(config.globalDir, decodeURIComponent(rel)); } catch { continue; }
     try { if (fs.statSync(f).isFile()) add(`global/${decodeURIComponent(rel)}`, f); } catch { /* not a file here */ }

@@ -24,7 +24,7 @@ const KINDS = [
   { id: 'global', label: 'Global', icon: 'globe', hint: 'Shared by every project' },
 ];
 const HELP = {
-  videos: 'Source media: video (mp4, mov, webm…) or audio-only (mp3, wav, m4a…). Run a tool (e.g. parakeet) on a file to create its transcript.',
+  videos: 'Source media: video (mp4, mov, webm…) or audio-only (mp3, wav, m4a…). Run a tool (e.g. transcribe) on a file to create its transcript.',
   transcripts: '.srt / .vtt / .json give exact timing; .txt is mapped approximately. “.words.srt” has one cue, and so a time, for every word.',
   skills: 'Skill files (.md) the agents follow. Click one to read it. Attach them with a Skill node (on Start to share with every node).',
   examples: 'Reference images of the look you want. Attach them to nodes.',

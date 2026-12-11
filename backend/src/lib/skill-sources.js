@@ -24,6 +24,9 @@ export const CATALOG = [
   { id: 'threejs-skills', repo: 'cesartevisual/threejs-skills', ref: 'main', subdir: 'skills', combined: 'Three.js Skills.md', about: 'Three.js recipes: scenes, geometry, materials, lighting, shaders, animation, particles, post-processing, React Three Fiber', visible: true, title: 'Three.js Skills', description: 'Three.js skill pack: scenes, geometry, materials, lighting, shaders, animation, particles, post-processing, R3F… One visible global skill that indexes all of them.' },
   // A repository that IS one skill (SKILL.md at its root, references/ and examples/ beside it). Hidden from the Skill picker: the Manim agent uses it on demand.
   { id: 'manim-skill', repo: 'awesome-skills/manim-skill', ref: 'main', subdir: '.', single: 'manim-skill.md', visible: false, title: 'Manim Skill', description: 'Manim Community Edition animation skill (visual direction, animation recipes, mobjects, runnable examples). Used on demand by the Manim agent: nothing to attach.' },
+  // The official HyperFrames skill (Apache-2.0), used on demand by the Hyperframe Agent. Hidden from the Skill picker. Its CLI / telemetry / render steps are
+  // ignored by the agent (it has no shell): only its format, motion and typography references are used.
+  { id: 'hyperframes-skill', repo: 'heygen-com/hyperframes', ref: 'main', subdir: 'skills/hyperframes', single: 'hyperframes-skill.md', visible: false, title: 'HyperFrames Skill', description: 'Official HyperFrames skill: composition format, motion, typography, captions and overlays references, used by the Hyperframe Agent.' },
   { id: 'remotion-dev-skills', repo: 'remotion-dev/skills', ref: 'main', subdir: 'skills', prefix: '', title: 'Remotion Agent Skills', description: 'Official Remotion skills: best practices router, captions, interactivity, maps, rendering, multimedia, …' },
 ];
 

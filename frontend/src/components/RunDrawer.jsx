@@ -12,20 +12,26 @@ export const PHASES = { preparing: 'Preparing', 'building-context': 'Building co
 
 // Bottom drawer that follows one run live (or replays a finished one).
 export default function RunDrawer({ project, runId, onHide, height, setHeight }) {
-  const [meta, setMeta] = useState(null); const [events, setEvents] = useState([]); const [phase, setPhase] = useState(''); const [progress, setProgress] = useState(null);
+  const [meta, setMeta] = useState(null); const [metaErr, setMetaErr] = useState(false); const [events, setEvents] = useState([]); const [phase, setPhase] = useState(''); const [progress, setProgress] = useState(null);
   const [shownPrompts, setShownPrompts] = useState({}); const [mdFile, setMdFile] = useState(null); const [code, setCode] = useState(null);
   const openScene = (p) => api.scene(project.id, p.match(SCENE)[1]).then((r) => setCode({ title: p, text: `\`\`\`tsx\n${r.code || ''}\n\`\`\`` })).catch((x) => toast('Could not open the scene', x.message, 'error'));
+  const feed = useRef(); const stick = useRef(true); // stick to the bottom like a terminal, unless the user scrolled up to read
   useEffect(() => {
-    setEvents([]); setPhase(''); setProgress(null);
-    const refresh = () => runsApi.get(project.id, runId).then(setMeta);
-    refresh();
-    return followRun(project.id, runId, (e) => {
-      if (e.type === 'phase') setPhase(e.phase); else if (e.type === 'progress') setProgress(e); else if (e.type === 'end') { setPhase(''); refresh(); }
-      setEvents((x) => [...x, e]);
-    }, refresh);
+    // A new run starts clean: no header, feed, bar or scroll position of the previous one, and a late reply for it is ignored (alive).
+    setMeta(null); setMetaErr(false); setEvents([]); setPhase(''); setProgress(null); stick.current = true;
+    let alive = true; let after = -1; let stop = null; let retry = null; let metaRetry = null;
+    // backend unreachable: keep what is shown; with nothing shown yet, say so and try again every few seconds
+    const refresh = () => runsApi.get(project.id, runId).then((m) => { if (alive) { setMeta(m); setMetaErr(false); } return m; }).catch(() => { if (alive) { setMetaErr(true); clearTimeout(metaRetry); metaRetry = setTimeout(refresh, 3000); } return null; });
+    // The stream ends when the run ends, but also when the connection drops (backend restart, proxy reset, sleep): then follow it
+    // again from the last event seen, until the run is no longer running.
+    const connect = () => { stop = followRun(project.id, runId, (e) => {
+      if (!alive) return; if (Number.isFinite(e.seq)) after = Math.max(after, e.seq);
+      if (e.type === 'phase') setPhase(e.phase); else if (e.type === 'progress') { setProgress(e); return; } else if (e.type === 'end') { setPhase(''); refresh(); }
+      setEvents((x) => [...x, e]); // progress events are never drawn in the feed: they only move the bar
+    }, () => { if (!alive) return; refresh().then((m) => { if (alive && (!m || m.status === 'running')) retry = setTimeout(connect, 2000); }); }, after); };
+    refresh(); connect();
+    return () => { alive = false; stop?.(); clearTimeout(retry); clearTimeout(metaRetry); };
   }, [runId]);
-  // Stick to the bottom like a terminal, unless the user scrolled up to read.
-  const feed = useRef(); const stick = useRef(true);
   useEffect(() => { const f = feed.current; if (f && stick.current) f.scrollTop = f.scrollHeight; }, [events.length]);
   const root = useRef(); const [maxed, setMaxed] = useState(false); const [dragging, setDragging] = useState(false);
   // VS Code-style resize: drag the top edge. Height is clamped to the canvas area and remembered by the parent.
@@ -41,7 +47,7 @@ export default function RunDrawer({ project, runId, onHide, height, setHeight })
   const results = Object.fromEntries(events.filter((e) => e.type === 'tool_result').map((e) => [e.id, e]));
   const final = events.findLast((e) => e.final)?.text;
   const nodeTitle = project.nodes.find((n) => n.id === meta?.node)?.data.title || meta?.node || '';
-  const title = !meta ? 'Loading…' : meta.kind === 'agent' ? `${meta.agent} · ${nodeTitle}` : meta.kind === 'export' ? 'Export' : meta.kind === 'webhook' ? 'Send to webhook' : meta.kind === 'render' ? (meta.node ? `Preview · ${nodeTitle}` : 'Render video') : meta.kind === 'pipeline' ? (meta.node ? `Node pipeline · ${nodeTitle}` : 'Generate video') : meta.label || meta.kind;
+  const title = !meta ? (metaErr ? 'Run details unavailable (backend unreachable), retrying…' : 'Loading…') : meta.kind === 'agent' ? `${meta.agent} · ${nodeTitle}` : meta.kind === 'export' ? 'Export' : meta.kind === 'webhook' ? 'Send to webhook' : meta.kind === 'render' ? (meta.node ? `Preview · ${nodeTitle}` : 'Render video') : meta.kind === 'pipeline' ? (meta.node ? `Node pipeline · ${nodeTitle}` : meta.label || 'Generate video') : meta.label || meta.kind;
 
   return (<div className="drawer" ref={root} style={maxed ? { height: 'calc(100% - 60px)' } : { height }} data-anim={dragging ? undefined : ''}>
     <div className="drawer-grip" onPointerDown={startDrag} onDoubleClick={() => setMaxed(!maxed)} title="Drag to resize · double-click to maximize" />
@@ -53,7 +59,7 @@ export default function RunDrawer({ project, runId, onHide, height, setHeight })
       <button className="ghost" onClick={() => setMaxed(!maxed)} title="Maximize / restore">{maxed ? '▾' : '▴'}</button>
       <button className="ghost" onClick={onHide} title="Hide terminal (Ctrl+`)">—</button>
     </div>
-    {progress && <div className="prog"><div style={{ width: `${progress.value * 100}%` }} /><span>{progress.label}</span></div>}
+    {running && progress && <div className="prog"><div style={{ width: `${progress.value * 100}%` }} /><span>{progress.label}</span></div>}
     <div className="drawer-body">
       <div className="feed" ref={feed} onScroll={(e) => { const f = e.currentTarget; stick.current = f.scrollHeight - f.scrollTop - f.clientHeight < 60; }}>
         {events.map((e) => {

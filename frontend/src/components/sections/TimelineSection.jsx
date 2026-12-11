@@ -82,8 +82,8 @@ export default function TimelineSection({ project, node, update }) {
   };
 
   return (<>
-    <label>Animation engine<select value={['manim', 'three'].includes(d.engine) ? d.engine : 'remotion'} onChange={(e) => { const v = e.target.value; update({ engine: v === 'remotion' ? undefined : v, ...(!d.title || ['Video Node', 'Manim Node', 'ThreeD Video Node'].includes(d.title) ? { title: v === 'three' ? 'ThreeD Video Node' : v === 'manim' ? 'Manim Node' : 'Video Node' } : {}) }); }}>
-      <option value="remotion">Remotion (React scene over the video)</option><option value="manim">Manim (Python animation, replaces the picture)</option><option value="three">ThreeD (real-time 3D scene, replaces the picture)</option></select></label>
+    <label>Animation engine<select value={['manim', 'three', 'hyperframes'].includes(d.engine) ? d.engine : 'remotion'} onChange={(e) => { const v = e.target.value; update({ engine: v === 'remotion' ? undefined : v, ...(!d.title || ['Video Node', 'Manim Node', 'ThreeD Video Node', 'Hyperframe Video Node'].includes(d.title) ? { title: v === 'three' ? 'ThreeD Video Node' : v === 'manim' ? 'Manim Node' : v === 'hyperframes' ? 'Hyperframe Video Node' : 'Video Node' } : {}) }); }}>
+      <option value="remotion">Remotion (React scene over the video)</option><option value="manim">Manim (Python animation, replaces the picture)</option><option value="three">ThreeD (real-time 3D scene, replaces the picture)</option><option value="hyperframes">HyperFrames (HTML / GSAP composition over the video)</option></select></label>
     <label>Title
       <input value={d.title ?? ''} placeholder="Video Node" onChange={(e) => update({ title: e.target.value })} />
     </label>

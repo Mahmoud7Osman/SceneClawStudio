@@ -31,10 +31,10 @@ export default function VideoPanel({ project, runs, openRun, openRunId, selectNo
   const problems = validateChain(project.nodes, project.edges); const warns = attachmentWarnings(project.nodes, project.edges);
   const needsGen = (n) => needsGeneration(project.nodes, project.edges, n);
   const videoCount = ordered.filter((n) => n.type !== 'transition').length;
-  const pipe = runs.find((r) => r.kind === 'pipeline' && !r.node);
+  const pipe = runs.find((r) => r.kind === 'pipeline' && !r.node && !r.parent); // a whole-video change's own pipeline (it has a parent) is not a Generate Preview
   const isFinal = (r) => (r.kind === 'render' && r.scope !== 'node') || r.kind === 'export';
   const full = runs.find(isFinal);
-  const busy = runs.some((r) => r.kind === 'pipeline' && !r.node && r.status === 'running');
+  const busy = runs.some((r) => r.kind === 'pipeline' && !r.node && !r.parent && r.status === 'running');
   const models = () => Object.fromEntries(agents.map((a) => [a.id, lsRead(`sf.model.${a.id}`) || a.defaultModel]));
   const go = async (skipUnchanged) => {
     setErr('');

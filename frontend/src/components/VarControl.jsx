@@ -1,16 +1,18 @@
 import React, { useEffect, useState } from 'react';
+import { useFilesVersion } from '../lib/hooks.js';
 
 // The values a locked Choice / any File variable may take (served live by the backend: voices, models, files that exist now…)
 // `lockKey` = the input the Variable is locked to ON THE CANVAS (e.g. choice:models:webcontext): sent along, because a wire just drawn
 // is not saved yet, and the server would otherwise answer from the saved project (not locked, no choices) and never be asked again.
 export function useVarChoices(pid, id, sig, need, lockKey = '') {
-  const [r, setR] = useState(null);
+  const [r, setR] = useState(null); const files = useFilesVersion(); const filesV = need ? files : 0;
   useEffect(() => {
     if (!need || !pid) { setR(null); return undefined; }
     let alive = true;
-    fetch(`/api/projects/${encodeURIComponent(pid)}/variables/${encodeURIComponent(id)}/choices${lockKey.startsWith('choice:') ? `?source=${encodeURIComponent(lockKey.slice(7))}` : ''}`).then((x) => x.json()).then((x) => alive && setR(x)).catch(() => alive && setR({ values: null }));
+    const src = lockKey.startsWith('choice:') ? lockKey.slice(7) : lockKey.startsWith('file:') ? lockKey : '';
+    fetch(`/api/projects/${encodeURIComponent(pid)}/variables/${encodeURIComponent(id)}/choices${src ? `?source=${encodeURIComponent(src)}` : ''}`).then((x) => x.json()).then((x) => alive && setR(x)).catch(() => alive && setR({ values: null }));
     return () => { alive = false; };
-  }, [pid, id, sig, need]);
+  }, [pid, id, sig, need, filesV]); // filesV: a file uploaded, renamed or deleted since shows up in a File Variable's list
   return r;
 }
 

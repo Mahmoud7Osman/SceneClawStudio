@@ -42,7 +42,7 @@ export const TOOL_OPTIONS = {
     { key: 'tone', label: 'Tone / emotion', kind: 'enum', source: 'tones', field: 'instruct', hint: 'A Saved Speech Instruction ("neutral" = none). Only used with Qwen CustomVoice voices' },
     { key: 'mediaName', label: 'Media name', kind: 'text', field: 'mediaName', hint: 'Name of the generated audio in Files → Media' },
   ],
-  transcribe: [{ key: 'words', label: 'Word-level transcript', kind: 'boolean', field: 'words', hint: 'Also generate the exact word-level transcript (.words.srt)' }],
+  transcribe: [{ key: 'words', label: 'Word-level transcript', kind: 'boolean', field: 'words', hint: 'Generate only the exact word-level transcript (.words.srt) instead of the normal .srt' }],
   research: [MODEL('research'), EFFORT],
   autocut: [MODEL('autocut'), EFFORT],
   webcontext: [{ key: 'url', label: 'Link', kind: 'text', field: 'url', hint: 'The web page to read' }, MODEL('webcontext'), EFFORT],

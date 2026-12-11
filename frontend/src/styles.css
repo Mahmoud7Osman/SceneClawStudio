@@ -1057,6 +1057,8 @@ aside button.add svg { flex: none; }
 /* ThreeD Video Node */
 .video-node.three { border-top-color:#7a5cff; }
 .video-node.three .node-kind { color:#7a5cff; }
+.video-node.hyperframes { border-top-color:#1fb58f; }
+.video-node.hyperframes .node-kind { color:#1fb58f; }
 .ph-thumb img { width:100%; height:100%; object-fit:cover; display:block; }
 
 /* Preview Screen node: a small TV */

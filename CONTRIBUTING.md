@@ -10,7 +10,7 @@ SceneClaw Studio's promise is that your files stay yours. Today the agents run t
 
 - **Support for open-weights models** (Qwen, Llama, DeepSeek, Mistral, Gemma and others), run locally with tools such as Ollama, llama.cpp, vLLM or LM Studio.
 - **Support for other model providers** through a clean provider layer, so agents are not tied to one vendor. A provider should be a small, self-contained addition (see the extension points in the [README](README.md)), not a rewrite of the agent runner.
-- **Local replacements for remote services**: speech, transcription (already local with Parakeet), image and 3D asset sources, research.
+- **Local replacements for remote services**: speech, transcription (already local with Cohere Transcribe 2 Nano), image and 3D asset sources, research.
 - **Honest handling of weaker models**: smaller models make more mistakes. Better prompts, stricter output checks, automatic repair rounds and clear error messages are all welcome.
 
 If your change adds a provider or a local model, say which models you tried, on what hardware, and how the results compared. "It runs" is not enough: show it building a real scene.

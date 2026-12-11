@@ -45,18 +45,21 @@ export default async function pipeline({ projectId, params, emit, child, signal 
   let totalW = 0; let doneW = 0; let best = 0; const running = new Map(); // key -> { w, frac, label }
   const planned = new Set();
   const addTask = (key, w) => { if (!planned.has(key)) { planned.add(key); totalW += w; } };
+  let sentAt = 0; let sentV = -1; let sentL = ''; // throttled: every child's progress (heartbeats, render frames) lands here
   const report = (fallbackLabel) => {
     const live = [...running.values()]; const sum = live.reduce((x, r) => x + r.w * r.frac, 0);
     best = Math.max(best, Math.min(0.99, (doneW + sum) / Math.max(1, totalW)));
     const top = live.sort((a, b) => b.frac - a.frac)[0];
-    emit({ type: 'progress', value: best, label: top ? `${top.label}${live.length > 1 ? ` (+${live.length - 1} more running)` : ''}` : fallbackLabel });
+    const label = top ? `${top.label}${live.length > 1 ? ` (+${live.length - 1} more running)` : ''}` : fallbackLabel; const now = Date.now();
+    if (best - sentV < 0.005 && now - sentAt < 1000 && (label === sentL || now - sentAt < 400)) return;
+    sentV = best; sentAt = now; sentL = label; emit({ type: 'progress', value: best, label });
   };
   const tick = report;
 
   const stale = (node, agent) => {
     if (!params.skipUnchanged || rerun.has(node.id)) return true;
     const last = listRuns(projectId, { node: node.id, agent: agent.id, status: 'done' })[0];
-    const sceneOk = !agent.producesScene || fs.existsSync(path.join(projectDir(projectId), agent.engine === 'manim' ? 'manim' : 'src/scenes', `${node.id}.${agent.engine === 'manim' ? 'py' : 'tsx'}`));
+    const sceneOk = !agent.producesScene || fs.existsSync(path.join(projectDir(projectId), agent.engine === 'manim' ? 'manim' : agent.engine === 'hyperframes' ? 'hyperframes' : 'src/scenes', `${node.id}.${agent.engine === 'manim' ? 'py' : agent.engine === 'hyperframes' ? 'html' : 'tsx'}`));
     return !(last && last.inputHash === nodeHash(project, node) && sceneOk && !inputsChangedSince(project, node, last.startedAt));
   };
 

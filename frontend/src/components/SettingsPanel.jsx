@@ -195,7 +195,7 @@ export function HardwareSettings({ project, updateSettings }) {
       <div className="hw-compat">
         <div className="hw-compat-t"><span>Compatibility folder</span><button className="mini" disabled={prep || !nv} onClick={prepare}>{prep ? 'Preparing…' : compat?.prepared ? '↻ Rebuild' : 'Prepare now'}</button></div>
         <code className="hw-path">{compat?.dir || '…/nvenv_compatibility'}</code>
-        {compat?.ready && <div className="fhelp">Ready · {compat.ffmpegVersion?.replace(/ Copyright.*/, '')} copied from the system · zscale OK · NVENC test OK{compat.stale ? ' · the system ffmpeg changed since: it is rebuilt before the next NVENC render' : ''}</div>}
+        {compat?.ready && <div className="fhelp">Ready · {compat.ffmpegVersion?.replace(/ Copyright.*/, '')} copied from the system · zscale OK · libfdk_aac OK · NVENC test OK{compat.stale ? ' · it is re-checked before the next NVENC render (the system ffmpeg changed, or it was prepared by an older version)' : ''}</div>}
         {compat?.prepared && !compat.ready && <div className="err">Not usable: {compat.error || 'verification failed'}</div>}
         {!compat?.prepared && <div className="fhelp">Not built yet. It is built (about a second, 23 MB) automatically before the first NVENC render, or press Prepare now. It holds Remotion's compositor and a <b>copy</b> of the system ffmpeg/ffprobe, so Remotion never touches /usr/bin.</div>}
         {cerr && <div className="err">{cerr}</div>}

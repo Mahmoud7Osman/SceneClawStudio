@@ -213,14 +213,15 @@ function importClips(work, projectIds) {
   for (const d of fs.readdirSync(src, { withFileTypes: true })) {
     const old = d.name; if (!d.isDirectory() || old === '.' || old === '..') continue;
     const from = path.join(src, old); const meta = readJson(path.join(from, 'clip.json')); if (!meta) continue;
-    const scene = (dir) => { try { return fs.readFileSync(path.join(dir, 'scene.tsx'), 'utf8'); } catch { return null; } };
+    const sceneName = meta.engine === 'hyperframes' ? 'scene.html' : 'scene.tsx'; // a Hyperframe clip keeps its composition
+    const scene = (dir) => { try { return fs.readFileSync(path.join(dir, sceneName), 'utf8'); } catch { return null; } };
     const here = path.join(clipsDir(), old);
     if (fs.existsSync(path.join(here, 'clip.json')) && scene(here) === scene(from)) { kept.push(meta.name || old); continue; } // the same clip: reuse it
     let id = old;
     if (fs.existsSync(here)) { const base = old.replace(/-[0-9a-f]{4}$/, ''); do id = `${base}-${crypto.randomBytes(2).toString('hex')}`; while (fs.existsSync(path.join(clipsDir(), id))); renames.set(old, id); }
     const to = path.join(clipsDir(), id); ensureDir(clipsDir()); fs.renameSync(from, to);
     if (id !== old) {
-      const sc = scene(to); if (sc != null) fs.writeFileSync(path.join(to, 'scene.tsx'), sc.split(`global/clips/${old}/`).join(`global/clips/${id}/`));
+      const sc = scene(to); if (sc != null) fs.writeFileSync(path.join(to, sceneName), sc.split(`global/clips/${old}/`).join(`global/clips/${id}/`));
       writeJson(path.join(to, 'clip.json'), { ...meta, id });
     }
     added.push(meta.name || id);
@@ -229,7 +230,7 @@ function importClips(work, projectIds) {
     const dir = path.join(config.home, pid); const fix = (txt) => { for (const [o, n] of renames) txt = txt.split(`global/clips/${o}/`).join(`global/clips/${n}/`); return txt; };
     const pj = readJson(path.join(dir, 'project.json'));
     if (pj) writeJson(path.join(dir, 'project.json'), JSON.parse(fix(JSON.stringify({ ...pj, nodes: pj.nodes.map((n) => (renames.has(n.data?.clipId) ? { ...n, data: { ...n.data, clipId: renames.get(n.data.clipId) } } : n)) }))));
-    for (const sub of ['src/scenes', 'manim']) { const sd = path.join(dir, sub); if (fs.existsSync(sd)) for (const f of fs.readdirSync(sd)) { const a = path.join(sd, f); if (fs.statSync(a).isFile()) { const t = fs.readFileSync(a, 'utf8'); const u = fix(t); if (u !== t) fs.writeFileSync(a, u); } } }
+    for (const sub of ['src/scenes', 'manim', 'hyperframes']) { const sd = path.join(dir, sub); if (fs.existsSync(sd)) for (const f of fs.readdirSync(sd)) { const a = path.join(sd, f); if (fs.statSync(a).isFile()) { const t = fs.readFileSync(a, 'utf8'); const u = fix(t); if (u !== t) fs.writeFileSync(a, u); } } }
   }
   return { added, kept };
 }

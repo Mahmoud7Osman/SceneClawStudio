@@ -27,10 +27,11 @@ const ITEMS = [
   { s: 'timeline', type: 'video', icon: 'play', label: 'Video node', hint: 'A part of a video or audio file', kw: 'video audio media clip footage scene source mp3 wav' },
   { s: 'timeline', type: 'manim', icon: '∑', label: 'Manim node', hint: 'A video node animated with Manim (Python): same sub-nodes as a Video node', kw: 'manim animation math python 3blue1brown diagram algorithm explainer' },
   { s: 'timeline', type: 'three', icon: 'cube', label: 'ThreeD Video Node', hint: 'A video node whose picture is a real-time 3D scene (react-three-fiber, GLB models): same sub-nodes as a Video node', kw: '3d three d threed video node three.js r3f glb model scene camera webgl blender poly haven' },
+  { s: 'timeline', type: 'hyperframes', icon: 'globe', label: 'Hyperframe Video Node', hint: 'A video node whose overlay is a HyperFrames composition (HTML, CSS, GSAP), written by the Hyperframe Agent: same sub-nodes as a Video node', kw: 'hyperframe hyperframes html css gsap motion graphics kinetic typography web overlay heygen video node' },
   { s: 'timeline', type: 'transition', icon: 'swap', label: 'Transition node', hint: 'Between two video nodes', kw: 'transition fade slide wipe flip cut' },
   { s: 'toolbox', type: 'scriptwriter', icon: 'pen', label: 'Script Writer Agent', hint: 'Prompt and Context in → narration script out (a Variable)', kw: 'script writer narration narrator write text claude voiceover' },
   { s: 'toolbox', type: 'voicebox', icon: 'volume', label: 'VoiceBox', hint: 'Script in → speech → Media node', kw: 'voice voicebox narration narrator speech tts audio script' },
-  { s: 'toolbox', type: 'transcribe', icon: 'transcript', label: 'Transcribe', hint: 'Media in → Transcript node out', kw: 'transcribe transcript parakeet speech to text subtitles' },
+  { s: 'toolbox', type: 'transcribe', icon: 'transcript', label: 'Transcribe', hint: 'Media in → Transcript node out', kw: 'transcribe transcript cohere transcribe 2 speech to text subtitles words' },
   { s: 'toolbox', type: 'research', icon: 'search', label: 'Research Agent', hint: 'Prompt and links in → Context node out', kw: 'research web search links facts notes' },
   { s: 'toolbox', type: 'webcontext', icon: 'globe', label: 'Web Context Agent', hint: 'Link (+ prompt) in → notes from the page, as a Context node', kw: 'web context browser website page link read scrape info facts notes' },
   { s: 'toolbox', type: 'pptx', icon: 'chart', label: 'Presentation Parser → Video Nodes', hint: '.pptx in → a chain of Video nodes (slide picture + notes), beside the timeline', kw: 'presentation parser video nodes powerpoint pptx ppt slides deck presentation keynote notes' },
@@ -123,7 +124,7 @@ export default function AddMenu({ onAdd, onAnnotate, selectedLabel, nodes = [], 
   // drag a row onto the canvas: the drawer fades out of the way, the drop is handled by the canvas (App.jsx)
   const dragProps = (t) => (t.s === 'annotation' ? {} : { draggable: true,
     onDragStart: (e) => { e.dataTransfer.setData(NODE_DRAG, t.type || t.label); e.dataTransfer.effectAllowed = 'copy'; setDrag({ run: (at) => (t.pick ? t.pick(at) : onAdd(t.type, at)) }); setTimeout(() => setDragging(true), 0); },
-    onDragEnd: () => { setDrag(null); setDragging(false); close(); } });
+    onDragEnd: (e) => { setDrag(null); setDragging(false); if (e.dataTransfer?.dropEffect !== 'none') close(); } }); // a cancelled drag (Esc, or dropped outside the canvas) keeps the drawer open
   const row = (t, i) => (<button key={t.type || t.label} {...dragProps(t)} title={t.s === 'annotation' ? undefined : 'Click to add, or drag onto the canvas'} className={`am-item ${i === active ? 'active' : ''}`} style={{ '--c': color(t.s) }} role="menuitem" onMouseEnter={() => setActive(i)} onClick={() => run(list[i])}>
     <span className="am-ico"><Icon name={t.icon} size={16} /></span><span className="am-txt"><b>{t.label}</b><small>{t.hint}</small></span></button>);
   const groups = [...new Set(globals.map((x) => x.group))];

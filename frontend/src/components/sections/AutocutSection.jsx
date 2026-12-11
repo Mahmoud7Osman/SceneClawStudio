@@ -34,7 +34,7 @@ export default function AutocutSection({ project, node, update, runs, startRun, 
     <div className="small">{media ? <><Icon name="media" /> {media}</> : <span className="muted">No Media node attached</span>} · {transcript ? <><Icon name="transcript" /> {transcript}</> : <span className="muted">No Transcript node attached</span>}</div>
     {media && (!transcript || wordsOk === false) && <>
       <div className="muted small">{transcript ? 'That transcript is not word-level (a normal subtitle file cannot be cut word by word).' : 'No transcript yet.'} Create a word-level one from the media; it appears as a new Transcript node to connect here.</div>
-      <button className="wide" disabled={busy} onClick={() => run({ kind: 'tool', tool: 'parakeet-words', file: `videos/${media}`, saveAs: `${media.replace(/\.[^.]+$/, '')}.words.srt` })}>{rWords?.status === 'running' ? 'Transcribing…' : <><Icon name="transcript" /> Create word-level transcript</>}</button>
+      <button className="wide" disabled={busy} onClick={() => run({ kind: 'tool', tool: 'transcribe-words', file: `videos/${media}`, saveAs: `${media.replace(/\.[^.]+$/, '')}.words.srt` })}>{rWords?.status === 'running' ? 'Transcribing…' : <><Icon name="transcript" /> Create word-level transcript</>}</button>
     </>}
     <div className="row">
       <select value={model} onChange={(e) => update({ model: e.target.value })}>{models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</select>

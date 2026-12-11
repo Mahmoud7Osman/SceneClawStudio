@@ -1,5 +1,6 @@
 import express from 'express';
 import { getProject } from '../lib/storage.js';
+import { overlaySlice } from '../lib/graph.js';
 import { INPUT_FORMATS, TOOL_OPTIONS } from '../lib/formats.js';
 import { buildDoc, tokenFor, logOf, receive, webhookConfig, DEFAULTS, baseUrl, directUrl, startListener, restartListener } from '../lib/webhookin.js';
 import { engineState } from '../lib/engine.js';
@@ -27,10 +28,8 @@ export default function webhookin() {
   }));
   r.get('/projects/:id/webhook-in/:node', wrap(async (q, res) => { const { p, n } = node(q); const url = `${baseUrl()}/hooks/${p.id}/${n.id}`; const token = tokenFor(p.id, n.id); res.json({ doc: await buildDoc(p, n, url, token), log: logOf(p.id, n.id), base: baseUrl(), config: webhookConfig() }); }));
   // the doc for the editor's CURRENT state (unsaved edits included): the panel sends this node + the nodes/edges it is wired with
-  r.post('/projects/:id/webhook-in/:node/doc', express.json({ limit: '2mb' }), wrap(async (q, res) => {
-    const { p, n } = node(q); const b = q.body || {}; const byId = new Map(p.nodes.map((x) => [x.id, x]));
-    for (const x of b.nodes || []) if (x?.id && x.type) byId.set(x.id, { ...(byId.get(x.id) || {}), id: x.id, type: x.type, data: x.data ?? byId.get(x.id)?.data });
-    const live = { ...p, nodes: [...byId.values()], edges: Array.isArray(b.edges) ? b.edges : p.edges }; const ln = live.nodes.find((x) => x.id === n.id);
+  r.post('/projects/:id/webhook-in/:node/doc', express.json({ limit: '10mb' }), wrap(async (q, res) => {
+    const { p, n } = node(q); const live = overlaySlice(p, q.body || {}); const ln = live.nodes.find((x) => x.id === n.id);
     const url = `${baseUrl()}/hooks/${p.id}/${n.id}`; res.json({ doc: await buildDoc(live, ln, url, tokenFor(p.id, n.id)) });
   }));
   r.post('/projects/:id/webhook-in/:node/token', wrap((q, res) => { const { p, n } = node(q); tokenFor(p.id, n.id, true); res.json({ ok: true }); }));

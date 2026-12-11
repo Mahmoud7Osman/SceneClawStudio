@@ -1,3 +1,4 @@
+import { liveSlice } from '../../lib/graph.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { toast } from '../../lib/notify.jsx';
@@ -15,10 +16,8 @@ export default function McpServerSection({ project, node, update, selectNode }) 
   const d = node.data; const on = d.enabled !== false;
   const [tab, setTab] = useState('connect'); const [doc, setDoc] = useState(null); const [log, setLog] = useState([]); const [err, setErr] = useState(''); const [show, setShow] = useState(false); const [cfg, setCfg] = useState(null);
   // the doc is built by the server from the editor's CURRENT nodes (unsaved edits included)
-  const payload = useMemo(() => {
-    const ids = new Set(project.edges.filter((e) => e.target === node.id && !e.sourceHandle).map((e) => e.source));
-    return { nodes: [{ id: node.id, type: node.type, position: node.position, data: { title: d.title, enabled: d.enabled, instructions: d.instructions } }, ...project.nodes.filter((n) => ids.has(n.id)).map((n) => ({ id: n.id, type: n.type, position: n.position, data: n.data }))], edges: project.edges.filter((e) => e.target === node.id) };
-  }, [project.nodes, project.edges, node.id, node.type, node.position, d.title, d.enabled, d.instructions]);
+  // the server node, its tool nodes and everything their parameters are wired to (Variables and what they feed): see liveSlice
+  const payload = useMemo(() => liveSlice(project.nodes, project.edges, node.id), [project.nodes, project.edges, node.id]);
   const sig = JSON.stringify(payload);
   const load = () => api.mcpDoc(project.id, node.id, payload).then((r) => { if (r.error) throw new Error(r.error); setDoc(r.doc); setLog(r.log || []); setErr(''); }).catch((e) => setErr(e.message));
   useEffect(() => { const h = setTimeout(load, 300); return () => clearTimeout(h); }, [sig, project.id]); // eslint-disable-line react-hooks/exhaustive-deps

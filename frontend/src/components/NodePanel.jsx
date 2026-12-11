@@ -6,7 +6,7 @@ import { AgentsCtx } from './AgentCards.jsx';
 import { useAgents, storedEfforts } from '../lib/hooks.js';
 import { nodeKindLabel } from '../lib/registry.js';
 import Inspector from './Inspector.jsx';
-import { ATTACH_ICON, TOOL_ICON, agentsForNode, engineAgents, agentEngine, isAgentTool, isManim, isThree, isAttachment, isTool, nodeTitle, parentOf, PARENTS } from '../lib/graph.js';
+import { ATTACH_ICON, TOOL_ICON, agentsForNode, engineAgents, agentEngine, isAgentTool, isManim, isThree, isHyperframe, isAttachment, isTool, nodeTitle, parentOf, PARENTS } from '../lib/graph.js';
 import LivePreview from './LivePreview.jsx';
 import VersionsSection from './VersionsSection.jsx';
 import { MdModal } from './Markdown.jsx';
@@ -92,6 +92,7 @@ export default function NodePanel({ project, node, update, runs, previews, openR
 
     {isManim(node) && <ManimNote />}
     {isThree(node) && <ThreeNote />}
+    {isHyperframe(node) && <div className="muted small">Hyperframe Video node. The Hyperframe Agent writes a HyperFrames composition (HTML, CSS and a GSAP timeline) that plays over the node's video, exactly where a Remotion scene would: picture position, sub-nodes, transitions, Auto Fix and renders work as for a Video node. Its version history keeps the composition.</div>}
 
     {!clip && <Feedback {...{ project, node, mine, start, openRun, agents: agentsForNode(agents, node) }} />}
     {!clip && <FrameFix {...{ node, mine, start, openRun, setMd, agents: agentsForNode(agents, node).filter((a) => a.producesScene) }} />}

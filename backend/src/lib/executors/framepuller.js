@@ -43,7 +43,7 @@ export default async function framePullerExecutor({ projectId, meta, params, emi
     if (hasPrompt(p, src.node) && !fs.existsSync(scene)) throw new Error(`“${src.from.data?.title || src.node}” has no generated preview yet: run Generate Preview first.`);
   }
   emit({ type: 'log', text: `Pulling the frame at ${percent}% of ${src.whole ? 'the whole video' : `“${src.from.data?.title || src.node}”`}…` });
-  const r = src.whole ? await renderVideoStill({ projectId, percent, runId: meta.id, signal }) : { path: await renderFrameStill({ projectId, node: src.node, percent, runId: meta.id, signal }) };
+  const r = src.whole ? await renderVideoStill({ projectId, percent, runId: meta.id, signal, emit }) : { path: await renderFrameStill({ projectId, node: src.node, percent, runId: meta.id, signal, emit }) };
   const dir = path.join(projectDir(projectId), 'videos'); ensureDir(dir);
   const name = `frame-${String(src.node || 'video').replace(/[^\w.-]+/g, '_')}-${String(percent).replace('.', '_')}pct-${Date.now().toString(36)}.png`;
   fs.copyFileSync(r.path, inDir(dir, name));

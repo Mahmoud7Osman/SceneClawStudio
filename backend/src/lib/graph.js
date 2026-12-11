@@ -67,7 +67,23 @@ export const chromaParams = (d = {}) => ({ keyColor: /^#[0-9a-f]{6}$/i.test(d.ke
 // The Media node a node takes its picture from (attached directly). -> { media }
 export function sourceMediaOf(p, nodeId) { return { media: attachmentsOf(p, nodeId).find((a) => a.type === 'media' && a.data?.file) || null }; }
 // The Chroma Key node that keys a Media node (its "filterFrom"), or null
-export const mediaFilterOf = (p, media) => (media?.data?.filterFrom ? p.nodes.find((n) => n.id === media.data.filterFrom && n.type === 'chromakey') || null : null);
+// A Media Splitter output (keyedVia = that splitter) is keyed only while the splitter's source Media is still keyed by the same Chroma Key:
+// detaching or switching the key on the source un-keys the outputs at once, without running the splitter again.
+// The editor's unsaved slice of the graph (frontend graph.js liveSlice) laid over the saved project: its nodes replace the saved ones, and
+// the saved edges BETWEEN those nodes are replaced by the slice's edges (an unsaved wire counts, a wire removed in the editor is gone).
+export function overlaySlice(p, slice) {
+  const nodes = Array.isArray(slice?.nodes) ? slice.nodes.filter((x) => x?.id && x.type) : []; if (!nodes.length) return p;
+  const byId = new Map(p.nodes.map((x) => [x.id, x])); const ids = new Set(nodes.map((x) => x.id));
+  for (const x of nodes) byId.set(x.id, { ...(byId.get(x.id) || {}), id: x.id, type: x.type, position: x.position || byId.get(x.id)?.position || { x: 0, y: 0 }, data: x.data ?? byId.get(x.id)?.data });
+  const edges = Array.isArray(slice.edges) ? [...p.edges.filter((e) => !(ids.has(e.source) && ids.has(e.target))), ...slice.edges.filter((e) => e?.source && e?.target)] : p.edges;
+  return { ...p, nodes: [...byId.values()], edges };
+}
+export const mediaFilterOf = (p, media) => {
+  const f = media?.data?.filterFrom ? p.nodes.find((n) => n.id === media.data.filterFrom && n.type === 'chromakey') || null : null;
+  const via = f && media.data.keyedVia && p.nodes.find((n) => n.id === media.data.keyedVia && n.type === 'mediasplit');
+  if (via) { const src = sourceMediaOf(p, via.id).media; if (src && src.data?.filterFrom !== f.id) return null; }
+  return f;
+};
 // Chroma Key (ToolBox node): the Media nodes attached to it, each with a Preview and a Render output port (handles ck-preview:<id> / ck-render:<id>).
 export const CK_PREVIEW = 'ck-preview:'; export const CK_RENDER = 'ck-render:';
 export const chromaMedia = (p, toolId) => attachmentsOf(p, toolId).filter((a) => a.type === 'media' && a.data?.file);

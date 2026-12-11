@@ -1,8 +1,9 @@
 // Which animation engine a node uses, and which scene-writing agent may work on it.
 //   Remotion (default): a video node with a transparent React overlay.   Manim: data.engine 'manim'.   ThreeD: data.engine 'three'.
+//   Hyperframe: data.engine 'hyperframes' — a Video node whose overlay is a HyperFrames composition (HTML + GSAP, see lib/hyperframes).
 // Isolation rule: a scene-writing agent works ONLY on nodes of its own engine (the Remotion agent never touches a Manim or ThreeD node and vice versa).
 // Agents that do not write scenes (planners, narrators…) work on any node.
-export const SCENE_ENGINES = ['manim', 'three'];
+export const SCENE_ENGINES = ['manim', 'three', 'hyperframes'];
 export const nodeEngine = (n) => (SCENE_ENGINES.includes(n?.data?.engine) ? n.data.engine : 'remotion');
 export const agentEngine = (a) => (SCENE_ENGINES.includes(a?.engine) ? a.engine : 'remotion');
 export const isThreeNode = (n) => nodeEngine(n) === 'three';
@@ -12,6 +13,8 @@ export const agentFitsNode = (a, n) => !a?.producesScene || agentEngine(a) === n
 export const engineWorker = (agents, engine) => { const fit = agents.filter((a) => a.enabled !== false && a.producesScene && agentEngine(a) === engine); return fit.find((a) => a.builtIn) || fit[0]; };
 export const nodeWorker = (agents, node) => engineWorker(agents, nodeEngine(node));
 export const projectHasThree = (project) => (project?.nodes || []).some(isThreeNode);
+export const isHfNode = (n) => nodeEngine(n) === 'hyperframes';
+export const projectHasHf = (project) => (project?.nodes || []).some(isHfNode);
 
 // Does any scene of this project use WebGL (react-three-fiber / @remotion/three)? Then Chromium needs a WebGL backend (--gl).
 import fs from 'node:fs';

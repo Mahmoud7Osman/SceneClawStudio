@@ -30,6 +30,18 @@
 
 ---
 
+## Contents
+
+| Get started | Run it | Learn more |
+|---|---|---|
+| [SceneClaw Studio](#sceneclaw-studio) | [Managing the container](#managing-the-container) | [Why SceneClaw](#why-sceneclaw-over-manual-editors) |
+| [Quick start (Docker)](#quick-start-docker) | [Updating](#updating) | [Security](#security) |
+| [Choose your `docker run`](#choose-your-docker-run) | [GPU setup (NVIDIA)](#gpu-setup-nvidia) | [Contribution](#contribution) |
+| [Settings (`.env`)](#settings-env) | [Build the image yourself](#build-the-image-yourself) | [Support the project](#support-the-project) |
+| [Troubleshooting](#troubleshooting) | [Run from source (no Docker)](#run-from-source-no-docker) | [License](#license) |
+
+---
+
 ## SceneClaw Studio
 
 SceneClaw Studio is an app for making videos by connecting nodes on a canvas. You put your video or audio on a timeline, describe what you want in plain words, and AI agents design and write animated scenes that you can preview instantly in your browser. When you are happy, you render the whole thing to an MP4.
@@ -73,168 +85,444 @@ You can extend SceneClaw Studio without changing existing code:
 
 ---
 
-## Installation
+## Quick start (Docker)
 
-### Docker (recommended)
+One container holds everything: the backend, the editor, Remotion and HyperFrames with their headless Chrome, ffmpeg, the Claude Code CLI, transcription (GPU or CPU), Manim and Blender. You only need [Docker](https://docs.docker.com/get-docker/). You do not need to clone this repository.
 
-One container holds everything: the backend, the production frontend, Remotion and HyperFrames with their headless Chrome, ffmpeg, the Claude Code CLI, transcription (GPU or CPU), Manim and Blender. You only need Docker. You do not need to clone this repository: the image is on Docker Hub.
-
-1. In any empty folder, create a file named `.env` with your settings. At minimum one Claude credential (`ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`); the full list of options is in [`.env.example`](.env.example). (Or skip the credential and log in once in step 4.)
-
-   ```bash
-   ANTHROPIC_API_KEY=sk-ant-...
-   ```
-
-2. Pull the image:
-
-   ```bash
-   docker pull mahmoud9osman/sceneclaw:latest
-   ```
-
-3. Run it, from the folder that holds `.env`:
-
-   ```bash
-   docker run -it --name sceneclaw --gpus all --env-file .env --add-host=host.docker.internal:host-gateway -p 127.0.0.1:9898:9898 -v sceneclaw-data:/data -v sceneclaw-glb:/glb-pack mahmoud9osman/sceneclaw:latest
-   ```
-
-4. The terminal now shows the SceneClaw banner and status, the same as `./start.sh`. Open **http://127.0.0.1:9898**. If you did not put a credential in `.env`, log in to Claude once, from a second terminal:
-
-   ```bash
-   docker exec -it sceneclaw claude login
-   ```
-
-What the command does: `-it` runs SceneClaw in this terminal, with colours, and shows the start-up banner and status. **Ctrl+C or closing the terminal stops it.** `--env-file .env` loads your settings; `--add-host` lets the container reach services on your computer, such as Voicebox; `-p 127.0.0.1:9898:9898` publishes the editor on port 9898 of this computer only; `--gpus all` gives it your NVIDIA GPU and needs the NVIDIA Container Toolkit (see Optional extras). Remove it if you have no NVIDIA GPU or no toolkit, for example on a Mac: otherwise Docker refuses to start the container with an error such as "failed to discover GPU vendor from CDI" or "could not select device driver"; the two `-v` volumes keep your data. The backend and frontend output is kept in the data volume (`/data/logs`); add `-e SCENECLAW_DEBUG=1` to also show it in the terminal. To run it in the background instead, replace `-it` with `-dt` (and add `--restart unless-stopped` to start it again after a reboot), then read the banner with `docker logs -f sceneclaw`.
-
-Projects, settings, agents, skill packs, Claude's login and the transcription model (downloaded the first time you transcribe, about 0.9 GB) live in the `sceneclaw-data` volume, and your GLB models (ThreeD nodes) in `sceneclaw-glb`, so they survive updates. Only publish port 9898: the backend (9899) can run Claude with edit rights and must not be exposed.
-
-> **Network exposure.** The command above publishes the editor on `127.0.0.1` only, so no other device can reach it. The editor has no login: whoever can use it can read your projects and run Claude and shell nodes. To use it from another device, publish the port on your network with `-p 0.0.0.0:9898:9898` **and** put `SCENECLAW_ALLOW_ALL_ORIGINS=1` in `.env` (without that setting the editor's API refuses other machines). Do that only on a network you trust. Note that other containers running on the same computer reach a published port the same way your own browser does, so they count as this computer: don't run containers you don't trust next to SceneClaw.
-
-### Managing the container
-
-After the first `docker run`, you never need to type that long command again for everyday use. Your projects live in the volumes, so none of the commands below touch them.
-
-**Stop it**
-
-- If it runs in your terminal (`-it`): press **Ctrl+C**, or close the terminal.
-- From any other terminal: `docker stop sceneclaw`. This is also how you stop a container that runs in the background.
-
-**Start it again.** The stopped container is kept, with all its settings, so just start it:
+**1. Pull the image**
 
 ```bash
-docker start -ai sceneclaw     # in this terminal: shows the banner, Ctrl+C stops it (same as the first run)
-docker start sceneclaw         # in the background instead
-docker logs -f sceneclaw       # (background) read the banner and follow the output, Ctrl+C leaves the logs and keeps SceneClaw running
+docker pull mahmoud9osman/sceneclaw:latest
 ```
 
-**Check on it**
+**2. (Optional) create a `.env` file** in an empty folder, with your Claude credential and any [other settings](#settings-env):
+
+```dotenv
+ANTHROPIC_API_KEY=sk-ant-...
+```
+
+No `.env`? That's fine: pick a command without `--env-file` below and log in to Claude once in step 4.
+
+**3. Run it** with the command that [matches your setup](#choose-your-docker-run). Most people with an NVIDIA GPU on Linux use:
 
 ```bash
-docker ps -a --filter name=sceneclaw    # is it running or stopped?
-docker restart sceneclaw                # stop and start it again (this interrupts running renders)
+docker run -it --name sceneclaw --gpus all --env-file .env --add-host=host.docker.internal:host-gateway -p 127.0.0.1:9898:9898 -v sceneclaw-data:/data -v sceneclaw-glb:/glb-pack mahmoud9osman/sceneclaw:latest
 ```
 
-Running the long `docker run` command a second time fails with "name already in use" while the old container still exists. Start it with `docker start` as above, or remove it as shown below.
+**4. Open the editor** at **http://127.0.0.1:9898**. If you skipped the credential, log in once from a second terminal:
 
-**Update to the latest version.** The settings in `.env`, the ports and the GPU flag are read when the container is *created*, so the same steps also apply after you change any of them. Your data stays in the volumes.
+```bash
+docker exec -it sceneclaw claude login
+```
 
-1. Pull the newest image:
+> [!TIP]
+> Your projects, settings, Claude login and the transcription model live in the `sceneclaw-data` volume, and your GLB models in `sceneclaw-glb`. They survive stopping, deleting and updating the container.
 
-   ```bash
-   docker pull mahmoud9osman/sceneclaw:latest
-   ```
+---
 
-2. Stop and delete the old container (the image you just pulled is not affected):
+## Choose your `docker run`
 
-   ```bash
-   docker stop sceneclaw
-   docker rm sceneclaw
-   ```
+Pick the one line that fits you and copy it. Each one works as it is; they only differ in a few flags ([what the flags do](#what-the-flags-do)). Run commands that use `--env-file .env` from the folder that holds `.env`.
 
-3. Create the container again from the new image, with the same `docker run` command as in step 3 of the installation, from the folder that holds `.env`. It uses `mahmoud9osman/sceneclaw:latest`, which now points at the version you pulled.
+> [!NOTE]
+> The commands are kept on one line on purpose, so they paste the same way into bash, zsh, PowerShell and the Windows Command Prompt.
 
-4. Optional: free the disk space of the old image with `docker image prune`. It only removes images that no container uses.
+| Your setup | Command |
+|---|---|
+| NVIDIA GPU, with `.env` | [A](#a-nvidia-gpu-with-env) |
+| NVIDIA GPU, no `.env` | [B](#b-nvidia-gpu-no-env) |
+| No NVIDIA GPU (Mac, AMD, Intel, or no toolkit), with `.env` | [C](#c-no-gpu-with-env) |
+| No NVIDIA GPU, no `.env` (the simplest) | [D](#d-no-gpu-no-env) |
+| Run in the background and start again after a reboot | [E](#e-background-service) |
+| Use the editor from other devices on your network | [F](#f-open-to-your-network) |
+| Also accept renders from other machines | [G](#g-remote-rendering-server) |
 
-Never add `-v` to `docker rm` and never run `docker volume rm`: that deletes your data (`sceneclaw-data` holds your projects, `sceneclaw-glb` your GLB models).
+#### A. NVIDIA GPU, with `.env`
 
-**Build the image yourself** instead of pulling it (from a clone of this repository): the first build downloads a few gigabytes, later rebuilds reuse Docker's cache. Then use `sceneclaw-studio` in place of `mahmoud9osman/sceneclaw:latest` in the run command.
+```bash
+docker run -it --name sceneclaw --gpus all --env-file .env --add-host=host.docker.internal:host-gateway -p 127.0.0.1:9898:9898 -v sceneclaw-data:/data -v sceneclaw-glb:/glb-pack mahmoud9osman/sceneclaw:latest
+```
+
+#### B. NVIDIA GPU, no `.env`
+
+Log in afterwards with `docker exec -it sceneclaw claude login`.
+
+```bash
+docker run -it --name sceneclaw --gpus all --add-host=host.docker.internal:host-gateway -p 127.0.0.1:9898:9898 -v sceneclaw-data:/data -v sceneclaw-glb:/glb-pack mahmoud9osman/sceneclaw:latest
+```
+
+#### C. No GPU, with `.env`
+
+For macOS, AMD or Intel graphics, or an NVIDIA machine without the [Container Toolkit](#gpu-setup-nvidia). Everything works on the CPU.
+
+```bash
+docker run -it --name sceneclaw --env-file .env --add-host=host.docker.internal:host-gateway -p 127.0.0.1:9898:9898 -v sceneclaw-data:/data -v sceneclaw-glb:/glb-pack mahmoud9osman/sceneclaw:latest
+```
+
+#### D. No GPU, no `.env`
+
+The simplest start. Log in afterwards with `docker exec -it sceneclaw claude login`.
+
+```bash
+docker run -it --name sceneclaw --add-host=host.docker.internal:host-gateway -p 127.0.0.1:9898:9898 -v sceneclaw-data:/data -v sceneclaw-glb:/glb-pack mahmoud9osman/sceneclaw:latest
+```
+
+#### E. Background service
+
+Runs without a terminal and starts again with Docker after a reboot. Shown with a GPU; remove `--gpus all` if you have none, or `--env-file .env` if you have no `.env`. Read its banner with `docker logs -f sceneclaw`.
+
+```bash
+docker run -dt --restart unless-stopped --name sceneclaw --gpus all --env-file .env --add-host=host.docker.internal:host-gateway -p 127.0.0.1:9898:9898 -v sceneclaw-data:/data -v sceneclaw-glb:/glb-pack mahmoud9osman/sceneclaw:latest
+```
+
+#### F. Open to your network
+
+> [!WARNING]
+> The editor has **no login**. Anyone who can reach the port can read your projects and run Claude and shell commands. Use this only on a network you trust, never on public Wi-Fi.
+
+```bash
+docker run -it --name sceneclaw --env-file .env -e SCENECLAW_ALLOW_ALL_ORIGINS=1 --add-host=host.docker.internal:host-gateway -p 0.0.0.0:9898:9898 -v sceneclaw-data:/data -v sceneclaw-glb:/glb-pack mahmoud9osman/sceneclaw:latest
+```
+
+Then open `http://<this-computer's-IP>:9898` on the other device. Add `--gpus all` if you have an NVIDIA GPU.
+
+#### G. Remote rendering server
+
+Lets another SceneClaw render on this machine (Settings → Remote rendering). It is protected by an access token and has no TLS: use it on a LAN or a VPN.
+
+```bash
+docker run -it --name sceneclaw --gpus all --env-file .env --add-host=host.docker.internal:host-gateway -p 127.0.0.1:9898:9898 -p 9988:9988 -v sceneclaw-data:/data -v sceneclaw-glb:/glb-pack mahmoud9osman/sceneclaw:latest
+```
+
+#### What the flags do
+
+| Flag | Meaning |
+|---|---|
+| `-it` | Runs in this terminal, with colours and the start-up banner. **Ctrl+C or closing the terminal stops it.** |
+| `-dt` | Runs in the background instead. |
+| `--restart unless-stopped` | Starts it again after a reboot, unless you stopped it yourself. |
+| `--name sceneclaw` | The name every command below uses. |
+| `--gpus all` | Gives the container your NVIDIA GPU. Needs the [NVIDIA Container Toolkit](#gpu-setup-nvidia); without it Docker refuses to start. |
+| `--env-file .env` | Loads your [settings](#settings-env). |
+| `--add-host=host.docker.internal:host-gateway` | Lets the container reach services on your computer, such as Voicebox. |
+| `-p 127.0.0.1:9898:9898` | Publishes the editor on this computer only. Publish only 9898: the internal API (9899) must never be exposed. |
+| `-v sceneclaw-data:/data` | Your projects, settings, Claude login and the transcription model. |
+| `-v sceneclaw-glb:/glb-pack` | Your GLB models (ThreeD nodes). |
+| `-e SCENECLAW_DEBUG=1` | Optional: also stream the backend and frontend output to the terminal (it is always kept in `/data/logs`). |
+
+> [!IMPORTANT]
+> Flags, ports and `.env` are read when the container is **created**. To change any of them, delete the container and run it again ([how](#updating)). Your data stays in the volumes.
+
+---
+
+## Managing the container
+
+Day to day you never type the long `docker run` again. None of these commands touch your projects.
+
+**Start it** (it remembers all its settings)
+
+```bash
+docker start -ai sceneclaw
+```
+
+Runs in this terminal with the banner; Ctrl+C stops it. To start it in the background instead:
+
+```bash
+docker start sceneclaw
+```
+
+**Stop it.** In its own terminal press **Ctrl+C**, or from any terminal:
+
+```bash
+docker stop sceneclaw
+```
+
+**Restart it** (interrupts running renders)
+
+```bash
+docker restart sceneclaw
+```
+
+**See its output** (Ctrl+C leaves the logs and keeps it running)
+
+```bash
+docker logs -f sceneclaw
+```
+
+**Is it running?**
+
+```bash
+docker ps -a --filter name=sceneclaw
+```
+
+**Log in to Claude** (once, if you have no credential in `.env`)
+
+```bash
+docker exec -it sceneclaw claude login
+```
+
+**Open a shell inside it**
+
+```bash
+docker exec -it sceneclaw bash
+```
+
+> [!NOTE]
+> Running `docker run` a second time fails with "name already in use" while the old container exists. Use `docker start` as above, or delete it first as in [Updating](#updating).
+
+---
+
+## Updating
+
+Updating replaces the container with a new one from the newest image. Your projects stay in the volumes. Use the same steps after changing `.env`, a port or the GPU flag.
+
+**1. Stop and delete the old container**
+
+```bash
+docker stop sceneclaw
+```
+
+```bash
+docker rm sceneclaw
+```
+
+**2. Get the newest image**
+
+```bash
+docker pull mahmoud9osman/sceneclaw:latest
+```
+
+If you [build the image yourself](#build-the-image-yourself), rebuild it instead, from your clone of the repository:
+
+```bash
+git pull
+```
 
 ```bash
 docker build -t sceneclaw-studio .
 ```
 
-**Optional extras**
+**3. Create the container again** with the same [`docker run`](#choose-your-docker-run) as before (with a self-built image, put `sceneclaw-studio` in place of `mahmoud9osman/sceneclaw:latest`).
 
-- **NVIDIA GPU.** Needs the NVIDIA driver and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/) on the host (Docker Desktop on Windows: with the WSL2 backend the GPU runs transcription (CUDA), but rendering stays on the CPU, because WSL2 offers no Vulkan to the container; macOS has no GPU in containers at all, so drop `--gpus all` there). Chromium then renders on the GPU through Vulkan, and NVENC encodes the node previews. In the image, the final MP4 is still encoded on the CPU: Remotion encodes its audio with `libfdk_aac`, which Debian's ffmpeg cannot include for licence reasons (Settings → Hardware shows this). Turn these on per project in the Render video dialog, Hardware acceleration. Without a GPU everything runs on the CPU, and a render whose GPU options fail is retried on the CPU automatically. Setup on Linux, once (see below).
-
-  **Setting up the GPU on Linux** (Windows: Docker Desktop does this itself, you only need the NVIDIA Windows driver; macOS: not possible):
-
-  1. Install the NVIDIA driver on the host and check it with `nvidia-smi`.
-  2. Install the NVIDIA Container Toolkit ([NVIDIA's guide](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) has every distribution):
-
-     ```bash
-     # Debian / Ubuntu
-     curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey | sudo gpg --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg
-     curl -s -L https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list \
-       | sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#g' \
-       | sudo tee /etc/apt/sources.list.d/nvidia-container-toolkit.list
-     sudo apt-get update && sudo apt-get install -y nvidia-container-toolkit
-
-     # Fedora / RHEL
-     curl -s -L https://nvidia.github.io/libnvidia-container/stable/rpm/nvidia-container-toolkit.repo | sudo tee /etc/yum.repos.d/nvidia-container-toolkit.repo
-     sudo dnf install -y nvidia-container-toolkit
-     ```
-
-  3. Register the NVIDIA runtime with Docker and restart Docker (this restarts your running containers). Without this step, Docker 29 answers `--gpus all` with a CDI error such as "AMD CDI spec not found":
-
-     ```bash
-     sudo nvidia-ctk runtime configure --runtime=docker
-     sudo systemctl restart docker
-     ```
-
-  4. Check it: `docker info | grep -i runtimes` lists `nvidia`, and `docker exec sceneclaw nvidia-smi` shows your GPU once SceneClaw runs with `--gpus all`. Settings → Hardware then shows the Vulkan GPU and the NVENC test.
-
-  If `--gpus all` still fails, give the GPU by its CDI name instead: replace `--gpus all` with `--device nvidia.com/gpu=all`.
-
-- **Transcription on the GPU.** With `--gpus all`, Transcribe and Transcribe words run on the GPU. The image's PyTorch is built for CUDA 13, which needs NVIDIA driver 580 or newer on the host; with an older driver, or without `--gpus`, transcription runs on the CPU automatically (slower, but usable: a 41-second clip took about 10 seconds on a desktop CPU). The first transcription downloads the model (about 0.9 GB) into the data volume, so it takes longer once.
-- **CPU and memory.** A container has no limit by default. On Docker Desktop it can only use what the Docker VM has: raise it in Settings → Resources (on Windows with WSL2, in `%UserProfile%\.wslconfig`).
-- **Speech (Voicebox).** Text to speech runs outside the container. Set `VOICEBOX_URL` in `.env` (on the host: `http://host.docker.internal:17493/mcp`, and Voicebox must listen on `0.0.0.0`). Leave it empty to disable speech.
-- **Remote rendering server.** To accept renders from other machines (Settings → Remote rendering), add `-p 9988:9988` to the run command. It is protected by an access token and has no TLS: use a LAN or VPN.
-- **Smaller image** (when building yourself). Build with `--build-arg WITH_TRANSCRIPTION=0` to skip transcription (Cohere Transcribe 2 Nano on PyTorch with its CUDA libraries, about 5 GB), and `--build-arg WITH_PPTX=0` to skip LibreOffice (about 0.5 GB). Without LibreOffice, Presentation Parser → Video Nodes needs a PDF export of the deck next to the `.pptx`. `--build-arg WITH_MANIM=0` skips Manim (Manim nodes, about 0.3 GB) and `--build-arg WITH_BLENDER=0` skips Blender (GLB Maker, about 0.6 GB). The image's Manim has no LaTeX, so `MathTex` needs a TeX Live you add yourself (`Text` and shapes work as they are).
-
-### From source (without Docker)
-
-Requirements: **Node.js 24** (22.12 or newer also works), **ffmpeg** (with ffprobe), and the **Claude Code CLI** installed and logged in (`npm install -g @anthropic-ai/claude-code`).
+**4. Optional: free the disk space** of the old image (removes only images that no container uses):
 
 ```bash
-./start.sh            # installs missing dependencies, starts backend and frontend, streams their output
+docker image prune
 ```
 
-Then open **http://127.0.0.1:9898** (the API runs on 127.0.0.1:9899). `./start.sh stop` stops both, and `./start.sh restart` restarts them (this interrupts running renders).
+> [!CAUTION]
+> Never add `-v` to `docker rm`, and never run `docker volume rm sceneclaw-data` or `docker volume rm sceneclaw-glb`: that **deletes your projects and models** for good.
 
-Prefer to start the pieces yourself?
+---
+
+## GPU setup (NVIDIA)
+
+A GPU is optional: without one everything runs on the CPU, and a render whose GPU options fail is retried on the CPU automatically.
+
+**What the GPU does in the container**
+
+| | Linux + NVIDIA | Windows + NVIDIA (Docker Desktop, WSL2) | macOS |
+|---|---|---|---|
+| Transcription (CUDA) | Yes | Yes | No |
+| Rendering in Chromium (Vulkan) | Yes | No, CPU | No, CPU |
+| NVENC for node previews | Yes | Probably | No |
+| Final MP4 encode | CPU¹ | CPU | CPU |
+
+¹ Remotion encodes the audio with `libfdk_aac`, which Debian's ffmpeg cannot include for licence reasons, so the image encodes the final MP4 on the CPU. Settings → Hardware shows this.
+
+Turn the GPU options on per project in the Render video dialog (Hardware acceleration). GPU transcription needs NVIDIA driver **580 or newer** (the image's PyTorch is built for CUDA 13); with an older driver it runs on the CPU by itself.
+
+**Windows:** Docker Desktop sets up the GPU itself; you only need the NVIDIA Windows driver. **macOS:** containers cannot use the GPU, so use a command without `--gpus all`.
+
+**Linux, once:**
+
+1. Install the NVIDIA driver, and check it:
+
+   ```bash
+   nvidia-smi
+   ```
+
+2. Install the NVIDIA Container Toolkit ([NVIDIA's guide](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) covers every distribution).
+
+   Debian / Ubuntu:
+
+   ```bash
+   curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey | sudo gpg --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg
+   curl -s -L https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list | sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#g' | sudo tee /etc/apt/sources.list.d/nvidia-container-toolkit.list
+   sudo apt-get update && sudo apt-get install -y nvidia-container-toolkit
+   ```
+
+   Fedora / RHEL:
+
+   ```bash
+   curl -s -L https://nvidia.github.io/libnvidia-container/stable/rpm/nvidia-container-toolkit.repo | sudo tee /etc/yum.repos.d/nvidia-container-toolkit.repo
+   sudo dnf install -y nvidia-container-toolkit
+   ```
+
+3. Register the NVIDIA runtime with Docker and restart Docker (this restarts your running containers):
+
+   ```bash
+   sudo nvidia-ctk runtime configure --runtime=docker && sudo systemctl restart docker
+   ```
+
+4. Check that Docker lists `nvidia` among its runtimes:
+
+   ```bash
+   docker info | grep -i runtimes
+   ```
+
+   Once SceneClaw runs with `--gpus all`, `docker exec sceneclaw nvidia-smi` shows your GPU, and Settings → Hardware shows the Vulkan GPU and the NVENC test.
+
+---
+
+## Settings (`.env`)
+
+All settings are optional. The full list with explanations is in [`.env.example`](.env.example); copy it to start:
 
 ```bash
-cd core     && npm install                  # Remotion and the shared node_modules
-cd backend  && npm install && npm start     # 127.0.0.1:9899
-cd frontend && npm install && npm run dev   # 127.0.0.1:9898
+cp .env.example .env
 ```
 
-Remotion downloads its headless Chrome the first time it needs it. To fetch it ahead of time, run `cd core && npx remotion browser ensure`.
+| Setting | What it does |
+|---|---|
+| `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` | Your Claude credential. Or leave both empty and run `docker exec -it sceneclaw claude login` once. |
+| `VOICEBOX_URL` | Your Voicebox text-to-speech server, which runs outside the container. On the same computer: `http://host.docker.internal:17493/mcp` (Voicebox must listen on `0.0.0.0`). Empty disables speech. |
+| `TRANSCRIBE_LANGUAGE` | Forces a transcription language (`en`, `ar`, `fr`…). Default: detected automatically. Clips under about 4 seconds are recognised better with it. |
+| `SCENECLAW_ALLOW_ALL_ORIGINS=1` | Lets other devices use the editor. No login: only on a network you trust ([see F](#f-open-to-your-network)). |
+| `SCENECLAW_DEBUG=1` | Streams the backend and frontend output into the terminal or `docker logs`. |
+| `WEBHOOK_PUBLIC_URL` | The public address (tunnel or domain) that Incoming Webhook, MCP Server and Web Interface nodes show in their links. |
+| `ALLOWED_HOSTS` | Extra host names (comma-separated) the editor page answers to, to open it under your own domain. |
 
-**Optional:** Manim nodes need Manim (`python3 -m venv ~/sceneclaw-studio/manim-venv && ~/sceneclaw-studio/manim-venv/bin/pip install manim`, plus the cairo and pango system libraries), and GLB Maker needs Blender 4.2 or newer on your `PATH` (or `BLENDER_BIN`).
+> [!NOTE]
+> The first transcription downloads the model (about 0.9 GB) into the data volume, so it takes longer once. After that, a 41-second clip takes about 10 seconds on a desktop CPU, or about 6 seconds on the GPU.
 
-**Optional:** transcription (`core/transcribe.sh` and `core/tools/transcribe-words.sh`) runs [Cohere Transcribe 2 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) locally, with native word timestamps and the language auto-detected (`language="auto"`). It needs Python 3.11+ with `torch`, `torchaudio` and `transformers>=5.27` installed; point the `TRANSCRIBE_PYTHON` environment variable at that Python. It uses the GPU when there is one, otherwise the CPU. Set `TRANSCRIBE_LANGUAGE` (e.g. `en`) to force a language; clips under about 4 seconds are recognised better with it.
+---
 
-### Security
+## Troubleshooting
 
-SceneClaw can run Claude with file-edit rights and execute shell commands and scripts, and **the editor has no login**. Whoever can use the editor controls your projects and your computer (or your container).
+| Problem | Fix |
+|---|---|
+| `could not select device driver` or `failed to discover GPU vendor from CDI` | No NVIDIA Container Toolkit. Install it ([GPU setup](#gpu-setup-nvidia)), or use a command without `--gpus all`. |
+| `AMD CDI spec not found` (Docker 29) with the toolkit installed | Run step 3 of [GPU setup](#gpu-setup-nvidia), or replace `--gpus all` with `--device nvidia.com/gpu=all`. |
+| `name "/sceneclaw" is already in use` | The container already exists: start it with `docker start -ai sceneclaw`, or delete it first ([Updating](#updating)). |
+| The agents fail with an authentication error | Log in: `docker exec -it sceneclaw claude login`, or put a credential in `.env` and create the container again. |
+| Another device sees the page but nothing works | Expected: only this computer may use the editor. See [F. Open to your network](#f-open-to-your-network). |
+| Speech does not work | Set `VOICEBOX_URL`, make Voicebox listen on `0.0.0.0`, and keep `--add-host=host.docker.internal:host-gateway`. |
+| Transcription is slow | It runs on the CPU. Add `--gpus all` (NVIDIA driver 580 or newer). |
+| Docker Desktop renders slowly | Give the Docker VM more CPU and memory: Settings → Resources (Windows with WSL2: `%UserProfile%\.wslconfig`). |
 
-- **By default only this computer can use the editor.** The API refuses requests from other host names, other origins and (in Docker) clients that are not on the same machine, which also blocks DNS-rebinding and cross-site attacks. `SCENECLAW_ALLOW_ALL_ORIGINS=1` (or `./start.sh --allow-all-origins`) turns those checks off: only do that on a network you trust.
-- **From source:** `./start.sh` listens on `127.0.0.1` only (editor on 9898, the internal API on 9899). `./start.sh --host 0.0.0.0` (or `SCENECLAW_HOST`) listens on your network, but the API checks above still apply.
-- **In Docker:** the backend (9899) is only reachable inside the container, and the editor is reached through port 9898 as you publish it. The `docker run` command above publishes it with `-p 127.0.0.1:9898:9898`, so only this computer can reach it. `-p 0.0.0.0:9898:9898` opens the port on your network; the API checks above still refuse other machines unless `SCENECLAW_ALLOW_ALL_ORIGINS=1` is set. With rootless Docker or Podman, every client may appear to come from Docker's own address, so keep the port on `127.0.0.1` there.
-- **Webhooks, MCP Server and Web Interface nodes** are reached through the same editor port (`/hooks`, `/mcp`, `/webapp`). They accept any host name, so a tunnel or your own domain works, and each node's token is what protects it.
-- **Remote rendering** (port 9988, off unless you switch it on in Settings) is protected by an access token and has no TLS: use a LAN, a VPN or an SSH tunnel. The scenes it renders are code that the server runs.
-- Never expose the editor port to the internet without your own authentication in front of it, such as a reverse proxy with a login or a VPN.
+---
+
+## Build the image yourself
+
+Instead of pulling it, you can build the image from a clone of this repository. The first build downloads a few gigabytes; later builds reuse Docker's cache.
+
+```bash
+git clone https://github.com/Mahmoud7Osman/SceneClawStudio.git
+```
+
+```bash
+cd SceneClawStudio
+```
+
+```bash
+docker build -t sceneclaw-studio .
+```
+
+Then use any [`docker run`](#choose-your-docker-run) with `sceneclaw-studio` in place of `mahmoud9osman/sceneclaw:latest`.
+
+**Smaller image.** Add any of these to `docker build` to leave a part out:
+
+| Build argument | Leaves out | Saves |
+|---|---|---|
+| `--build-arg WITH_TRANSCRIPTION=0` | Transcription (Cohere Transcribe 2 Nano on PyTorch with CUDA) | about 5 GB |
+| `--build-arg WITH_BLENDER=0` | Blender (GLB Maker) | about 0.6 GB |
+| `--build-arg WITH_PPTX=0` | LibreOffice (Presentation Parser then needs a PDF export next to the `.pptx`) | about 0.5 GB |
+| `--build-arg WITH_MANIM=0` | Manim (Manim nodes) | about 0.3 GB |
+
+For example, a build without transcription:
+
+```bash
+docker build --build-arg WITH_TRANSCRIPTION=0 -t sceneclaw-studio .
+```
+
+The image's Manim has no LaTeX, so `MathTex` needs a TeX Live you add yourself (`Text` and shapes work as they are).
+
+---
+
+## Run from source (no Docker)
+
+**Requirements:** Node.js 24 (22.12 or newer also works), ffmpeg with ffprobe, and the Claude Code CLI, logged in:
+
+```bash
+npm install -g @anthropic-ai/claude-code
+```
+
+**Start** (installs missing dependencies, then starts the backend and the editor):
+
+```bash
+./start.sh
+```
+
+Open **http://127.0.0.1:9898**. Stop or restart it with:
+
+```bash
+./start.sh stop
+```
+
+```bash
+./start.sh restart
+```
+
+<details>
+<summary><b>Start the pieces yourself</b></summary>
+
+```bash
+cd core && npm install
+```
+
+```bash
+cd backend && npm install && npm start
+```
+
+```bash
+cd frontend && npm install && npm run dev
+```
+
+The backend runs on 127.0.0.1:9899 and the editor on 127.0.0.1:9898. Remotion downloads its headless Chrome the first time it needs it; to fetch it ahead of time:
+
+```bash
+cd core && npx remotion browser ensure
+```
+
+</details>
+
+<details>
+<summary><b>Optional: Manim, Blender and transcription</b></summary>
+
+- **Manim nodes** need Manim, plus the cairo and pango system libraries:
+
+  ```bash
+  python3 -m venv ~/sceneclaw-studio/manim-venv && ~/sceneclaw-studio/manim-venv/bin/pip install manim
+  ```
+
+- **GLB Maker** needs Blender 4.2 or newer on your `PATH` (or set `BLENDER_BIN`).
+- **Transcription** (`core/transcribe.sh` and `core/tools/transcribe-words.sh`) runs [Cohere Transcribe 2 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) locally, with its own word timestamps and the language detected automatically. It needs Python 3.11+ with `torch`, `torchaudio` and `transformers>=5.27`; point `TRANSCRIBE_PYTHON` at that Python. It uses the GPU when there is one. `TRANSCRIBE_LANGUAGE` forces a language.
+
+</details>
+
+---
+
+## Security
+
+SceneClaw can run Claude with file-edit rights and execute shell commands, and **the editor has no login**. Whoever can use the editor controls your projects and your computer (or your container).
+
+- **Only this computer can use the editor by default.** The API refuses other host names, other origins and other machines, which also blocks DNS-rebinding and cross-site attacks. `SCENECLAW_ALLOW_ALL_ORIGINS=1` (or `./start.sh --allow-all-origins`) turns these checks off.
+- **In Docker,** the internal API (9899) never leaves the container, and the editor port is published on `127.0.0.1` by the commands above. With `-p 0.0.0.0:9898:9898` the port opens on your network, but other machines are still refused unless `SCENECLAW_ALLOW_ALL_ORIGINS=1` is set. With rootless Docker or Podman every client can appear to come from Docker's own address, so keep the port on `127.0.0.1` there. Other containers on the same computer count as this computer: don't run untrusted containers next to SceneClaw.
+- **From source,** `./start.sh` listens on `127.0.0.1` only. `./start.sh --host 0.0.0.0` (or `SCENECLAW_HOST`) listens on your network; the API checks still apply.
+- **Webhooks, MCP Server and Web Interface nodes** use the same port (`/hooks`, `/mcp`, `/webapp`). They accept any host name, so a tunnel or your own domain works, and each node's token protects it.
+- **Remote rendering** (port 9988, off unless you switch it on) uses an access token and no TLS: use a LAN, a VPN or an SSH tunnel. The scenes it renders are code that the server runs.
+- **Never expose the editor to the internet** without your own authentication in front of it, such as a reverse proxy with a login, or a VPN.
 
 ---
 
@@ -303,5 +591,7 @@ SceneClaw Studio is free and open source. If it saves you time and you want to h
 You can also support the project by starring the repository, reporting bugs and sharing what you make.
 
 ---
+
+## License
 
 SceneClaw Studio is released under the [MIT License](LICENSE).

@@ -62,9 +62,9 @@ We will close, without a detailed review, contributions that look unreviewed: hu
 
 ## Setting up
 
-Run it from source as described in the [README](README.md#from-source-without-docker), or build the Docker image yourself. There is no automated test suite yet, so manual testing in the running app matters a lot. If you add a test or a script that makes testing easier, that is a welcome contribution too.
+Run it from source as described in [docs/setup.md](docs/setup.md), or build the Docker image yourself. There is no automated test suite yet, so manual testing in the running app matters a lot. If you add a test or a script that makes testing easier, that is a welcome contribution too.
 
-Where to put code (more in the README, "Extension points"): agents in `backend/agents/`, ToolBox definitions in `backend/toolbox/`, run kinds in `backend/src/lib/executors/`, routes in `backend/src/routes/`, node types and inspector sections in `frontend/src/lib/registry.js`.
+Where to put code (more in [docs/setup.md](docs/setup.md#for-developers), "Extend SceneClaw"): agents in `backend/agents/`, ToolBox definitions in `backend/toolbox/`, run kinds in `backend/src/lib/executors/`, routes in `backend/src/routes/`, node types and inspector sections in `frontend/src/lib/registry.js`.
 
 ## Reporting a security problem
 

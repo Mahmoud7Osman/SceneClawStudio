@@ -1,0 +1,268 @@
+# Docker setup
+
+[← Back to the README](../README.md) · [Install without Docker](setup.md)
+
+Docker is the easiest way to run SceneClaw Studio. One container holds everything: the editor, the video engines, ffmpeg, Claude Code, transcription, Manim and Blender. You only need [Docker](https://docs.docker.com/get-docker/).
+
+- [Install](#install)
+- [Everyday commands](#everyday-commands)
+- [Update](#update)
+- [Use your NVIDIA GPU](#use-your-nvidia-gpu)
+- [Settings](#settings)
+- [More ways to run](#more-ways-to-run)
+- [Build the image yourself](#build-the-image-yourself)
+- [Troubleshooting](#troubleshooting)
+
+---
+
+## Install
+
+**1. Get the image**
+
+```bash
+docker pull mahmoud9osman/sceneclaw:latest
+```
+
+**2. Add your Claude key (optional)**
+
+Make a file named `.env` in an empty folder:
+
+```dotenv
+ANTHROPIC_API_KEY=sk-ant-...
+```
+
+You can skip this and log in to Claude in step 4 instead.
+
+**3. Start it**
+
+From the folder with your `.env`, run **one** of these.
+
+With an NVIDIA GPU ([set it up first](#use-your-nvidia-gpu)):
+
+```bash
+docker run -it --name sceneclaw --gpus all --env-file .env --add-host=host.docker.internal:host-gateway -p 127.0.0.1:9898:9898 -v sceneclaw-data:/data -v sceneclaw-glb:/glb-pack mahmoud9osman/sceneclaw:latest
+```
+
+Without a GPU (Mac, AMD, Intel, or no GPU at all):
+
+```bash
+docker run -it --name sceneclaw --env-file .env --add-host=host.docker.internal:host-gateway -p 127.0.0.1:9898:9898 -v sceneclaw-data:/data -v sceneclaw-glb:/glb-pack mahmoud9osman/sceneclaw:latest
+```
+
+> [!TIP]
+> No `.env` file? Delete `--env-file .env` from the command.
+
+**4. Open it**
+
+Go to **http://127.0.0.1:9898**.
+
+If you skipped step 2, log in to Claude once, from a second terminal:
+
+```bash
+docker exec -it sceneclaw claude login
+```
+
+Your projects, settings and Claude login are kept in the `sceneclaw-data` volume, so they stay safe when you stop, delete or update the container.
+
+---
+
+## Everyday commands
+
+You only type the long `docker run` once. After that, use these.
+
+Start:
+
+```bash
+docker start -ai sceneclaw
+```
+
+Stop (or press **Ctrl+C** in its terminal):
+
+```bash
+docker stop sceneclaw
+```
+
+Restart:
+
+```bash
+docker restart sceneclaw
+```
+
+See what it is doing:
+
+```bash
+docker logs -f sceneclaw
+```
+
+Check if it is running:
+
+```bash
+docker ps -a --filter name=sceneclaw
+```
+
+---
+
+## Update
+
+Your projects are not touched by any of these steps.
+
+**1. Stop and remove the old container**
+
+```bash
+docker stop sceneclaw
+```
+
+```bash
+docker rm sceneclaw
+```
+
+**2. Get the new image**
+
+```bash
+docker pull mahmoud9osman/sceneclaw:latest
+```
+
+**3. Start it again** with the same `docker run` command you used in [Install](#install).
+
+**4. Free up space (optional)** by removing the old image:
+
+```bash
+docker image prune
+```
+
+Use the same steps if you change your `.env`, a port or the GPU option: these are only read when the container is created.
+
+> [!CAUTION]
+> Never run `docker rm -v` or `docker volume rm`. That deletes your projects for good.
+
+---
+
+## Use your NVIDIA GPU
+
+The GPU is optional. Without it, everything runs on the CPU, just slower.
+
+| | Linux | Windows | Mac |
+|---|---|---|---|
+| Faster transcription | Yes | Yes | No |
+| Faster rendering | Yes | No | No |
+
+You need NVIDIA driver 580 or newer. On **Windows**, Docker Desktop sets up the GPU for you. On **Linux**, do this once:
+
+**1. Check your driver**
+
+```bash
+nvidia-smi
+```
+
+**2. Install the NVIDIA Container Toolkit**
+
+Ubuntu / Debian:
+
+```bash
+curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey | sudo gpg --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg
+curl -s -L https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list | sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#g' | sudo tee /etc/apt/sources.list.d/nvidia-container-toolkit.list
+sudo apt-get update && sudo apt-get install -y nvidia-container-toolkit
+```
+
+Fedora / RHEL:
+
+```bash
+curl -s -L https://nvidia.github.io/libnvidia-container/stable/rpm/nvidia-container-toolkit.repo | sudo tee /etc/yum.repos.d/nvidia-container-toolkit.repo
+sudo dnf install -y nvidia-container-toolkit
+```
+
+Other systems: see [NVIDIA's guide](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
+
+**3. Connect it to Docker** (this restarts Docker and any running containers)
+
+```bash
+sudo nvidia-ctk runtime configure --runtime=docker && sudo systemctl restart docker
+```
+
+**4. Turn it on** in the editor: Render video → Hardware acceleration.
+
+---
+
+## Settings
+
+Put these in your `.env` file. All are optional. The full list is in [`.env.example`](../.env.example).
+
+| Setting | What it does |
+|---|---|
+| `ANTHROPIC_API_KEY` | Your Claude key (or use `CLAUDE_CODE_OAUTH_TOKEN`, or log in instead). |
+| `VOICEBOX_URL` | Your Voicebox server, for text to speech. Example: `http://host.docker.internal:17493/mcp` |
+| `TRANSCRIBE_LANGUAGE` | Force a transcription language, like `en` or `ar`. By default it is detected. |
+| `SCENECLAW_DEBUG=1` | Show more output in the terminal. |
+| `SCENECLAW_ALLOW_ALL_ORIGINS=1` | Let other devices use the editor. See the warning in [More ways to run](#more-ways-to-run). |
+
+---
+
+## More ways to run
+
+These are the [Install](#install) command with one change. Add `--gpus all` if you have an NVIDIA GPU.
+
+**In the background**, starting again after a reboot:
+
+```bash
+docker run -dt --restart unless-stopped --name sceneclaw --env-file .env --add-host=host.docker.internal:host-gateway -p 127.0.0.1:9898:9898 -v sceneclaw-data:/data -v sceneclaw-glb:/glb-pack mahmoud9osman/sceneclaw:latest
+```
+
+**From other devices on your network:**
+
+> [!WARNING]
+> The editor has no password. Anyone on your network could open your projects and run commands. Only do this on a network you trust.
+
+```bash
+docker run -it --name sceneclaw --env-file .env -e SCENECLAW_ALLOW_ALL_ORIGINS=1 --add-host=host.docker.internal:host-gateway -p 0.0.0.0:9898:9898 -v sceneclaw-data:/data -v sceneclaw-glb:/glb-pack mahmoud9osman/sceneclaw:latest
+```
+
+Then open `http://<your-computer-IP>:9898` on the other device.
+
+**As a render server** for other SceneClaw installs (Settings → Remote rendering). Use it on your own network or a VPN only:
+
+```bash
+docker run -it --name sceneclaw --env-file .env --add-host=host.docker.internal:host-gateway -p 127.0.0.1:9898:9898 -p 9988:9988 -v sceneclaw-data:/data -v sceneclaw-glb:/glb-pack mahmoud9osman/sceneclaw:latest
+```
+
+---
+
+## Build the image yourself
+
+Instead of downloading the image, you can build it:
+
+```bash
+git clone https://github.com/Mahmoud7Osman/SceneClawStudio.git
+```
+
+```bash
+cd SceneClawStudio
+```
+
+```bash
+docker build -t sceneclaw-studio .
+```
+
+Then use `sceneclaw-studio` instead of `mahmoud9osman/sceneclaw:latest` in the commands above. To update a self-built image, run `git pull` and build again.
+
+To make the image smaller, leave out what you don't need:
+
+| Add to `docker build` | Leaves out | Saves |
+|---|---|---|
+| `--build-arg WITH_TRANSCRIPTION=0` | Transcription | ~5 GB |
+| `--build-arg WITH_BLENDER=0` | 3D model maker (Blender) | ~0.6 GB |
+| `--build-arg WITH_PPTX=0` | PowerPoint import | ~0.5 GB |
+| `--build-arg WITH_MANIM=0` | Manim nodes | ~0.3 GB |
+
+---
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `could not select device driver` or a `CDI` error | The GPU is not set up. Do [Use your NVIDIA GPU](#use-your-nvidia-gpu), or use the command without `--gpus all`. |
+| `name "/sceneclaw" is already in use` | It already exists. Start it with `docker start -ai sceneclaw`. |
+| The AI agents don't work | Log in: `docker exec -it sceneclaw claude login` |
+| Another device can't use the editor | That is the safe default. See [More ways to run](#more-ways-to-run). |
+| Text to speech doesn't work | Set `VOICEBOX_URL` in `.env`, and make Voicebox listen on `0.0.0.0`. |
+| Transcription is slow | It is using the CPU. Use the GPU command. The first run also downloads the model (~0.9 GB). |
+| Everything is slow on Mac or Windows | Give Docker more CPU and memory in Docker Desktop → Settings → Resources. |

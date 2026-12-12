@@ -90,6 +90,9 @@ SceneClaw Studio is best for explainers, tutorials and motion graphics with narr
 
 The editor has **no password**, and it can run Claude and shell commands. By default, only your own computer can use it. Only open it to other devices on a network you trust. Details are in the [Docker setup](docs/dockersetup.md#more-ways-to-run) and [setup](docs/setup.md#where-your-projects-are) guides.
 
+> [!NOTE]
+> **Coming in future updates:** accounts with login and logout, session management, and stronger isolation and sandboxing for agents and commands.
+
 ## Contributing
 
 Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first.

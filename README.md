@@ -43,7 +43,7 @@ Made by [Mahmoud7Osman](https://github.com/Mahmoud7Osman).
 | | |
 |---|---|
 | 🐳 **[Docker setup](docs/dockersetup.md)** | The easiest way. Everything in one container, with or without a GPU. |
-| 💻 **[Setup without Docker](docs/setup.md)** | Run it straight on your computer, for example to change the code. |
+| 💻 **[Setup without Docker](docs/setup.md)** | Run it straight on your computer. |
 
 Already have Docker? This starts it without a GPU. Then open **http://127.0.0.1:9898** and log in to Claude once with `docker exec -it sceneclaw claude login`.
 

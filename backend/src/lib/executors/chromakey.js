@@ -38,13 +38,15 @@ async function burn({ src, out, win, key, quality, signal, onProgress }) {
   const done = new Promise((res, rej) => { enc.on('error', rej); enc.on('close', (code) => (code === 0 ? res() : rej(new Error(`ffmpeg failed: ${err.trim().split('\n').slice(-2).join(' ').slice(0, 300)}`)))); });
   enc.stdin.on('error', () => { /* the encoder died: its close handler reports why */ });
   let buf = Buffer.alloc(0); let n = 0;
+  let encEnded = false; done.then(() => { encEnded = true; }, () => { encEnded = true; }); // the encoder can stop reading early (-shortest, a crash): then 'drain' never comes
   try {
-    for await (const chunk of dec.stdout) {
+    pump: for await (const chunk of dec.stdout) {
       buf = buf.length ? Buffer.concat([buf, chunk]) : chunk;
       while (buf.length >= frameBytes) {
         const frame = Buffer.from(buf.subarray(0, frameBytes)); buf = buf.subarray(frameBytes);
         keyAlpha(new Uint8ClampedArray(frame.buffer, frame.byteOffset, frameBytes), key);
-        if (!enc.stdin.write(frame)) await new Promise((r) => enc.stdin.once('drain', r));
+        if (!enc.stdin.write(frame)) await Promise.race([new Promise((r) => enc.stdin.once('drain', r)), done.catch(() => {})]);
+        if (encEnded) { dec.kill('SIGKILL'); break pump; } // the encoder is gone: stop decoding; `await done` below reports its result
         if (++n % 15 === 0) onProgress(Math.min(99, Math.round((n / total) * 100)));
       }
     }

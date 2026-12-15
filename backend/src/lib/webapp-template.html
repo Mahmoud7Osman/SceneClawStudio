@@ -690,6 +690,22 @@ function playheadTime(frame) { // the live preview (frame) or a rendered video
   const v = document.querySelector('#video video'); return v ? v.currentTime || 0 : null;
 }
 function grabTime(inputId) { const t = playheadTime(impNode ? document.querySelector(`.chap[data-node="${impNode}"] iframe`) : null); if (t == null) return msg(E.get('impMsgs'), 'err', 'The preview is not loaded yet.'); E.get(inputId).value = showTime(t); E.get(inputId).dispatchEvent(new Event('input')); }
+/* "Follow the preview": the time field takes the playhead once the video is paused or scrubbed (the position holds still between two checks), never while it plays */
+const follow = { last: null, at: null };
+setInterval(() => {
+  const g = (id) => document.getElementById(id); const timed = g('sgTimed');
+  const el = g('sgAt') && timed && timed.checked ? g('sgAt') : g('fxAt'); const sf = el && g(el.id === 'sgAt' ? 'sgFollow' : 'fxFollow'); // Suggest Changes (when pointing at a moment) or Auto Fix
+  if (!el || !sf || !sf.checked || !fxs.follow || document.activeElement === el || document.hidden) { follow.last = null; return; }
+  let t = null; try { t = playheadTime(impNode ? document.querySelector(`.chap[data-node="${impNode}"] iframe`) : null); } catch (e) { t = null; }
+  if (t == null) { follow.last = null; return; }
+  const settled = follow.last != null && Math.abs(t - follow.last) < 0.0005; follow.last = t;
+  if (settled && follow.at !== t) { follow.at = t; el.value = showTime(t); el.dispatchEvent(new Event('input')); }
+}, 250);
+// one shared "Follow the preview" choice for both forms: the switch under the time field and the typing-switches-it-off rule
+function bindFollow(at, swId) {
+  E.get(swId).onchange = (e) => { fxs.follow = e.target.checked; follow.at = null; };
+  E.get(at).addEventListener('input', (e) => { if (e.isTrusted && fxs.follow) { fxs.follow = false; E.get(swId).checked = false; } }); // typing by hand: the field is yours now
+}
 function renderImprove() {
   const P = E.get('improvePanel'), bar = E.get('improveBar'); const I = cfg.improve;
   bar.hidden = !I || vtab !== 'preview'; // whole-video Suggest Changes / Auto Fix belong to the Preview only (the Render tab has none; the Live Nodes tab has them per node)
@@ -706,7 +722,7 @@ function renderImprove() {
       <div class="sw-acc">${sw('sgAcc', acc, 'Accumulative', 'Collect several changes first (each with its time), watch the whole video, then fix them one by one with “Fix list”.')}</div>
       <label class="f">What should change?<textarea class="in" id="sgText" placeholder="e.g. Use the same title size on every slide, and never let text overlap the speaker.">${esc(o.text)}</textarea></label>
       ${sw('sgTimed', o.timed, impNode ? 'Point at a moment in this node' : 'Point at a moment in the video', 'Use this when the problem is at a specific time.')}
-      <div class="sub" id="sgTimeBox" ${o.timed ? '' : 'hidden'}><div class="row"><label class="f">At<input class="in t" id="sgAt" placeholder="01:12.4" value="${esc(o.at)}"></label>${nowBtn('sgNow')}</div>${sw('sgFrame', o.frame, 'Include a picture of that moment', 'The agents see exactly what you see.')}
+      <div class="sub" id="sgTimeBox" ${o.timed ? '' : 'hidden'}><div class="row"><label class="f">At<input class="in t" id="sgAt" placeholder="01:12.4" value="${esc(o.at)}"></label>${nowBtn('sgNow')}</div>${sw('sgFollow', fxs.follow, 'Follow the preview', 'The time takes the video\u2019s position when you pause it or move the timeline (not while it plays). Typing a time switches this off.')}${sw('sgFrame', o.frame, 'Include a picture of that moment', 'The agents see exactly what you see.')}
         ${acc && !impNode ? `<label class="f">Send to<select class="in" id="sgSend"><option value="node"${o.send === 'all' ? '' : ' selected'}>Only the node showing that moment (cheaper)</option><option value="all"${o.send === 'all' ? ' selected' : ''}>Every node</option></select></label>` : ''}</div>
       <button class="btn go imp-go" type="button" id="sgGo">${acc ? 'Add to list' : 'Apply to ' + scope}</button>
       <div class="fxl-wrap" id="fxList"></div>`;
@@ -714,6 +730,8 @@ function renderImprove() {
     bind('sgText', 'text'); bind('sgTimed', 'timed', 'bool'); bind('sgAt', 'at'); bind('sgFrame', 'frame', 'bool'); bind('sgSend', 'send');
     E.get('sgAcc').onchange = (e) => { fxs.acc = e.target.checked; try { localStorage.setItem('sc-fx-acc', fxs.acc ? '1' : '0'); } catch (x) { /* storage blocked */ } P.dataset.key = ''; renderImprove(); };
     E.get('sgNow').onclick = () => grabTime('sgAt');
+    bindFollow('sgAt', 'sgFollow');
+    E.get('sgTimed').addEventListener('change', () => { follow.at = null; });
     E.get('sgGo').onclick = async () => {
       const t = o.timed ? parseTime(o.at) : null; const host = E.get('impMsgs');
       if (!o.text.trim()) return msg(host, 'err', 'Describe the change first.'); if (o.timed && t == null) return msg(host, 'err', 'Enter a valid time, e.g. 72.4 or 01:12.4.');
@@ -725,6 +743,7 @@ function renderImprove() {
     const o = imp.fix, ef = [['', 'Default effort'], ...I.efforts];
     P.innerHTML = `<h3>Auto Fix</h3><p>${impNode ? 'Pick a moment in this node. A reviewer looks at that frame and lists every visual problem, then this node’s own agent (Remotion, ThreeD or Manim) fixes them. Times count from the start of this node: “Use current time” does that for you.' : 'Pick a moment. A reviewer looks at that frame and lists every visual problem, then each node’s own agent (Remotion, ThreeD or Manim) fixes the same problems wherever they occur.'}</p>
       <div class="row"><label class="f">Frame at<input class="in t" id="fxAt" placeholder="00:12.4" value="${esc(o.at)}"></label>${nowBtn('fxNow')}</div>
+      ${sw('fxFollow', fxs.follow, 'Follow the preview', 'The time takes the video\u2019s position when you pause it or move the timeline (not while it plays). Typing a time switches this off.')}
       <label class="f">What to look for <small>(optional)</small><textarea class="in" id="fxNote" style="min-height:70px" placeholder="e.g. the subtitle overlaps the logo">${esc(o.note)}</textarea></label>
       <div class="grid2"><label class="f">Detect with<select class="in" id="fxDm">${opt(I.models, o.dm, cap)}</select></label><label class="f">Detect effort<select class="in" id="fxDe">${opt(ef, o.de)}</select></label>
         <label class="f">Fix with<select class="in" id="fxFm">${opt(I.models, o.fm, cap)}</select></label><label class="f">Fix effort<select class="in" id="fxFe">${opt(ef, o.fe)}</select></label></div>
@@ -732,6 +751,7 @@ function renderImprove() {
     const bind = (id, k, kind) => { const el = E.get(id); if (!el) return; el.oninput = el.onchange = () => { o[k] = kind === 'bool' ? el.checked : el.value; }; };
     bind('fxAt', 'at'); bind('fxNote', 'note'); bind('fxDm', 'dm'); bind('fxDe', 'de'); bind('fxFm', 'fm'); bind('fxFe', 'fe');
     E.get('fxNow').onclick = () => grabTime('fxAt');
+    bindFollow('fxAt', 'fxFollow');
     E.get('fxGo').onclick = async () => {
       const t = parseTime(o.at); const host = E.get('impMsgs'); if (t == null) return msg(host, 'err', 'Pick the frame first: play the video and press “Use current time”, or type a time like 00:12.4.');
       await sendImprove({ mode: 'framefix', seconds: t, note: o.note.trim() || undefined, detectModel: o.dm, detectEffort: o.de || undefined, fixModel: o.fm, fixEffort: o.fe || undefined }, () => { o.note = ''; });
@@ -750,7 +770,7 @@ async function sendImprove(body, onOk) {
   busy = false; applyBusy();
 }
 /* ---- Fix list (Suggest Changes in its Accumulative mode): one list per project, shared with the editor ---- */
-const fxs = { acc: (() => { try { return localStorage.getItem('sc-fx-acc') === '1'; } catch (e) { return false; } })(), list: { items: [], fps: null, running: false }, edit: null, armed: null };
+const fxs = { follow: true, acc: (() => { try { return localStorage.getItem('sc-fx-acc') === '1'; } catch (e) { return false; } })(), list: { items: [], fps: null, running: false }, edit: null, armed: null };
 const fxUrl = (it) => 'api/fixlist/' + encodeURIComponent(it.id) + '/frame?reverse_proxy=' + encodeURIComponent(token) + '&v=' + encodeURIComponent(it.updatedAt || '');
 const chapTitle = (id) => ((cfg && cfg.chapters || []).find((c) => c.id === id) || {}).title || 'a node';
 const fxWhen = (it) => { if (it.at == null) return 'general'; const fps = it.fps || fxs.list.fps; const fr = (v) => (fps ? ' · frame ' + Math.round(v * fps) : ''); return showTime(it.at) + (it.end > it.at ? '–' + showTime(it.end) : fr(it.at)) + (it.base === 'node' ? ' in ' + chapTitle(it.node) : ''); };

@@ -170,10 +170,12 @@ export function frameFromStart(project) {
   return a >= b ? { width: even(short * a / b), height: short } : { width: short, height: even(short * b / a) };
 }
 // Project render settings (null = follow the first source video). The Start node's format wins over the legacy Settings → Render resolution.
-// Frame rate, threads, crf come from the app-wide render preferences. A remote render job (another SceneClaw's project) keeps the SENDER's values, except threads: those are this computer's.
+// Frame rate: this project's own choice, else the app-wide default; threads, crf come from the app-wide render preferences. A remote render job (another SceneClaw's project) keeps the SENDER's values, except threads: those are this computer's.
 export const renderSettings = (project) => {
   const g = getRenderPrefs().render || {};
-  const base = project.remoteJob ? { ...(project.settings?.render || {}), concurrency: g.concurrency ?? null } : g;
+  // Frame rate is per project (Render dialog → Frame rate): a number (0 = same as the source video) beats the app-wide default; no choice yet = the app-wide one.
+  const pf = project.settings?.render?.fps; const own = Number.isFinite(+pf) && pf !== null && pf !== '' ? { fps: +pf || null } : {};
+  const base = project.remoteJob ? { ...(project.settings?.render || {}), concurrency: g.concurrency ?? null } : { ...g, ...own };
   return { width: null, height: null, fps: null, crf: 18, concurrency: null, ...base, ...(frameFromStart(project) || {}) };
 };
 

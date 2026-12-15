@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import Icon from './components/Icon.jsx';
 import React, { useCallback, useEffect, useMemo, useRef, useState, Suspense, lazy } from 'react';
 import LiveEdge from './components/LiveEdge.jsx';
+import Reroutes from './components/Reroutes.jsx';
+import { RerouteCtx, buildRerouteView, toggleVia } from './lib/reroute.js';
 import { ReactFlow, ReactFlowProvider, Background, Controls, MiniMap, addEdge, NodeChangeset, EdgeChangeset, useReactFlow } from '@xyflow/react';
 import { api, runsApi } from './lib/api.js';
 import { nodeTypes, defaultNodeData, NOT_IN_PREVIEW } from './lib/registry.js';
@@ -32,11 +34,14 @@ import { orderNodes, timelineChain, isTerminal, validateChain } from './lib/orde
 import { PreviewCtx } from './lib/previewCtx.js';
 import { START_TRIGGERS, setAgentList, startAgentOptions, previewSourceOf, previewKind, videoFilter, cmpType, varKind, inputInfo, lockOf, wireTarget, retypeVariable, ATTACH_LABEL, isMain, isTool, isAttachment, isVideo, isTransition, attachmentsOf, chromaParams, TOOL_OUTPUTS, hasTriggerIn, hasFinishOut, isTriggerSource, webhookFormats, setWebhookFormats, setToolOptions, optionOf, isOptionHandle, parentOf, promptOf, parentType, nodeTitle, PARENTS, mainEdges } from './lib/graph.js';
 import { GroupPicker, ProjectTabs, NONE } from './components/GroupBar.jsx';
+import Home from './components/Home.jsx';
+import { pushRecent } from './lib/homeData.js';
 const AboutStudio = lazy(() => import('./components/AboutStudio.jsx')); // the animated tour loads only when the logo is clicked
 
 // Changes that only affect the view (selection, measured size) don't need to be saved.
 const VIEW_ONLY = new Set(['select', 'dimensions']);
 
+const SHOW_FEEDERS = ['prompt', 'context', 'transcript', 'media', 'assets', 'examples', 'skill', 'music']; // sub-nodes whose give port can feed a Web Interface output (a Variable's value port can too)
 const EDGE_TYPES = { default: LiveEdge }; // every wire: React Flow's bezier + the comet shown when something flows through it
 function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
   const [project, setProject] = useState(null); const [loadErr, setLoadErr] = useState('');
@@ -57,7 +62,7 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
   };
   const setTab = (t) => { setTabRaw(t); setAsidePeek(true); }; const [filesOpen, setFilesOpen] = useState(new URLSearchParams(location.search).get('tab') === 'files'); // Files moved from a tab to the "+ Files" button
   const [runs, setRuns] = useState([]); const [runId, setRunId] = useState(null); const [previews, setPreviews] = useState({});
-  const [termOpen, setTermOpen] = useState(true); const [paintTool, setPaintTool] = useState('select');
+  const [termOpen, setTermOpen] = useState(true); const [paintTool, setPaintTool] = useState('select'); const [rrSel, setRrSel] = useState(null); const [rrPick, setRrPick] = useState(false);
   const [agentsOpenId, setAgentsOpenId] = useState(null); const [clipPicker, setClipPicker] = useState(false); const [tplPicker, setTplPicker] = useState(false); const [shareGroup, setShareGroup] = useState(null); const [shareSaved, setShareSaved] = useState(null); const [presetPicker, setPresetPicker] = useState(false); const [ctxMenu, setCtxMenu] = useState(null); const [shareNode, setShareNode] = useState(null); const [presetMissing, setPresetMissing] = useState(null); const [renderDlg, setRenderDlg] = useState(null); // {mode:'render'} | {mode:'export', run}; hooks must stay above the early returns
   const [termH, setTermH] = useState(() => Number(localStorage.getItem('sf.termH')) || 320);
   const [backendDown, setBackendDown] = useState(false);
@@ -126,22 +131,22 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
   // Everything except the four key values of Filter nodes: a save that changes only those must not rebuild the preview.
   // Selection, React Flow's transient fields and the contents of tool nodes (ToolBox, agents, Variables, MCP, webhooks) never reach the
   // preview: a change to only those must not rebuild it. The Chroma Key is the one tool the preview uses (minus its live key values).
-  const structOf = (p) => JSON.stringify([p.nodes.map(({ selected, dragging, measured, width, height, ...n }) => (n.type === 'chromakey' ? { ...n, data: { ...n.data, keyColor: 0, similarity: 0, smoothness: 0, spillSuppression: 0 } } : NOT_IN_PREVIEW.has(n.type) ? { id: n.id, type: n.type } : n)), p.edges, p.settings]);
+  const structOf = (p) => JSON.stringify([p.nodes.map(({ selected, dragging, measured, width, height, ...n }) => (n.type === 'chromakey' ? { ...n, data: { ...n.data, keyColor: 0, similarity: 0, smoothness: 0, spillSuppression: 0 } } : NOT_IN_PREVIEW.has(n.type) ? { id: n.id, type: n.type } : n)), p.edges.map((e) => (e.data?.via ? { ...e, data: { ...e.data, via: undefined } } : e)), p.settings]); // how wires are drawn through Rerouters is not part of the preview
   // Saving: versioned so "saved" is only shown when the newest edit is on disk.
   const save = useCallback(async () => {
     clearTimeout(timer.current);
     const p = latest.current; if (!p) return;
     const v = version.current; setSaveState('saving');
-    try { const r = await api.saveProject(p.id, { nodes: p.nodes, edges: p.edges, settings: p.settings, annotations: p.annotations || [], baseRev: knownRev.current }); if (v === version.current) { setSaveState('saved'); dirty.current = false; }
+    try { const r = await api.saveProject(p.id, { nodes: p.nodes, edges: p.edges, settings: p.settings, annotations: p.annotations || [], reroutes: p.reroutes || [], baseRev: knownRev.current }); if (v === version.current) { setSaveState('saved'); dirty.current = false; }
       if (!r.merged) { knownRev.current = r.rev || knownRev.current; if (r.synced?.length && v === version.current) { const by = new Map(r.synced.map((x) => [x.id, x])); setProject((cur) => { const n = { ...cur, nodes: cur.nodes.map((x) => (by.has(x.id) ? { ...x, data: by.get(x.id).data } : x)) }; latest.current = n; return n; }); } } // Variable values written into their targets by this save
       else if (v === version.current) { knownRev.current = r.rev; setProject((cur) => { const n = { ...cur, nodes: r.nodes.map((x) => ({ ...x, selected: cur.nodes.find((y) => y.id === x.id)?.selected })) }; latest.current = n; const d = graphDelta({ nodes: p.nodes, edges: [] }, { nodes: r.nodes, edges: [] }); if (d) history.rebase(d); return n; }); } // the engine changed nodes meanwhile: its version wins (also in the undo history)
       const st = structOf(p); if (st !== lastStruct.current) { lastStruct.current = st; setSaveCount((c) => c + 1); } }
     catch { setSaveState('error'); throw new Error('Could not save the project — is the backend running?'); }
   }, [history.rebase]);
-  const change = useCallback((fn, persist = true) => {
+  const change = useCallback((fn, persist = true, rec = true) => { // rec = false: save without a new undo step (the end of a Rerouter drag, whose start was recorded)
     setProject((p) => {
       const n = syncLinks(fn(p)); latest.current = n;
-      if (persist && (n.nodes !== p.nodes || n.edges !== p.edges || n.annotations !== p.annotations)) history.record({ nodes: p.nodes, edges: p.edges, annotations: p.annotations });
+      if (persist && rec && (n.nodes !== p.nodes || n.edges !== p.edges || n.annotations !== p.annotations || n.reroutes !== p.reroutes)) history.record({ nodes: p.nodes, edges: p.edges, annotations: p.annotations, reroutes: p.reroutes });
       if (persist) { dirty.current = true; version.current++; setSaveState('pending'); clearTimeout(timer.current); timer.current = setTimeout(() => save().catch(() => {}), 600); }
       return n;
     });
@@ -153,10 +158,10 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
 
   const applyHistory = useCallback((dir) => {
     setProject((p) => {
-      const cur = { nodes: p.nodes, edges: p.edges, annotations: p.annotations };
+      const cur = { nodes: p.nodes, edges: p.edges, annotations: p.annotations, reroutes: p.reroutes };
       const snap = dir === 'undo' ? history.undo(cur) : history.redo(cur);
       if (!snap) return p;
-      const n = { ...p, nodes: snap.nodes, edges: snap.edges, annotations: snap.annotations ?? p.annotations }; latest.current = n;
+      const n = { ...p, nodes: snap.nodes, edges: snap.edges, annotations: snap.annotations ?? p.annotations, reroutes: snap.reroutes ?? p.reroutes }; latest.current = n;
       dirty.current = true; version.current++; /* dirty: the background refresh must not replace the undone state before it is saved */ setSaveState('pending'); clearTimeout(timer.current); timer.current = setTimeout(() => save().catch(() => {}), 600);
       return n;
     });
@@ -224,6 +229,11 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
         }).filter(([, k]) => k));
         if (JSON.stringify(ptype) !== JSON.stringify(n.data?._ptype || {})) n = { ...n, data: { ...n.data, _ptype: ptype } };
       }
+      if (n.type === 'webapp') { // what each OUTPUT shows, from the node feeding it
+        const otype = Object.fromEntries((n.data?.outputs || []).map((o) => { const e = edges.find((x) => x.target === n.id && x.targetHandle === `show:${o.id}`); const s = e && nodes.find((x) => x.id === e.source); if (!s) return [o.id, null];
+          const k = s.type === 'variable' ? ({ text: 'text', choice: 'text', number: 'number', boolean: 'yes/no', list: 'list', map: 'map', file: 'file' })[s.data?.type] || 'text' : ({ prompt: 'text', context: 'text', transcript: 'transcript', media: 'media', assets: 'files', examples: 'images', skill: 'text', music: 'audio' })[s.type] || 'file'; return [o.id, k]; }).filter(([, k]) => k));
+        if (JSON.stringify(otype) !== JSON.stringify(n.data?._otype || {})) n = { ...n, data: { ...n.data, _otype: otype } };
+      }
       if (isAttachment(n)) { const par = parentOf(nodes, edges, n.id); const orphan = (!par || !PARENTS[n.type].includes(parentType(par))) && !edges.some((e) => e.source === n.id && e.sourceHandle === 'give'); /* wired by its give port into a tool's input (Media Merger, Media Injector, Outgoing Webhook…) = in use */ const shared = par?.type === 'start'; return orphan === !!n.data._orphan && shared === !!n.data._shared ? n : { ...n, data: { ...n.data, _orphan: orphan, _shared: shared } }; }
       if (n.type === 'start') { const k = attachmentsOf(nodes, edges, n.id).length; const ao = startAgentOptions(nodes); const same = JSON.stringify(ao) === JSON.stringify(n.data._agentOpts || []); return k === (n.data._shared || 0) && same && n.deletable === false ? n : { ...n, deletable: false, data: { ...n.data, _shared: k, _agentOpts: ao } }; }
       if (n.type === 'finish') return n.deletable === false ? n : { ...n, deletable: false }; // Start and Finish can never be deleted
@@ -240,6 +250,9 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
   const edgesView = useMemo(() => project?.edges.filter((e) => { if (agents.length && /^opt:(model|effort):/.test(String(e.targetHandle)) && project.nodes.find((n) => n.id === e.target)?.type === 'start' && !startAgentOptions(project.nodes).some((o) => `opt:${o.key}` === e.targetHandle)) return false; /* an agent port that is not shown (e.g. its Manim node was deleted) */ const t = String(e.targetHandle).startsWith('in:') && project.nodes.find((n) => n.id === e.target); return !((t?.type === 'compare' || t?.type === 'arithmetic' || t?.type === 'mediamerge') && !(t.data?.inputs || []).some((i) => `in:${i.id}` === e.targetHandle)); }).map((e) => ((e.sourceHandle || '').startsWith?.('out:') && (e.targetHandle === 'trigger' || String(e.targetHandle).startsWith('trigger-')) ? { ...e, animated: false, className: 'trig-edge receive' } : e.sourceHandle === 'output' || e.sourceHandle === 'give' || String(e.sourceHandle).startsWith('split:') || String(e.sourceHandle).startsWith('tsplit:') || String(e.sourceHandle).startsWith('out:') ? { ...e, animated: false, className: 'out-edge' } : ['finish', 'fail', 'receive', 'preview', 'render', 'true', 'false'].includes(e.sourceHandle) ? { ...e, animated: false, className: `trig-edge ${e.sourceHandle === 'true' ? 'finish' : e.sourceHandle === 'false' ? 'fail' : e.sourceHandle}` } : isAttachment(project.nodes.find((n) => n.id === e.source)) ? { ...e, animated: false, className: 'attach-edge', targetHandle: 'attach' } : e)) || [], [project?.nodes, project?.edges]);
   // live layer on top of the canvas view (classes only: nothing here is saved)
   const liveView = useMemo(() => view.map((n) => { const run = runningIds.has(n.id); const f = flash[n.id]; if (!run && !f) return n; return { ...n, className: [n.className, run && 'live-running', f && `live-${f}`].filter(Boolean).join(' ') }; }), [view, runningIds, flash]);
+  const rrView = useMemo(() => buildRerouteView(project?.reroutes, project?.edges), [project?.reroutes, project?.edges]);
+  const titleOf = useCallback((id) => { const n = latest.current?.nodes.find((x) => x.id === id); return n ? nodeTitle(n) : id; }, []);
+  const placeReroute = useCallback((pt) => { const id = `rr${Date.now().toString(36)}${Math.random().toString(36).slice(2, 4)}`; change((p) => ({ ...p, reroutes: [...(p.reroutes || []), { id, x: Math.round(pt.x - 21), y: Math.round(pt.y - 21), inSide: 'left', outSide: 'right' }] })); setRrSel(id); setRrPick(true); }, [change]);
   const liveEdges = useMemo(() => edgesView.map((e) => {
     const f = fire[e.id]; const feed = runningIds.has(e.target) && !(e.targetHandle === 'trigger' || String(e.targetHandle).startsWith('trigger-')); // an input of a running node: it is being read
     if (!f && !feed) return e;
@@ -251,6 +264,8 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
   const isValidConnection = useCallback((c) => {
     const p = latest.current; if (!p || c.source === c.target) return false;
     const src = p.nodes.find((n) => n.id === c.source); const dst = p.nodes.find((n) => n.id === c.target); if (!src || !dst) return false;
+    if (String(c.targetHandle || '').startsWith('show:')) return dst.type === 'webapp' && (dst.data?.outputs || []).some((o) => `show:${o.id}` === c.targetHandle) && ((src.type === 'variable' && c.sourceHandle === 'value') || (c.sourceHandle === 'give' && SHOW_FEEDERS.includes(src.type))) && !p.edges.some((e) => e.target === dst.id && e.targetHandle === c.targetHandle); // a Web Interface OUTPUT: a Variable, or a Prompt / Context / Transcript / Media / Assets / Examples / Skill / Background Track node, is shown on the page (one feed per output)
+    if (c.targetHandle === 'trigger-condition' && src.type === 'variable' && c.sourceHandle === 'value') return dst.type === 'repeat' && src.data?.type === 'boolean' && !p.edges.some((e) => e.source === c.source && e.target === c.target && e.targetHandle === 'trigger-condition'); // a boolean Variable is a Repeat's condition too (it holds while the Variable is true)
     if (src.type === 'finish') { // the Finish node's Preview / Render ports -> a tool's Trigger, or Start's Preview / Render trigger
       if (c.sourceHandle !== 'preview' && c.sourceHandle !== 'render') return false;
       if (dst.type === 'framepuller' && c.targetHandle === 'input') return c.sourceHandle === 'preview' && !p.edges.some((e) => e.target === dst.id && e.targetHandle === 'input'); // the Single-Frame Puller's input: the full preview (one feed)
@@ -282,7 +297,7 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
       if (src.type === 'variable') { // a Variable's give port -> an input of a Comparison Operator (all of one type), or any typed input (the Variable then takes that input's type)
         if (c.sourceHandle !== 'value' || p.edges.some((e) => e.target === dst.id && e.targetHandle === c.targetHandle)) return false;
         if (dst.type === 'compare') {
-          if (!(dst.data?.inputs || []).some((i) => `in:${i.id}` === c.targetHandle) || varKind(src) === 'file') return false;
+          if (!(dst.data?.inputs || []).some((i) => `in:${i.id}` === c.targetHandle) || ['file', 'map', 'list'].includes(varKind(src))) return false; // a file, a map or a list is not something to compare
           const others = p.edges.filter((e) => e.target === dst.id && String(e.targetHandle).startsWith('in:')).map((e) => p.nodes.find((n) => n.id === e.source)).filter((n) => n?.type === 'variable');
           return others.every((n) => cmpType(n) === cmpType(src));
         }
@@ -290,10 +305,15 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
         const lock = lockOf(p.nodes, p.edges, src); return !lock || lock.key === info.key; // already locked to another kind of input: no
       }
       if (isTriggerSource(c)) { // On Finish / On Fail / webhook On Finish -> a tool's Trigger, or Start's Preview / Render trigger
+        if (c.sourceHandle === 'next' && !['listiter', 'mapiter'].includes(src.type)) return false; // Next: only the List / Map Iterator has it
+        if (c.sourceHandle === 'intact' && src.type !== 'strsplit') return false; // On Intact: only the String Splitter has it
+        if ((c.sourceHandle === 'do' || c.sourceHandle === 'evaluate') && src.type !== 'repeat') return false; // Do / Evaluate condition: only Repeat has them
+        if (c.targetHandle === 'trigger-condition' && !(dst.type === 'repeat' && src.type === 'compare' && (c.sourceHandle === 'true' || c.sourceHandle === 'false')) ) return false; // Repeat's Condition input takes a Comparison Operator's True (loop while it holds) or False (loop while it does not) output
+        if (c.targetHandle === 'trigger-condition' && p.edges.some((e) => e.source === c.source && e.target === c.target && e.targetHandle === 'trigger-condition' && e.sourceHandle !== c.sourceHandle)) return false; // not True and False of the same comparison: that would always hold
         if (src.type === 'compare' ? !['true', 'false'].includes(c.sourceHandle) : ['true', 'false'].includes(c.sourceHandle) || (src.type === 'startup' && c.sourceHandle === 'fail')) return false;
         if (src.type === 'inwebhook' || src.type === 'webapp' ? c.sourceHandle !== 'receive' : c.sourceHandle === 'receive' || !hasFinishOut(src)) return false;
         if (dst.type === 'start') return START_TRIGGERS.includes(c.targetHandle);
-        return hasTriggerIn(dst) && (c.targetHandle === 'trigger' || (dst.type === 'chromakey' && c.targetHandle === 'trigger-render')) && !p.edges.some((e) => e.source === c.source && e.sourceHandle === c.sourceHandle && e.target === c.target && e.targetHandle === c.targetHandle);
+        return hasTriggerIn(dst) && (c.targetHandle === 'trigger' || (dst.type === 'chromakey' && c.targetHandle === 'trigger-render') || (['listiter', 'mapiter'].includes(dst.type) && (c.targetHandle === 'trigger-break' || c.targetHandle === 'trigger-continue')) || (dst.type === 'repeat' && c.targetHandle === 'trigger-condition')) && !p.edges.some((e) => e.source === c.source && e.sourceHandle === c.sourceHandle && e.target === c.target && e.targetHandle === c.targetHandle); // Break / Continue: the List / Map Iterator's signals to its running iteration
       }
       if (src.type === 'webapp' && String(c.sourceHandle).startsWith('out:') && (dst.type === 'start' ? START_TRIGGERS.includes(c.targetHandle) : hasTriggerIn(dst) && (c.targetHandle === 'trigger' || (dst.type === 'chromakey' && c.targetHandle === 'trigger-render')))) { // an input wired to a trigger is a BUTTON on the page: it sends that trigger (one input is a button OR a data field, never both)
         return !p.edges.some((e) => e.source === c.source && e.sourceHandle === c.sourceHandle && !(e.targetHandle === 'trigger' || String(e.targetHandle).startsWith('trigger-'))) && !p.edges.some((e) => e.source === c.source && e.sourceHandle === c.sourceHandle && e.target === c.target && e.targetHandle === c.targetHandle);
@@ -306,6 +326,7 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
         return c.targetHandle === 'input' && !!webhookFormats[dst.type] && (isAttachment(dst) || dst.type === 'pptx' || dst.type === 'pptemplate') && oneFeed;
       }
       if (TOOL_OUTPUTS[src.type]?.includes('variable')) return c.sourceHandle === 'output' && dst.type === 'variable' && c.targetHandle === 'input' && oneFeed; // Script Writer -> a Variable's input (its give port then feeds e.g. VoiceBox → Script)
+      if (c.sourceHandle === 'transcript') return src.type === 'fishclone' && dst.type === 'transcript' && c.targetHandle === 'input' && oneFeed; // the Fish Voice Clone's Transcript dot -> a Transcript node
       return c.sourceHandle === 'output' && c.targetHandle === 'input' && isAttachment(dst) && !!TOOL_OUTPUTS[src.type]?.includes(dst.type) && oneFeed; // ToolBox output port -> a sub-node's input port
     }
     if (src.type === 'mcptool' && c.sourceHandle) { // an MCP Tool's parameter ports and triggers
@@ -321,7 +342,7 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
     }
     if (c.sourceHandle === 'give' && dst.type === 'previewscreen') return c.targetHandle === 'input' && !!previewSourceOf(src) && !p.edges.some((e) => e.target === dst.id && e.targetHandle === 'input'); // a Media node, or an Assets node holding a showable file: one feed
     if (c.sourceHandle === 'give') { // a sub-node's value -> an input port of an Outgoing Webhook (one feed per input; the type decides what can feed it)
-      const list = dst.type === 'mediamerge' ? (dst.data?.inputs || []).map((i) => ({ ...i, type: 'file', only: ['media'] })) : dst.type === 'outwebhook' ? dst.data?.inputs : dst.type === 'shellcmd' ? [{ id: 'cmd', type: 'text' }] : dst.type === 'base64enc' ? [{ id: 'src', type: 'file', only: ['media', 'assets', 'transcript', 'context'] }] : dst.type === 'mediainject' ? [{ id: 'transcript', type: 'file', only: ['transcript'] }] : dst.type === 'mediasplit' ? dst.data?.splits?.map((s) => ({ ...s, type: 'text' })) : null; // Media Splitter splits are text inputs
+      const list = dst.type === 'mediamerge' || dst.type === 'fishprofile' ? (dst.data?.inputs || []).map((i) => ({ ...i, type: 'file', only: ['media'] })) : dst.type === 'fishscript' ? [{ id: 'prompt', type: 'text', only: ['prompt', 'context'] }] : dst.type === 'outwebhook' ? dst.data?.inputs : dst.type === 'shellcmd' ? [{ id: 'cmd', type: 'text' }] : dst.type === 'base64enc' ? [{ id: 'src', type: 'file', only: ['media', 'assets', 'transcript', 'context'] }] : dst.type === 'mediainject' ? [{ id: 'transcript', type: 'file', only: ['transcript'] }] : dst.type === 'mediasplit' ? dst.data?.splits?.map((s) => ({ ...s, type: 'text' })) : null; // Media Splitter splits are text inputs
       const inp = list && String(c.targetHandle).startsWith('in:') ? list.find((i) => `in:${i.id}` === c.targetHandle) : null;
       return !!inp && (inp.only || (inp.type === 'file' ? ['media', 'transcript', 'assets'] : ['prompt', 'context', 'transcript'])).includes(src.type) && !p.edges.some((e) => e.target === dst.id && e.targetHandle === c.targetHandle);
     }
@@ -458,6 +479,11 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
     if (type === 'clip') return setClipPicker(true);
     if (type === 'savedtemplate') return setTplPicker(true);
     if (type === 'preset') return setPresetPicker(true);
+    if (type === 'truevalue' || type === 'falsevalue') { // True / False: a boolean Variable node (same ports, same behaviour), small and green / red
+      const on = type === 'truevalue'; const id = `n${Date.now().toString(36)}`; const c = (at?.pos ?? rf.screenToFlowPosition({ x: window.innerWidth * 0.3, y: window.innerHeight * 0.3 }));
+      change((p) => ({ ...p, nodes: [...p.nodes.map((n) => ({ ...n, selected: false })), { id, type: 'variable', selected: true, position: c, data: { ...defaultNodeData.variable, title: on ? 'True' : 'False', type: 'boolean', value: on, preset: on ? 'true' : 'false' } }] }));
+      setTab('node'); return;
+    }
     if (type === 'startup') { const ex = project.nodes.find((n) => n.type === 'startup'); if (ex) { selectNode(ex.id); toast('Only one Startup Trigger', 'A project has a single Startup Trigger: it is selected now.', 'info'); return; } }
     if (isTool({ type })) { // ToolBox nodes sit free on the canvas, outside the Start → Finish chain
       const id = `n${Date.now().toString(36)}`; const c = (at?.pos ?? rf.screenToFlowPosition({ x: window.innerWidth * 0.3, y: window.innerHeight * 0.3 }));
@@ -593,7 +619,7 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
   ];
 
   return (<div className="layout">
-    <div className="canvas" onDragOver={(e) => { if (e.dataTransfer.types.includes(NODE_DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }} onDrop={onNodeDrop} style={{ '--dock': termOpen && runId ? `${termH}px` : '0px' }}>
+    <div className={`canvas${rrPick ? ' rr-picking' : ''}`} onDragOver={(e) => { if (e.dataTransfer.types.includes(NODE_DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }} onDrop={onNodeDrop} style={{ '--dock': termOpen && runId ? `${termH}px` : '0px' }}>
       <div className="fab-wrap">
         <AddMenu onAdd={addNode} onAnnotate={setPaintTool} onAddPreset={addPreset} onAddClip={addClip} onAddTemplate={addSavedTemplate} onManagePresets={() => setPresetPicker(true)} onSharePreset={(p) => setShareSaved(p)} selectedLabel={selected ? nodeTitle(selected) : ''} nodes={project.nodes} onFocus={focusNode} />
         <FilesMenu open={filesOpen} setOpen={setFilesOpen} projectId={project.id} runs={runs} openRun={openRun} appendNodes={appendNodes} onAddClip={addClip} onAddPreset={addPreset} onRenamed={(plan) => change((p) => ({ ...p, nodes: renameRefs(p.nodes, plan) }))} nodes={project.nodes} onMoved={(m) => change((p) => ({ ...p, nodes: moveRefs(p.nodes, m.from, m.to, m.name) }))} onRelocated={(moved) => change((p) => ({ ...p, nodes: relocateRefs(p.nodes, moved) }))} />
@@ -610,17 +636,18 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
         <b>Build your video as a chain of nodes</b>
         <ol><li>Upload a video or audio file in the <a onClick={() => setFilesOpen(true)}><b>+ Files</b></a> button (bottom left)</li><li>Click <b>+ Video node</b>, pick the video and mark a window</li><li>Add more nodes (and transitions) — they are inserted after the selected node, between Start and Finish</li><li>Press <b>Generate video</b></li></ol>
       </div>}
-      <PreviewCtx.Provider value={{ projectId: project.id, previewKey }}><NodeActions.Provider value={actions}><AgentsCtx.Provider value={agentsCtx}><ReactFlow connectionRadius={48} nodes={liveView} edges={liveEdges} edgeTypes={EDGE_TYPES} nodeTypes={nodeTypes} fitView fitViewOptions={{ maxZoom: 1 }} deleteKeyCode={['Backspace', 'Delete']} proOptions={{ hideAttribution: true }}
+      <PreviewCtx.Provider value={{ projectId: project.id, previewKey }}><NodeActions.Provider value={actions}><AgentsCtx.Provider value={agentsCtx}><RerouteCtx.Provider value={rrView}><ReactFlow connectionRadius={48} nodes={liveView} edges={liveEdges} edgeTypes={EDGE_TYPES} nodeTypes={nodeTypes} fitView fitViewOptions={{ maxZoom: 1 }} deleteKeyCode={['Backspace', 'Delete']} proOptions={{ hideAttribution: true }}
         isValidConnection={isValidConnection}
         onConnectStart={() => document.body.classList.add('rf-connecting')} onConnectEnd={() => document.body.classList.remove('rf-connecting')}
-        onNodeClick={() => { setTab('node'); setCtxMenu(null); }} onPaneClick={() => { setAsidePeek(false); setCtxMenu(null); }}
+        onNodeClick={() => { setTab('node'); setCtxMenu(null); }} onPaneClick={() => { setAsidePeek(false); setCtxMenu(null); setRrSel(null); setRrPick(false); }} onEdgeClick={(ev, edge) => { if (rrPick && rrSel) { ev.stopPropagation(); change((p) => ({ ...p, edges: toggleVia(p.edges, edge.id, rrSel) })); } }}
         onNodeContextMenu={(e, n) => { e.preventDefault(); if (!(project.nodes.filter((x) => x.selected).length > 1 && project.nodes.find((x) => x.id === n.id)?.selected)) selectNode(n.id); /* right-click inside a multi-selection keeps it */ setCtxMenu({ x: e.clientX, y: e.clientY, id: n.id }); }} onPaneContextMenu={(e) => { e.preventDefault(); setCtxMenu(null); }} onMoveStart={() => setCtxMenu(null)}
         onNodesChange={(cs) => { const c = cs.toArray(); change((p) => { const removed = c.filter((x) => x.type === 'remove').map((x) => x.id); const q = removed.length ? removeWithAttachments(p, removed) : p; return { ...q, nodes: new NodeChangeset(c.filter((x) => x.type !== 'remove')).applyTo(q.nodes) }; }, c.some((x) => !VIEW_ONLY.has(x.type))); }}
         onEdgesChange={(cs) => { const c = cs.toArray(); change((p) => ({ ...p, edges: new EdgeChangeset(c).applyTo(p.edges) }), c.some((x) => x.type !== 'select')); }}
         onConnect={(c) => change((p) => retypeVariable({ ...p, edges: addEdge({ ...c, animated: !c.targetHandle }, p.edges) }, c))}>
         <Background gap={24} /><Controls /><MiniMap pannable zoomable />
-        <Annotations tool={paintTool} setTool={setPaintTool} items={project.annotations || []} onChange={(annotations) => change((p) => ({ ...p, annotations }))} onSelectShape={() => change((p) => ({ ...p, nodes: p.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)) }), false)} />
-      </ReactFlow></AgentsCtx.Provider></NodeActions.Provider></PreviewCtx.Provider>
+        <Reroutes project={project} view={rrView} change={change} snapshot={() => history.record({ nodes: project.nodes, edges: project.edges, annotations: project.annotations, reroutes: project.reroutes })} sel={rrSel} setSel={setRrSel} pick={rrPick} setPick={setRrPick} titleOf={titleOf} />
+        <Annotations onPlaceReroute={placeReroute} tool={paintTool} setTool={setPaintTool} items={project.annotations || []} onChange={(annotations) => change((p) => ({ ...p, annotations }))} onSelectShape={() => change((p) => ({ ...p, nodes: p.nodes.map((n) => (n.selected ? { ...n, selected: false } : n)) }), false)} />
+      </ReactFlow></RerouteCtx.Provider></AgentsCtx.Provider></NodeActions.Provider></PreviewCtx.Provider>
       {runId && termOpen && <RunDrawer project={project} runId={runId} onHide={() => setTermOpen(false)} height={termH} setHeight={setTermH} />}
     </div>
     <aside style={{ width: asideW, display: asideVisible ? undefined : 'none' }}><div className="aside-resize" onPointerDown={startAsideResize} title="Drag to resize" /><AgentsCtx.Provider value={agentsCtx}><FloatEditCtx.Provider value={{ previewKey, setFloating, applyFloat, project }}>
@@ -668,7 +695,7 @@ function NewProject({ onCreated }) {
 }
 
 export default function App() {
-  const [projects, setProjects] = useState(null); const [id, setId] = useState(new URLSearchParams(location.search).get('project') || localStorage.getItem('sf.project'));
+  const [projects, setProjects] = useState(null); const [id, setId] = useState(new URLSearchParams(location.search).get('project')); // no link = the Home page (the address bar keeps ?project= while a project is open, so a reload stays in it)
   const [about, setAbout] = useState(false);
   const [toolSlot, setToolSlot] = useState(null); const [gdata, setGdata] = useState(null); const [group, setGroupState] = useState(localStorage.getItem('sf.group') || NONE);
   const setGroup = (g) => { setGroupState(g); try { localStorage.setItem('sf.group', g); } catch { /* ignore */ } };
@@ -676,7 +703,7 @@ export default function App() {
   const loadGroups = () => api.groups().then(setGdata).catch(() => setGdata({ groups: [], ungrouped: [] }));
   const load = () => Promise.all([loadProjects(), loadGroups()]);
   useEffect(() => { load(); }, []);
-  useEffect(() => { if (id) localStorage.setItem('sf.project', id); else localStorage.removeItem('sf.project'); }, [id]);
+  useEffect(() => { if (id) { localStorage.setItem('sf.project', id); pushRecent(id); } else localStorage.removeItem('sf.project'); }, [id]); // the last opened projects feed Home's "Jump back in"
   // the address bar always shows ?project=<id>, so it is itself a link to the open project (lib/links.js projectLink)
   useEffect(() => { try { const u = new URL(location.href); if (id) u.searchParams.set('project', id); else u.searchParams.delete('project'); if (u.href !== location.href) history.replaceState(history.state, '', u); } catch { /* ignore */ } }, [id]);
   const linked = useRef(new URLSearchParams(location.search).get('project')); // a project opened from a link
@@ -693,13 +720,14 @@ export default function App() {
   const tabs = tabIds.map((pid) => byId[pid]).filter(Boolean);
   const place = async (pid, after) => { if (activeGroup !== NONE) await api.assignProject(pid, activeGroup, after).catch(() => {}); await load(); };
   return (<div className="app">
-    <header><button className="brand" onClick={() => setAbout(true)} title="What is SceneClaw Studio? Click for a short animated tour" aria-label="About SceneClaw Studio"><img src="/logo.svg" alt="" width="26" height="26" /><span className="brand-text">SceneClaw <em>Studio</em></span></button>
-      <GroupPicker data={gdata} active={activeGroup} setActive={setGroup} projectId={id} onChanged={load} onImported={(r) => r.projects[0] && setId(r.projects[0].id)} />
+    <header><button className={`home-btn ${id ? '' : 'on'}`} onClick={() => setId(null)} title="Home: all your projects" aria-label="Home" aria-current={id ? undefined : 'page'}><Icon name="home" /><span>Home</span></button><span className="home-sep" aria-hidden="true" />
+      <button className="brand" onClick={() => setAbout(true)} title="What is SceneClaw Studio? Click for a short animated tour" aria-label="About SceneClaw Studio"><img src="/logo.svg" alt="" width="26" height="26" /><span className="brand-text">SceneClaw <em>Studio</em></span></button>
+      {id && <GroupPicker data={gdata} active={activeGroup} setActive={setGroup} projectId={id} onChanged={load} onImported={(r) => r.projects[0] && setId(r.projects[0].id)} />}
       <span className="grow" /><span ref={setToolSlot} className="tool-slot" /><NotifyToggle /></header>
-    <ProjectTabs projects={tabs} activeId={id} onSelect={setId} onRename={async (pid, name) => { await api.saveProject(pid, { name }); await load(); if (pid === id) reloadOpen(); toast('Project renamed', name); }} more={(p) => <ProjectMenu project={p} onChanged={(pid) => { load(); if (pid === id) reloadOpen(); }} onDeleted={(pid) => { if (pid === id) setId(null); load(); }} onOpen={async (pid) => { await place(pid, id); setId(pid); }} />} after={<NewProject onCreated={async (p) => { await place(p.id); setId(p.id); }} />} />
+    {id && <ProjectTabs projects={tabs} activeId={id} onSelect={setId} onRename={async (pid, name) => { await api.saveProject(pid, { name }); await load(); if (pid === id) reloadOpen(); toast('Project renamed', name); }} more={(p) => <ProjectMenu project={p} onChanged={(pid) => { load(); if (pid === id) reloadOpen(); }} onDeleted={(pid) => { if (pid === id) setId(null); load(); }} onOpen={async (pid) => { await place(pid, id); setId(pid); }} />} after={<NewProject onCreated={async (p) => { await place(p.id); setId(p.id); }} />} />}
     <Toasts />
     {about && <Suspense fallback={null}><AboutStudio onClose={() => setAbout(false)} /></Suspense>}
     {id ? <ReactFlowProvider key={`${id}|${reload}`}><Editor projectId={id} onMissing={missing} onProject={setCurrent} toolSlot={toolSlot} reopened={reloadFor === id} /></ReactFlowProvider>
-      : <div className="center">{projects === null ? <div className="spinner" /> : projects.length ? 'Open a project tab, or pick another group.' : 'Create your first project with “+ New project”.'}</div>}
+      : <Home projects={projects} gdata={gdata} onOpen={setId} onChanged={load} onDeleted={() => load()} onCreated={(p) => setId(p.id)} />}
   </div>);
 }

@@ -4,6 +4,8 @@
 
 Docker is the easiest way to run SceneClaw Studio. One container holds everything: the editor, the video engines, ffmpeg, Claude Code, transcription, Manim and Blender. You only need [Docker](https://docs.docker.com/get-docker/).
 
+Text to speech is not inside the container: it comes from your own [Voicebox](https://github.com/jamiepine/voicebox) server, or from the [Fish Audio](https://fish.audio) cloud (see [Settings](#settings)).
+
 - [Install](#install)
 - [Everyday commands](#everyday-commands)
 - [Update](#update)
@@ -62,7 +64,7 @@ If you skipped step 2, log in to Claude once, from a second terminal:
 docker exec -it sceneclaw claude login
 ```
 
-Your projects, settings and Claude login are kept in the `sceneclaw-data` volume, so they stay safe when you stop, delete or update the container.
+Your projects, settings, Claude login and a saved Fish Audio key are kept in the `sceneclaw-data` volume, so they stay safe when you stop, delete or update the container.
 
 ---
 
@@ -191,6 +193,7 @@ Put these in your `.env` file. All are optional. The full list is in [`.env.exam
 |---|---|
 | `ANTHROPIC_API_KEY` | Your Claude key (or use `CLAUDE_CODE_OAUTH_TOKEN`, or log in instead). |
 | `VOICEBOX_URL` | Your Voicebox server, for text to speech. Example: `http://host.docker.internal:17493/mcp` |
+| `FISH_API_KEY` | Your [Fish Audio](https://fish.audio/app/api-keys) key, for the Fish Audio nodes (voice profiles, voice cloning, speech). You can also paste it in a Fish Audio node instead. A key saved there wins over this one. |
 | `TRANSCRIBE_LANGUAGE` | Force a transcription language, like `en` or `ar`. By default it is detected. |
 | `SCENECLAW_DEBUG=1` | Show more output in the terminal. |
 | `SCENECLAW_ALLOW_ALL_ORIGINS=1` | Let other devices use the editor. See the warning in [More ways to run](#more-ways-to-run). |
@@ -264,5 +267,6 @@ To make the image smaller, leave out what you don't need:
 | The AI agents don't work | Log in: `docker exec -it sceneclaw claude login` |
 | Another device can't use the editor | That is the safe default. See [More ways to run](#more-ways-to-run). |
 | Text to speech doesn't work | Set `VOICEBOX_URL` in `.env`, and make Voicebox listen on `0.0.0.0`. |
+| A Fish Audio node says there is no key, or that the key was rejected | Put the key in `FISH_API_KEY` in `.env` (then [update](#update) the container), or paste it in the node's side panel. A key saved in the panel wins over `.env`: press **Remove saved key** to use the `.env` one. The start-up text says which key is used. Use a **Fish Audio Health Check** node to test it. The container also needs internet access. |
 | Transcription is slow | It is using the CPU. Use the GPU command. The first run also downloads the model (~0.9 GB). |
 | Everything is slow on Mac or Windows | Give Docker more CPU and memory in Docker Desktop → Settings → Resources. |

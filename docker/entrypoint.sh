@@ -48,6 +48,17 @@ if [ -n "${VOICEBOX_URL:-}" ]; then
 else
   dim "Speech is off: VOICEBOX_URL is empty."
 fi
+
+# --- Fish Audio (a cloud API: nothing is installed for it; only says where the key comes from, never the key itself) -------------
+# A key saved in the studio (Fish Audio node's side panel) lives in <data>/fish.json and WINS over FISH_API_KEY from .env.
+if grep -Eqs '"apiKey"[[:space:]]*:[[:space:]]*"[^"]' "$SCENECLAW_HOME/fish.json"; then
+  ok "Fish Audio: using the key saved in the studio"
+  [ -n "${FISH_API_KEY:-}" ] && dim "(it wins over FISH_API_KEY from your settings; press “Remove saved key” in a Fish Audio node to use that one)"
+elif [ -n "${FISH_API_KEY:-}" ]; then
+  ok "Fish Audio: using FISH_API_KEY from your settings"
+else
+  dim "Fish Audio is off: no key (set FISH_API_KEY in .env, or paste it in a Fish Audio node)."
+fi
 echo
 
 # --- start both servers ---------------------------------------------------------------------------------------------------

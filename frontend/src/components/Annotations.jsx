@@ -5,7 +5,7 @@ import { ViewportPortal, useReactFlow } from '@xyflow/react';
 // Painting layer for the node canvas: Text, Rectangle, Circle, Pen. Shapes live in flow coordinates (they pan/zoom with the
 // nodes) and are stored in project.annotations. Select tool: click a shape to select, drag to move, Delete to remove.
 export const COLORS = ['#f5f5f7', '#7c5cff', '#2dd4bf', '#fbbf24', '#ff5c7a'];
-const HINT = { text: 'Click on the canvas, type, press Enter', rect: 'Drag to draw a rectangle', circle: 'Drag to draw a circle (Shift = perfect circle)', pen: 'Drag to draw freehand' };
+const HINT = { text: 'Click on the canvas, type, press Enter', rect: 'Drag to draw a rectangle', circle: 'Drag to draw a circle (Shift = perfect circle)', pen: 'Drag to draw freehand', reroute: 'Click where the Rerouter should go' };
 const SIZE = 3; const FONT = 22;
 const uid = () => `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
@@ -27,7 +27,7 @@ function Shape({ a, selected, onDown }) {
   return (<g className="nopan nodrag">{body}{hitEl}{b && <rect x={b.x - 6} y={b.y - 6} width={b.w + 12} height={b.h + 12} fill="none" stroke="#7c5cff" strokeWidth={1.5} strokeDasharray="5 4" style={{ pointerEvents: 'none' }} />}</g>);
 }
 
-export default function Annotations({ items, onChange, onSelectShape, tool, setTool }) {
+export default function Annotations({ items, onChange, onSelectShape, tool, setTool, onPlaceReroute }) {
   const rf = useReactFlow();
   const [color, setColor] = useState(COLORS[0]);
   const [draft, setDraft] = useState(null); const [sel, setSel] = useState(null); const [drag, setDrag] = useState(null); const [typing, setTyping] = useState(null);
@@ -55,6 +55,7 @@ export default function Annotations({ items, onChange, onSelectShape, tool, setT
   const down = (e) => {
     if (e.button !== 0) return;
     const p = flowPos(e);
+    if (tool === 'reroute') { onPlaceReroute?.(p); setTool('select'); return; } // a Rerouter is not a shape: it is placed where you click
     if (tool === 'text') { textAt.current = { ...rel(e), fx: p.x, fy: p.y, value: '' }; return; } // the input opens on pointer-up, so this click can't steal its focus
     e.currentTarget.setPointerCapture(e.pointerId); origin.current = p;
     setDraft(tool === 'pen' ? { id: uid(), type: 'pen', x: p.x, y: p.y, points: [[0, 0]], color, size: SIZE } : { id: uid(), type: tool, x: p.x, y: p.y, w: 0, h: 0, color, size: SIZE });
@@ -107,10 +108,10 @@ export default function Annotations({ items, onChange, onSelectShape, tool, setT
     </div>}
     {(tool !== 'select' || sel) && <div className="paint-bar" onPointerDown={(e) => e.stopPropagation()}>
       <span className="pb-hint">{tool !== 'select' ? HINT[tool] : 'Drag to move · Delete to remove'}</span>
-      <span className="pb-sep" />
+      {tool !== 'reroute' && <><span className="pb-sep" />
       {COLORS.map((c) => <button key={c} className={`pb-col ${c === color ? 'on' : ''}`} style={{ background: c }} title="Color" onClick={() => { setColor(c); if (sel) onChange(items.map((a) => (a.id === sel ? { ...a, color: c } : a))); }} />)}
       <span className="pb-sep" />
-      <button className="pb" title="Delete selected (Delete)" disabled={!sel} onClick={() => { onChange(items.filter((a) => a.id !== sel)); setSel(null); }}><Icon name="trash" /></button>
+      <button className="pb" title="Delete selected (Delete)" disabled={!sel} onClick={() => { onChange(items.filter((a) => a.id !== sel)); setSel(null); }}><Icon name="trash" /></button></>}
       <button className="pb pb-done" title="Done (Esc)" onClick={() => { setTool('select'); setSel(null); setTyping(null); }}><Icon name="check" /> Done</button>
     </div>}
   </>);

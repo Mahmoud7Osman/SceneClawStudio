@@ -2,7 +2,7 @@ import { isVideo, attachmentsOf, mediaOf } from './graph.js';
 
 // Nodes whose ports come from a list in their data (one port per item id). Removing the item must remove its wires too, or the
 // dangling edge keeps counting in isValidConnection ("one feed per input") and a Comparison Operator keeps the removed input's type.
-const PORT_LISTS = { mediasplit: 'splits', transcriptsplit: 'splits', mediamerge: 'inputs', compare: 'inputs', arithmetic: 'inputs', outwebhook: 'inputs', mcptool: 'params', inwebhook: 'outputs', webapp: 'inputs' };
+const PORT_LISTS = { mediasplit: 'splits', transcriptsplit: 'splits', mediamerge: 'inputs', fishprofile: 'inputs', compare: 'inputs', arithmetic: 'inputs', outwebhook: 'inputs', mcptool: 'params', inwebhook: 'outputs', webapp: 'inputs' };
 const portIds = (n) => { const l = n && PORT_LISTS[n.type] && n.data?.[PORT_LISTS[n.type]]; return Array.isArray(l) ? new Set(l.map((x) => x?.id).filter(Boolean)) : null; };
 function pruneEdges(p) {
   const byId = new Map(p.nodes.map((n) => [n.id, n])); const ids = new Map();
@@ -10,6 +10,7 @@ function pruneEdges(p) {
   const keep = (e) => {
     const t = byId.get(e.target); const ti = /^in:(.+)$/.exec(String(e.targetHandle || ''));
     if (t && ti && PORT_LISTS[t.type] && !has(t, ti[1])) return false;
+    const sh = /^show:(.+)$/.exec(String(e.targetHandle || '')); if (t && sh && t.type === 'webapp' && !(t.data?.outputs || []).some((o) => o?.id === sh[1])) return false; // a Web Interface output that was removed
     const ck = /^ck-(?:preview|render):(.+)$/.exec(String(e.sourceHandle || '')); if (ck && byId.get(e.source)?.type === 'chromakey' && !p.edges.some((x) => x.source === ck[1] && x.target === e.source && !x.sourceHandle)) return false; // the media is no longer attached to the Chroma Key
     const s = byId.get(e.source); const so = /^(?:out|split|tsplit):(.+)$/.exec(String(e.sourceHandle || ''));
     if (s && so && PORT_LISTS[s.type] && !has(s, so[1])) return false;

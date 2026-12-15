@@ -14,6 +14,14 @@ import { detectFrame, pickModel, mmss, NO_ISSUES } from './framefix.js';
 
 const GLOBAL = 'This request comes from the WHOLE-VIDEO view: it is a GLOBAL change for the whole video, sent to every node. Apply it in THIS node wherever it is relevant, consistently with the other nodes; if nothing in this node is concerned, change nothing and say so.';
 
+// a picture already taken (only a PNG inside this project's outputs/frames/): { path, frame, fps, node?, nodeSeconds? } like renderVideoStill gives
+function storedFrame(cwd, p, seconds) {
+  const f = path.resolve(cwd, String(p.framePath || ''));
+  if (!f.startsWith(path.join(cwd, 'outputs/frames') + path.sep) || !f.endsWith('.png') || !fs.existsSync(f)) return null;
+  const fps = Number(p.frameFps) > 0 ? Number(p.frameFps) : 30;
+  return { path: f, frame: Math.round(seconds * fps), fps, node: typeof p.frameNode === 'string' && p.frameNode ? p.frameNode : undefined, nodeSeconds: p.frameNodeSeconds != null && Number.isFinite(+p.frameNodeSeconds) ? +p.frameNodeSeconds : null };
+}
+
 export default async function globalfixExecutor({ projectId, meta, params, emit, child, signal }) {
   const project = getProject(projectId); const cwd = projectDir(projectId);
   const framefix = params.mode === 'framefix';
@@ -27,7 +35,9 @@ export default async function globalfixExecutor({ projectId, meta, params, emit,
 
   // the frame (frame fix always; suggest only with "include frame")
   let frame = null;
-  if (seconds != null && (framefix || params.includeFrame)) {
+  const stored = !framefix && seconds != null && params.includeFrame && params.framePath ? storedFrame(cwd, params, seconds) : null; // the picture taken when the change was added to a fix list: no new render
+  if (stored) { frame = stored; emit({ type: 'file', path: path.relative(cwd, frame.path), action: 'Frame' }); }
+  else if (seconds != null && (framefix || params.includeFrame)) {
     emit({ type: 'phase', phase: 'rendering-frame' }); emit({ type: 'progress', value: 0.03, label: 'rendering the frame' });
     try {
       frame = await renderVideoStill({ projectId, seconds, runId: meta.id, signal, emit }); emit({ type: 'file', path: path.relative(cwd, frame.path), action: 'Frame' });
@@ -38,7 +48,7 @@ export default async function globalfixExecutor({ projectId, meta, params, emit,
   }
   const on = frame?.node && project.nodes.find((n) => n.id === frame.node);
   const where = frame ? `the frame at ${mmss(seconds)} of the whole video${on ? `, which shows node "${nodeTitle(on)}" (${mmss(frame.nodeSeconds)} into that node)` : ''}` : '';
-  const frameNote = frame ? `This image is ${where}, rendered as the viewer sees it. It may come from ANOTHER node than yours: use it to understand the problem, then fix the same kind of problem in this node's own scene wherever it occurs.` : undefined;
+  const frameNote = frame ? `${params.frameNote && stored ? params.frameNote : `This image is ${where}, rendered as the viewer sees it.`} It may come from ANOTHER node than yours: use it to understand the problem, then fix the same kind of problem in this node's own scene wherever it occurs.` : undefined;
 
   let feedback; let models = params.models || {}; let efforts = params.efforts || {}; const sceneIds = new Set(scenes.map((a) => a.id)); let agents = (Array.isArray(params.agents) && params.agents.length ? params.agents : [...sceneIds]).filter((id) => sceneIds.has(id)); // the Visual Design Agent (or any non-scene agent) never takes part in a change
   if (framefix) {

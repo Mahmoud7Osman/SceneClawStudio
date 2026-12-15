@@ -25,6 +25,14 @@ function what(m, project) {
   switch (m.kind) {
     case 'speech': return 'VoiceBox Speech Generation';
     case 'narration': return 'Script Writer';
+    case 'strtransform': return 'String Transformer';
+    case 'fishhealth': return 'Fish Audio Health Check';
+    case 'strsplit': return 'String Splitter';
+    case 'repeat': return `Repeating${m.progressLabel ? ` (${m.progressLabel})` : ''}`;
+    case 'iterate': return `Iterating${m.progressLabel ? ` (item ${m.progressLabel})` : ''}`;
+    case 'fishclone': return 'Fish Audio speech generation';
+    case 'fishprofile': return 'Fish Audio voice cloning';
+    case 'fishscript': return 'Fish Scripting Agent (adding tags)';
     case 'tool': return TOOL_TEXT[m.tool] || `Tool ${m.tool || ''}`.trim();
     case 'render': return `Rendering in progress, Quality: ${quality(m)}${m.width ? ` (${m.width}x${m.height}${m.fps ? ` @${m.fps}fps` : ''})` : ''}${pct(m)}`;
     case 'export': return 'Exporting the video';

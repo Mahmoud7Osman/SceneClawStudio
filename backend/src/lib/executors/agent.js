@@ -10,6 +10,8 @@ import { renderFrameStill } from '../frameStill.js';
 import { FRAME_MODELS } from './framefix.js';
 import { snapshot, listVersions } from '../history.js';
 import { VDA_MAX_PRECISION_PROMPT } from '../vdaPrecision.js';
+import { REMOTION_CRASH_PROOF_PROMPT } from '../sceneRules.js';
+import { agentEngine } from '../engines.js';
 import { expectedMs, runTracker } from '../progress.js';
 import { acquireLock, onRunInterrupted } from '../runs.js';
 import { checkModelPaths, assetServerMcp } from '../threed/index.js';
@@ -82,8 +84,10 @@ export default async function agentExecutor({ projectId, meta, params, emit: raw
   // project-level material rides in the system prompt (identical across nodes/runs → prompt-cache hits); the node-specific part is the user prompt
   // Settings → Agents → "Max Visual Perfectness Planning Mode" (off by default): the Visual Design Agent plans every visual and motion precisely
   const sysPrompt = agent.id === 'vda' && project.settings?.vda?.maxPrecision ? `${agent.systemPrompt}\n\n${VDA_MAX_PRECISION_PROMPT}` : agent.systemPrompt;
-  const system = stable ? `${sysPrompt}\n\n${stable}` : sysPrompt;
-  emit({ type: 'prompt', text: `${prompt}${stable ? `\n\n----- added to the system prompt (shared by all nodes) -----\n${stable}` : ''}` });
+  const rules = agent.producesScene && agentEngine(agent) === 'remotion' ? REMOTION_CRASH_PROOF_PROMPT : ''; // platform rules for every Remotion scene writer, even a user-edited one
+  const added = [rules, stable].filter(Boolean).join('\n\n');
+  const system = added ? `${sysPrompt}\n\n${added}` : sysPrompt;
+  emit({ type: 'prompt', text: `${prompt}${added ? `\n\n----- added to the system prompt (shared by all nodes) -----\n${added}` : ''}` });
   let wroteScene = false;
   let sessionId = null; const maxTurns = agent.maxTurns || (agent.producesScene ? 16 : 10);
   const call = (p, resume) => runClaude({

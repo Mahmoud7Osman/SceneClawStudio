@@ -1,12 +1,12 @@
 // Mirror of backend/src/lib/graph.js — keep the two in sync.
 export const MAIN_TYPES = ['start', 'finish', 'video', 'transition', 'scene'];
 export const ATTACH_TYPES = ['prompt', 'examples', 'assets', 'skill', 'context', 'music', 'sfx', 'media', 'transcript', 'brand', 'template', 'mcptool'];
-export const TOOL_TYPES = ['setvalue', 'randomnumber', 'framepuller', 'base64enc', 'base64dec', 'scriptwriter', 'voicebox', 'transcribe', 'research', 'autocut', 'webcontext', 'pptx', 'pptemplate', 'recorder', 'templategen', 'glbmaker', 'inwebhook', 'webapp', 'outwebhook', 'mediasplit', 'mediamerge', 'mediainject', 'transcriptsplit', 'shellcmd', 'delay', 'startup', 'variable', 'compare', 'arithmetic', 'mcpserver', 'chromakey', 'previewscreen'];
+export const TOOL_TYPES = ['setvalue', 'randomnumber', 'framepuller', 'base64enc', 'base64dec', 'scriptwriter', 'voicebox', 'transcribe', 'research', 'autocut', 'webcontext', 'pptx', 'pptemplate', 'recorder', 'templategen', 'glbmaker', 'inwebhook', 'webapp', 'outwebhook', 'mediasplit', 'mediamerge', 'mediainject', 'transcriptsplit', 'shellcmd', 'delay', 'startup', 'variable', 'compare', 'arithmetic', 'mcpserver', 'chromakey', 'previewscreen', 'fishprofile', 'fishclone', 'fishscript', 'fishhealth', 'strtransform', 'listiter', 'mapiter', 'repeat', 'strsplit'];
 // ToolBox nodes where Claude does the work: the "Agents" section, badge "Agent" (mirror of backend/src/lib/graph.js)
-export const AGENT_TYPES = ['scriptwriter', 'research', 'webcontext', 'templategen', 'glbmaker', 'autocut', 'transcriptsplit', 'mediainject'];
+export const AGENT_TYPES = ['scriptwriter', 'research', 'webcontext', 'templategen', 'glbmaker', 'autocut', 'transcriptsplit', 'mediainject', 'fishscript'];
 export const isAgentTool = (n) => AGENT_TYPES.includes(n?.type ?? n);
-export const TOOL_LABEL = { setvalue: 'Set Value', randomnumber: 'Random Number', framepuller: 'Single-Frame Puller', base64enc: 'Base64 Encoder', base64dec: 'Base64 Decoder', chromakey: 'Chroma Key', previewscreen: 'Preview Screen', scriptwriter: 'Script Writer Agent', voicebox: 'VoiceBox', transcribe: 'Transcribe', research: 'Research Agent', autocut: 'Autocut Agent', webcontext: 'Web Context Agent', pptx: 'Presentation Parser → Video Nodes', pptemplate: 'Presentation as Template', recorder: 'Recorder', templategen: 'Template Generator Agent', glbmaker: 'GLB Agent', inwebhook: 'Incoming Webhook', webapp: 'Web Interface', outwebhook: 'Outgoing Webhook', mediasplit: 'Media Splitter', mediamerge: 'Media Merger', mediainject: 'Media Injector Agent', transcriptsplit: 'Transcript Splitter Agent', shellcmd: 'Run Shell Command', delay: 'Delay', startup: 'Startup Trigger', variable: 'Variable', compare: 'Comparison Operator', arithmetic: 'Arithmetic Operator', mcpserver: 'MCP Server' };
-export const TOOL_ICON = { setvalue: 'pen', randomnumber: 'swap', framepuller: 'image', base64enc: 'file', base64dec: 'file', chromakey: 'palette', previewscreen: 'media', mediainject: 'timer', arithmetic: 'plus', scriptwriter: 'pen', voicebox: 'volume', transcribe: 'transcript', research: 'search', autocut: 'scissors', webcontext: 'globe', pptx: 'chart', pptemplate: 'palette', recorder: 'record', templategen: 'flask', glbmaker: 'cube', inwebhook: 'inbox', webapp: 'globe', outwebhook: 'upload', mediasplit: 'scissors', mediamerge: 'link', transcriptsplit: 'scissors', shellcmd: 'terminal', delay: 'timer', startup: 'spark', variable: 'box', compare: 'swap', mcpserver: 'plug' };
+export const TOOL_LABEL = { setvalue: 'Set Value', randomnumber: 'Random Number', framepuller: 'Single-Frame Puller', base64enc: 'Base64 Encoder', base64dec: 'Base64 Decoder', chromakey: 'Chroma Key', previewscreen: 'Preview Screen', scriptwriter: 'Script Writer Agent', voicebox: 'VoiceBox', transcribe: 'Transcribe', research: 'Research Agent', autocut: 'Autocut Agent', webcontext: 'Web Context Agent', pptx: 'Presentation Parser → Video Nodes', pptemplate: 'Presentation as Template', recorder: 'Recorder', templategen: 'Template Generator Agent', glbmaker: 'GLB Agent', inwebhook: 'Incoming Webhook', webapp: 'Web Interface', outwebhook: 'Outgoing Webhook', mediasplit: 'Media Splitter', mediamerge: 'Media Merger', mediainject: 'Media Injector Agent', transcriptsplit: 'Transcript Splitter Agent', shellcmd: 'Run Shell Command', delay: 'Delay', startup: 'Startup Trigger', variable: 'Variable', compare: 'Comparison Operator', arithmetic: 'Arithmetic Operator', mcpserver: 'MCP Server', fishprofile: 'Fish Voice Profile', fishclone: 'Fish Voice Clone', fishscript: 'Fish Scripting Agent', strtransform: 'String Transformer', fishhealth: 'Fish Audio Health Check', listiter: 'List Iterator', mapiter: 'Map Iterator', repeat: 'Repeat', strsplit: 'String Splitter' };
+export const TOOL_ICON = { setvalue: 'pen', randomnumber: 'swap', framepuller: 'image', base64enc: 'file', base64dec: 'file', chromakey: 'palette', previewscreen: 'media', mediainject: 'timer', arithmetic: 'plus', scriptwriter: 'pen', voicebox: 'volume', transcribe: 'transcript', research: 'search', autocut: 'scissors', webcontext: 'globe', pptx: 'chart', pptemplate: 'palette', recorder: 'record', templategen: 'flask', glbmaker: 'cube', inwebhook: 'inbox', webapp: 'globe', outwebhook: 'upload', mediasplit: 'scissors', mediamerge: 'link', transcriptsplit: 'scissors', shellcmd: 'terminal', delay: 'timer', startup: 'spark', variable: 'box', compare: 'swap', mcpserver: 'plug', fishprofile: 'mic', fishclone: 'volume', fishscript: 'type', strtransform: 'swap', fishhealth: 'check', listiter: 'swap', mapiter: 'swap', repeat: 'swap', strsplit: 'swap' };
 export const isMain = (n) => MAIN_TYPES.includes(n?.type);
 export const isTool = (n) => TOOL_TYPES.includes(n?.type);
 export const isAttachment = (n) => ATTACH_TYPES.includes(n?.type);
@@ -58,7 +58,7 @@ export function nodeTitle(n) {
 }
 
 export const parentType = (n) => (n?.type === 'scene' ? 'video' : n?.type);
-export function mainEdges(nodes, edges) { const ids = new Set(nodes.filter(isMain).map((n) => n.id)); return edges.filter((e) => ids.has(e.source) && ids.has(e.target) && !['finish', 'fail', 'receive', 'preview', 'render', 'true', 'false'].includes(e.sourceHandle)); } // trigger wires are not timeline edges
+export function mainEdges(nodes, edges) { const ids = new Set(nodes.filter(isMain).map((n) => n.id)); return edges.filter((e) => ids.has(e.source) && ids.has(e.target) && !['finish', 'fail', 'receive', 'preview', 'render', 'true', 'false', 'next', 'do', 'evaluate', 'intact'].includes(e.sourceHandle)); } // trigger wires are not timeline edges
 export function attachmentsOf(nodes, edges, parentId) {
   const ids = new Set(edges.filter((e) => e.target === parentId && !e.sourceHandle).map((e) => e.source));
   return nodes.filter((n) => isAttachment(n) && ids.has(n.id)).sort((a, b) => a.position.y - b.position.y);
@@ -163,7 +163,7 @@ export const engineAgents = (agents, project) => agents.filter((a) => agentEngin
 // ToolBox output ports. A tool that produces a sub-node has an "output" port (right side); a sub-node of one of these types has an "input" port (left side).
 // Drawing an edge  tool(output) -> sub-node(input)  means: when the tool finishes, REPLACE that sub-node's content with the new result (no new node).
 // With nothing connected, a new sub-node is created beside the tool, as before. EVERY new tool that makes a sub-node must be listed here.
-export const TOOL_OUTPUTS = { setvalue: ['variable'], randomnumber: ['variable'], framepuller: ['media'], base64enc: ['variable'], base64dec: ['media', 'assets', 'transcript', 'context'], scriptwriter: ['variable'], arithmetic: ['variable'], voicebox: ['media'], mediamerge: ['media'], mediainject: ['media', 'transcript'], transcribe: ['transcript'], autocut: ['transcript', 'media'], research: ['context'], webcontext: ['context'], glbmaker: ['assets'], templategen: ['template'], pptemplate: ['assets', 'examples'] };
+export const TOOL_OUTPUTS = { setvalue: ['variable'], randomnumber: ['variable'], framepuller: ['media'], base64enc: ['variable'], base64dec: ['media', 'assets', 'transcript', 'context'], scriptwriter: ['variable'], arithmetic: ['variable'], voicebox: ['media'], mediamerge: ['media'], mediainject: ['media', 'transcript'], transcribe: ['transcript'], autocut: ['transcript', 'media'], research: ['context'], webcontext: ['context'], glbmaker: ['assets'], templategen: ['template'], pptemplate: ['assets', 'examples'], fishprofile: ['variable'], fishclone: ['media'], recorder: ['media'], fishscript: ['variable'], strtransform: ['variable'], fishhealth: ['variable'], strsplit: ['variable'] };
 export const INPUT_TYPES = [...new Set(Object.values(TOOL_OUTPUTS).flat())];
 export const isOutputEdge = (e) => e?.sourceHandle === 'output';
 // sub-nodes of `type` wired to the tool's output port
@@ -175,7 +175,7 @@ export const outputTargets = (nodes, edges, toolId, type) => { const ids = new S
 export const NO_TRIGGER_TOOLS = ['previewscreen', 'recorder', 'inwebhook', 'webapp', 'mcpserver', 'startup', 'variable']; // no Trigger input (a recording needs a person; the webhook is started from outside)
 export const hasTriggerIn = (n) => isTool(n) && !NO_TRIGGER_TOOLS.includes(n.type);
 export const hasFinishOut = (n) => isTool(n) && n.type !== 'previewscreen' && n.type !== 'recorder' && n.type !== 'inwebhook' && n.type !== 'webapp' && n.type !== 'mcpserver' && n.type !== 'variable';
-export const isTriggerSource = (c) => ['finish', 'fail', 'receive', 'preview', 'render', 'true', 'false'].includes(c.sourceHandle); // true / false: the Comparison Operator; preview / render: the Finish node's ports
+export const isTriggerSource = (c) => ['finish', 'fail', 'receive', 'preview', 'render', 'true', 'false', 'next', 'do', 'evaluate', 'intact'].includes(c.sourceHandle); // true / false: the Comparison Operator; preview / render: the Finish node's ports
 // What a sub-node can receive from a webhook (served by the backend: formats.js is the single source; this is the fallback until it loads)
 export let webhookFormats = { prompt: { kind: 'text' }, context: { kind: 'text' }, template: { kind: 'text' }, examples: { kind: 'file' }, assets: { kind: 'file' }, skill: { kind: 'file' }, media: { kind: 'file' }, transcript: { kind: 'file' }, music: { kind: 'file' }, pptx: { kind: 'file', toolOnly: true }, pptemplate: { kind: 'file', toolOnly: true } };
 export const setWebhookFormats = (f) => { webhookFormats = f || webhookFormats; };
@@ -184,6 +184,11 @@ export const setWebhookFormats = (f) => { webhookFormats = f || webhookFormats; 
 export let toolOptions = {
   scriptwriter: [{ key: 'model', label: 'Model', kind: 'enum' }, { key: 'effort', label: 'Effort', kind: 'enum' }],
   voicebox: [{ key: 'script', label: 'Script', kind: 'text' }, { key: 'profile', label: 'Voice', kind: 'enum' }, { key: 'tone', label: 'Tone / emotion', kind: 'enum' }, { key: 'mediaName', label: 'Media name', kind: 'text' }],
+  strtransform: [{ key: 'matchCase', label: 'Match case', kind: 'boolean' }],
+  strsplit: [{ key: 'removeEmpty', label: 'Remove empty values', kind: 'boolean' }],
+  fishprofile: [{ key: 'voiceName', label: 'Voice name', kind: 'text' }],
+  fishclone: [{ key: 'script', label: 'Script', kind: 'text' }, { key: 'voice', label: 'Voice ID', kind: 'enum' }, { key: 'model', label: 'Model', kind: 'enum' }, { key: 'mediaName', label: 'Media name', kind: 'text' }, { key: 'srt', label: 'Word-level SRT', kind: 'boolean' }],
+  fishscript: [{ key: 'script', label: 'Script', kind: 'text' }, { key: 'instructions', label: 'Instructions', kind: 'text' }, { key: 'model', label: 'Model', kind: 'enum' }, { key: 'effort', label: 'Effort', kind: 'enum' }],
   transcribe: [{ key: 'words', label: 'Word-level transcript', kind: 'boolean' }],
   research: [{ key: 'model', label: 'Model', kind: 'enum' }, { key: 'effort', label: 'Effort', kind: 'enum' }],
   autocut: [{ key: 'model', label: 'Model', kind: 'enum' }, { key: 'effort', label: 'Effort', kind: 'enum' }],
@@ -208,8 +213,14 @@ const startOpt = (key) => {
 export const startAgentOptions = (nodes) => [startOpt('ratio'), ...agentList.filter((a) => agentUsed(a, nodes)).flatMap((a) => [startOpt(`model:${a.id}`), startOpt(`effort:${a.id}`)])];
 export const optionOf = (type, handle) => (type === 'start' ? (String(handle).startsWith(OPT_PREFIX) ? startOpt(String(handle).slice(OPT_PREFIX.length)) : undefined) : (toolOptions[type] || []).find((o) => `${OPT_PREFIX}${o.key}` === handle));
 // ---- Variable: text, number, boolean, choice (a list) or file. Wiring its "give" port into a typed input LOCKS its type to that input.
-export const VAR_TYPES = ['text', 'number', 'boolean', 'choice', 'file'];
-export const VAR_LABEL = { text: 'Text', number: 'Number', boolean: 'True / False', choice: 'Choice', file: 'File' };
+export const VAR_TYPES = ['text', 'number', 'boolean', 'choice', 'file', 'map', 'list'];
+export const VAR_LABEL = { text: 'Text', number: 'Number', boolean: 'True / False', choice: 'Choice', file: 'File', map: 'Map', list: 'List' };
+// A List holds an ordered list of text items as JSON text (backend lib/stringmap.js)
+export const parseItems = (v) => { try { const l = JSON.parse(String(v ?? '') || '[]'); return Array.isArray(l) ? l.filter((x) => x != null && typeof x !== 'object').map(String) : []; } catch { return []; } };
+export const itemsJson = (items) => JSON.stringify(items.map((x) => String(x ?? '')));
+// A Map holds an ordered list of replacement rules [{ key, value }] as JSON text (backend lib/stringmap.js)
+export const parseRules = (v) => { try { const l = JSON.parse(String(v ?? '') || '[]'); return Array.isArray(l) ? l.filter((r) => r && typeof r === 'object').map((r) => ({ key: String(r.key ?? ''), value: String(r.value ?? '') })) : []; } catch { return []; } };
+export const rulesJson = (rules) => JSON.stringify(rules.map((r) => ({ key: String(r.key ?? ''), value: String(r.value ?? '') })));
 export const varKind = (n) => (VAR_TYPES.includes(n?.data?.type) ? n.data.type : 'text');
 export const cmpType = (n) => (n?.data?.type === 'number' || n?.data?.type === 'boolean' ? n.data.type : 'text'); // a Comparison Operator compares a choice / file name as text
 // what an input port asks of a Variable: { type, key, source, label } (null: not a typed input). Same rules as the server (fieldtargets.js inputInfo)
@@ -220,6 +231,14 @@ export function inputInfo(dst, handle) {
   if (dst.type === 'arithmetic' && h.startsWith('in:')) { const k = (dst.data?.inputs || []).findIndex((x) => `in:${x.id}` === h); return k < 0 ? null : { type: 'number', key: 'integer', integer: true, label: label(`input ${k + 1}`) }; } // whole numbers only
   if (dst.type === 'randomnumber' && (h === 'in:min' || h === 'in:max')) return { type: 'number', key: 'integer', integer: true, label: label(h === 'in:min' ? 'min' : 'max') };
   if (dst.type === 'framepuller' && h === 'in:percent') return { type: 'number', key: 'integer', integer: true, label: label('percent') }; // whole number 0-100
+  if (dst.type === 'listiter' && h === 'in:list') return { type: 'list', key: 'list', label: label('list') };
+  if (dst.type === 'listiter' && h === 'in:item') return { type: 'text', key: 'text', label: label('item') };
+  if (dst.type === 'mapiter' && h === 'in:map') return { type: 'map', key: 'map', label: label('map') };
+  if (dst.type === 'mapiter' && (h === 'in:key' || h === 'in:value')) return { type: 'text', key: 'text', label: label(h.slice(3)) };
+  if (dst.type === 'strsplit' && (h === 'in:text' || h === 'in:sep')) return { type: 'text', key: 'text', label: label(h === 'in:sep' ? 'split on' : 'text') };
+  if (dst.type === 'fishhealth' && h === 'in:key') return { type: 'text', key: 'key', label: label('API key') };
+  if (dst.type === 'strtransform' && h === 'in:text') return { type: 'text', key: 'text', label: label('text') };
+  if (dst.type === 'strtransform' && h === 'in:map') return { type: 'map', key: 'map', label: label('map') };
   if (dst.type === 'base64dec' && h === 'in:json') return { type: 'text', key: 'text', label: label('JSON') };
   if (dst.type === 'shellcmd' && h === 'in:cmd') return { type: 'text', key: 'text', label: label('command') };
   if (dst.type === 'mediasplit' && h.startsWith('in:')) { const sp = (dst.data?.splits || []).find((x) => `in:${x.id}` === h); return sp ? { type: 'text', key: 'text', label: label(sp.name || 'split') } : null; }
@@ -233,7 +252,7 @@ export function lockOf(nodes, edges, v) {
 // the value a Variable keeps when its type changes
 export function convertValue(value, to) {
   const s = value == null ? '' : String(value);
-  return to === 'boolean' ? value === true || s === 'true' : to === 'number' ? (s.trim() !== '' && Number.isFinite(Number(s)) ? s : '') : to === 'text' ? s : '';
+  return to === 'boolean' ? value === true || s === 'true' : to === 'number' ? (s.trim() !== '' && Number.isFinite(Number(s)) ? s : '') : to === 'text' ? s : to === 'map' ? (/^\s*\[/.test(s) && parseRules(s).length ? s : '') : to === 'list' ? (/^\s*\[/.test(s) && parseItems(s).length ? s : '') : '';
 }
 // after a wire from a Variable's "give" port to a typed input: the Variable takes that type
 export function retypeVariable(p, c) {

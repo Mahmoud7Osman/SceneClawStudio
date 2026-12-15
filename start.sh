@@ -29,7 +29,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 # where the editor listens: flag > SCENECLAW_HOST / SCENECLAW_PORT in the environment > the same in .env > 127.0.0.1 : 9898
-envfile() { grep -Es "^$1=" "$ROOT/.env" 2>/dev/null | tail -1 | cut -d= -f2- | sed -e 's/^["'\'']//' -e 's/["'\'']$//' -e 's/[[:space:]]*$//'; }
+envfile() { grep -Es "^$1=" "$ROOT/.env" 2>/dev/null | tail -1 | cut -d= -f2- | sed -e 's/[[:space:]]*$//' -e 's/^["'\'']//' -e 's/["'\'']$//' -e 's/[[:space:]]*$//'; }
 ED_HOST="${FHOST:-${SCENECLAW_HOST:-$(envfile SCENECLAW_HOST)}}"; ED_HOST="${ED_HOST:-127.0.0.1}"
 ED_PORT="${FPORT:-${SCENECLAW_PORT:-$(envfile SCENECLAW_PORT)}}"; ED_PORT="${ED_PORT:-9898}"
 case "$ED_PORT" in ''|*[!0-9]*) echo "invalid port: $ED_PORT (a number from 1 to 65535)"; exit 2 ;; esac
@@ -42,6 +42,13 @@ EDITOR_URL="http://$SHOWHOST:$ED_PORT"
 ALLOW_ALL="${FALL:-${SCENECLAW_ALLOW_ALL_ORIGINS:-$(envfile SCENECLAW_ALLOW_ALL_ORIGINS)}}"
 case "$ALLOW_ALL" in 1|true|yes|on|TRUE|YES|ON) export SCENECLAW_ALLOW_ALL_ORIGINS=1 ;; *) unset SCENECLAW_ALLOW_ALL_ORIGINS; ALLOW_ALL= ;; esac
 export VITE_HOST="$ED_HOST" FRONTEND_PORT="$ED_PORT" # read by the frontend server and the backend (webhook / page links)
+# Settings from .env (the same file Docker reads with --env-file) that the backend and the agents need: Claude's key / token, the Fish Audio key, and two
+# optional tunables. A variable already set in the environment wins; an empty line (KEY=) is ignored, so it never reaches Claude as an invalid empty key.
+# Not VOICEBOX_URL / VOICEBOX_CLIENT_ID: the example address there (host.docker.internal) only works inside Docker.
+for v in ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN FISH_API_KEY TRANSCRIBE_LANGUAGE SCENECLAW_LOG_PROMPTS; do
+  [ -n "${!v:-}" ] && continue
+  val="$(envfile "$v")"; [ -n "$val" ] && export "$v=$val"
+done
 
 # data folder: SCENECLAW_HOME (or the old SCENEFLOW_HOME), else ~/sceneclaw-studio. Installs from before the SceneClaw rename keep using
 # ~/sceneflow-studio or ~/claude-sceneflow-studio (nothing is moved).
@@ -88,8 +95,8 @@ claude_auth() {
   if ! command -v "$bin" >/dev/null 2>&1; then
     printf '   %s!%s Claude Code ("%s") was not found: install it first (https://claude.com/product/claude-code). The agents cannot run without it.\n\n' "$RED" "$RST" "$bin"; return 0
   fi
-  if [ -n "${ANTHROPIC_API_KEY:-}${CLAUDE_CODE_OAUTH_TOKEN:-}" ] || grep -Eqs '^(ANTHROPIC_API_KEY|CLAUDE_CODE_OAUTH_TOKEN)=.+' "$ROOT/.env"; then
-    printf '   %s%s%s Claude: using the API key / token from your environment\n\n' "$GRN" "$OKM" "$RST"; return 0
+  if [ -n "${ANTHROPIC_API_KEY:-}${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
+    printf '   %s%s%s Claude: using the API key / token from your environment or .env\n\n' "$GRN" "$OKM" "$RST"; return 0
   fi
   out=$("$bin" auth status 2>/dev/null) || true
   if printf '%s' "$out" | grep -Eq '"loggedIn"[[:space:]]*:[[:space:]]*true'; then
@@ -114,10 +121,14 @@ claude_auth() {
 claude_auth
 
 # setup steps print their output only with --debug; otherwise it goes to a log and is shown only if the step fails
+# Installed on the first run AND after an update that changed a package list (git pull): the lock file's checksum is kept inside node_modules, so a new
+# dependency (e.g. fish-audio for the Fish Audio nodes) is installed instead of crashing the backend with "Cannot find package". An unchanged lock = no npm call.
 for d in backend frontend core; do
-  [ -d "$ROOT/$d/node_modules" ] && continue
+  stamp="$ROOT/$d/node_modules/.sceneclaw-lock"; sum="$(cksum < "$ROOT/$d/package-lock.json" 2>/dev/null)"
+  [ -d "$ROOT/$d/node_modules" ] && [ "$(cat "$stamp" 2>/dev/null)" = "$sum" ] && continue
   if [ "$DEBUG" = 1 ]; then echo "installing $d dependencies…"; (cd "$ROOT/$d" && npm install) || exit 1
-  else step "Installing $d dependencies (first run only)…"; (cd "$ROOT/$d" && npm install) > "$LOGDIR/setup.out" 2>&1 || { cat "$LOGDIR/setup.out"; echo "${RED}installing $d dependencies failed.${RST}"; exit 1; }; fi
+  else step "Installing $d dependencies (first run and updates)…"; (cd "$ROOT/$d" && npm install) > "$LOGDIR/setup.out" 2>&1 || { cat "$LOGDIR/setup.out"; echo "${RED}installing $d dependencies failed.${RST}"; exit 1; }; fi
+  printf '%s\n' "$sum" > "$stamp"
 done
 
 # the ThreeD agent's model search/download server (3d-asset-server, pinned commit): installed once into the data folder; a failure only disables it

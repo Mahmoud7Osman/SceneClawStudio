@@ -4,6 +4,9 @@
 //   GET  /webapp/<project>/<node>/api/config          what to show: the inputs, typed by what each one is wired to
 //   POST /webapp/<project>/<node>/api/submit          { values: { <input id>: value } } -> delivered into the wired sub-nodes / options (the page sends the filled-in inputs when one of its buttons is pressed)
 //   POST /webapp/<project>/<node>/api/press/<input>   a button input: fires the trigger(s) it is wired to (Start → Preview / Render, a tool's Trigger…)
+//   GET  /webapp/<project>/<node>/api/outputs         the OUTPUTS: what the wired nodes hold now (text, numbers, lists, files...), shown on the page's Outputs page (lib/weboutputs.js)
+//   GET  /webapp/<project>/<node>/api/output/<id>/file/<n>   one file of an output (add ?download=1 to download); for a "To file" output: the file written for it (lib/webfiles.js)
+//   POST /webapp/<project>/<node>/api/output/<id>/downloaded   { name }: the page finished downloading a "To file" file; with "Delete when download successful" it is removed from the project
 //   GET  /webapp/<project>/<node>/api/status          what the project is doing now + the latest video
 //   GET  /webapp/<project>/<node>/api/video           the latest rendered video (add ?download=1 to download)
 //   GET  /webapp/<project>/<node>/player/             the LIVE preview of the whole project (the editor's own player; nothing is rendered), with api/bundle + media/ behind it
@@ -27,9 +30,12 @@ import { listRuns } from './runs.js';
 import { nodeTitle } from './graph.js';
 import { orderNodes } from './compose.js';
 import { agentFitsNode } from './engines.js';
+import * as fixlist from './fixlist.js';
 import { latestVideo } from './placeholders.js';
 import { slug } from './fsx.js';
 import { mountPlayer } from './player.js';
+import { resolveOutputs, publicOf, outputById } from './weboutputs.js';
+import { ensureFile, consume, toFileOf } from './webfiles.js';
 
 export const PREFIX = '/webapp';
 const bad = (m, status = 400) => Object.assign(new Error(m), { status });
@@ -70,7 +76,7 @@ export async function inputsOf(project, node) {
     } else if (spec.kind === 'pick') out.push({ ...item, kind: 'choice', options: spec.allowed, multiple: !!spec.list });
     else out.push({ ...item, kind: 'file', accept: t.fmt.types, multiple: false });
   }
-  return out;
+  return out.map((x) => (['textarea', 'text', 'number'].includes(x.kind) && (node.data.inputs || []).find((i) => i?.id === x.id)?.fromFile === true ? { ...x, fromFile: true } : x)); // "From file": the page asks for a text file instead of typing
 }
 
 // What the page renders from (GET api/config) and what the editor panel shows.
@@ -114,6 +120,7 @@ export async function press(pid, nodeId, inputId) {
 
 // The form was sent: { values: { <id>: value } }. Files: { name, data: <base64> }. Required inputs are checked here (with the input's name), the rest
 // (types, choices, file types) by the webhook code that delivers the values; its messages get the input's name instead of its id.
+const BAD_TEXT = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\uFFFD]/; const FROM_FILE_MAX = 2 * 1024 * 1024; // characters that do not belong in a text file (binary data); the largest text a page may send from a file
 export async function submit(pid, nodeId, body, receive) {
   const { project, node } = getNode(pid, nodeId); const cfg = await configOf(project, node);
   const values = body && typeof body === 'object' && body.values && typeof body.values === 'object' && !Array.isArray(body.values) ? body.values : null;
@@ -127,7 +134,7 @@ export async function submit(pid, nodeId, body, receive) {
     if (i.kind === 'file') {
       if (!v || typeof v !== 'object' || typeof v.data !== 'string' || typeof v.name !== 'string') { errors.push(`“${i.name}” must be a file ({name, data}).`); continue; }
       hook[i.id] = v.data; hook[`${i.id}__type`] = path.extname(v.name).slice(1).toLowerCase();
-    } else hook[i.id] = v;
+    } else { if (i.fromFile && typeof v === 'string' && (v.length > FROM_FILE_MAX || BAD_TEXT.test(v))) { errors.push(`“${i.name}” must come from a plain text file (no binary data${v.length > FROM_FILE_MAX ? ', at most 2 MB' : ''}).`); continue; } hook[i.id] = v; }
   }
   if (errors.length) { addLog(pid, nodeId, { ok: false, status: 422, summary: errors[0] }); return { status: 422, body: { ok: false, errors } }; }
   const r = await receive(pid, nodeId, hook);
@@ -170,6 +177,31 @@ export async function improve(pid, node, body) {
   return { status: 200, body: { ok: true, run: meta.id } };
 }
 
+// The fix list (Suggest Changes in its Accumulative mode) from the page: the same list the editor shows. method/sub: GET '' | POST '' (add) | POST reorder | POST clear | POST run | PUT <item> | DELETE <item>
+export async function fixlistApi(pid, node, method, sub, body) {
+  if (node.data?.improve === false) return { status: 403, body: { ok: false, error: 'Changing the video from this page is switched off.' } };
+  const b = body && typeof body === 'object' ? body : {};
+  try {
+    if (method === 'GET' && !sub) return { status: 200, body: { ok: true, ...fixlist.view(pid) } };
+    if (method === 'POST' && !sub) return { status: 200, body: { ok: true, item: fixlist.add(pid, b, 'web') } };
+    if (method === 'POST' && sub === 'reorder') return { status: 200, body: { ok: true, ...fixlist.reorder(pid, b.ids) } };
+    if (method === 'POST' && sub === 'clear') return { status: 200, body: { ok: true, ...fixlist.clear(pid, b.which === 'all' ? 'all' : 'finished') } };
+    if (method === 'POST' && sub === 'run') {
+      if (listRuns(pid, { status: 'running' }).some((r) => r.kind !== 'webapp' && r.kind !== 'delay')) return { status: 409, body: { ok: false, error: 'Something is already running: wait for it to finish.' } };
+      const only = b.node ? getProject(pid).nodes.find((n) => n.id === String(b.node) && (n.type === 'video' || n.type === 'scene')) : null;
+      if (b.node && !only) return { status: 404, body: { ok: false, error: 'That video node does not exist (any more).' } };
+      if (!fixlist.todo(pid, { node: only?.id }).length) return { status: 422, body: { ok: false, error: 'There is nothing to fix: add a change to the list first.' } };
+      const { executors } = await import('./executors/index.js'); const { startRun } = await import('./runs.js'); // lazy: the executors import this file
+      const meta = startRun(pid, { kind: 'fixlist', node: only?.id, label: 'Fix List', params: { ...(only ? { node: only.id } : {}) } }, executors.fixlist);
+      note(pid, `${node.data?.title || 'Web Interface'}: Fix List`, 'Started from the web page.');
+      return { status: 200, body: { ok: true, run: meta.id } };
+    }
+    if (method === 'PUT' && sub) return { status: 200, body: { ok: true, item: fixlist.update(pid, sub, b) } };
+    if (method === 'DELETE' && sub) return { status: 200, body: { ok: true, ...fixlist.remove(pid, sub) } };
+    return { status: 404, body: { ok: false, error: 'Unknown request.' } };
+  } catch (e) { return { status: e.status || 500, body: { ok: false, error: e.message } }; }
+}
+
 // What the project is doing and the latest video: the page polls this while something runs.
 export function statusOf(pid) {
   const running = listRuns(pid, { status: 'running' }).filter((r) => r.kind !== 'webapp' && r.kind !== 'delay').map((r) => ({ id: r.id, kind: r.kind, label: r.label || r.kind, progress: typeof r.progress === 'number' ? r.progress : undefined }));
@@ -184,6 +216,17 @@ export function statusOf(pid) {
 // The page may only talk to its own server: a generated page cannot send the token (or anything) elsewhere.
 const CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; font-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 
+// The Outputs page's data. An output set to "To file" carries no value: only the file made for it (lib/webfiles.js).
+function outputsForPage(project, node) {
+  return resolveOutputs(project, node).filter((r) => r.kind !== 'none').map((r) => {
+    const o = (node.data?.outputs || []).find((x) => x?.id === r.id); const cfg = toFileOf(o); if (!cfg) return publicOf(r);
+    const base = { id: r.id, name: r.name, description: r.description, supplier: r.supplier }; let w;
+    try { w = ensureFile(project, node, o, r); } catch (e) { return { ...base, kind: 'empty', note: `The file could not be made: ${String(e.message || e).slice(0, 120)}` }; }
+    if (w.state === 'ready') return { ...base, kind: 'download', download: { name: w.name, size: w.size, auto: cfg.auto, del: cfg.del, ...(w.more ? { more: true } : {}) } };
+    if (w.state === 'consumed') return { ...base, kind: 'download', download: { consumed: true, auto: cfg.auto, del: true } };
+    return { ...base, kind: 'empty', note: r.note || 'Nothing to download yet.' };
+  });
+}
 export function mountWebapp(app, { auth, receive, json }) {
   const base = `${PREFIX}/:project/:node`;
   const gate = (q, res, next) => {
@@ -202,10 +245,43 @@ export function mountWebapp(app, { auth, receive, json }) {
     res.send(fs.readFileSync(TEMPLATE, 'utf8'));
   });
   app.get(`${base}/api/config`, auth, gate, wrap(async (q, res) => { res.set('Cache-Control', 'no-store'); const { problems, ...cfg } = await configOf(q.webapp.project, q.webapp.node); res.json(cfg); }));
+  app.get(`${base}/api/outputs`, auth, gate, wrap((q, res) => { res.set('Cache-Control', 'no-store'); res.json({ outputs: outputsForPage(q.webapp.project, q.webapp.node) }); }));
+  app.get(`${base}/api/output/:out/file/:n`, auth, gate, wrap((q, res) => { // the file this output holds NOW (the page names an output and a position, never a path)
+    const cfgO = (q.webapp.node.data?.outputs || []).find((x) => x?.id === String(q.params.out));
+    if (toFileOf(cfgO)) { // "To file": the file written for this output, always as a download
+      let w; try { w = ensureFile(q.webapp.project, q.webapp.node, cfgO, resolveOutputs(q.webapp.project, q.webapp.node).find((x) => x.id === cfgO.id)); } catch { w = null; }
+      if (!w || w.state !== 'ready' || Number(q.params.n) !== 0) return res.status(404).json({ ok: false, error: 'There is no file for this output (any more).' });
+      return res.sendFile(w.file, { dotfiles: 'allow', headers: { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(w.name)}` } }, (err) => { if (err && !res.headersSent) res.status(err.status || 500).json({ ok: false, error: 'Could not read the file.' }); });
+    }
+    const o = outputById(q.webapp.project, q.webapp.node, String(q.params.out)); const f = o?.files?.[Number(q.params.n)];
+    if (!f) return res.status(404).json({ ok: false, error: 'That file does not exist (any more).' });
+    const inline = q.query.download !== '1' && f.view !== 'none' ? 'inline' : 'attachment';
+    res.sendFile(f.file, { dotfiles: 'allow', headers: { 'Content-Type': f.mime, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox", 'Content-Disposition': `${inline}; filename*=UTF-8''${encodeURIComponent(f.name)}` } }, (err) => { if (err && !res.headersSent) res.status(404).json({ ok: false, error: 'That file could not be read.' }); });
+  }));
+  app.post(`${base}/api/output/:out/downloaded`, auth, gate, json, wrap((q, res) => { // the page saved the file: "Delete when download successful" removes it from the project
+    const cfgO = (q.webapp.node.data?.outputs || []).find((x) => x?.id === String(q.params.out)); if (!cfgO) return res.status(404).json({ ok: false, error: 'No such output.' });
+    res.json({ ok: true, deleted: consume(q.webapp.project, q.webapp.node, cfgO, String(q.body?.name || '')) });
+  }));
   app.get(`${base}/api/status`, auth, gate, wrap((q, res) => { res.set('Cache-Control', 'no-store'); res.json(statusOf(q.params.project)); }));
   mountPlayer(app, base, { auth, gate, wrap });
   app.post(`${base}/api/submit`, auth, gate, json, wrap(async (q, res) => { const r = await submit(q.params.project, q.params.node, q.body, receive); res.status(r.status).json(r.body); }));
   app.post(`${base}/api/improve`, auth, gate, json, wrap(async (q, res) => { const r = await improve(q.params.project, q.webapp.node, q.body); res.status(r.status).json(r.body); }));
+  { // the fix list (Accumulative Suggest Changes): the page lists, adds, edits, reorders, clears and runs it
+    const fx = (method, sub) => wrap(async (q, res) => { const r = await fixlistApi(q.params.project, q.webapp.node, method, typeof sub === 'function' ? sub(q) : sub, q.body); res.set('Cache-Control', 'no-store'); res.status(r.status).json(r.body); });
+    app.get(`${base}/api/fixlist`, auth, gate, fx('GET', ''));
+    app.post(`${base}/api/fixlist`, auth, gate, json, fx('POST', ''));
+    app.post(`${base}/api/fixlist/reorder`, auth, gate, json, fx('POST', 'reorder'));
+    app.post(`${base}/api/fixlist/clear`, auth, gate, json, fx('POST', 'clear'));
+    app.post(`${base}/api/fixlist/run`, auth, gate, json, fx('POST', 'run'));
+    app.put(`${base}/api/fixlist/:item`, auth, gate, json, fx('PUT', (q) => String(q.params.item)));
+    app.delete(`${base}/api/fixlist/:item`, auth, gate, fx('DELETE', (q) => String(q.params.item)));
+    app.get(`${base}/api/fixlist/:item/frame`, auth, gate, (q, res) => { // the picture taken when the item was added
+      if (q.webapp.node.data?.improve === false) return res.sendStatus(403);
+      let f = null; try { f = fixlist.frameFile(q.params.project, String(q.params.item)); } catch { /* unknown */ }
+      if (!f) return res.sendStatus(404);
+      res.sendFile(f, { dotfiles: 'allow', headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Type': 'image/png' } });
+    });
+  }
   app.post(`${base}/api/press/:input`, auth, gate, wrap(async (q, res) => { const r = await press(q.params.project, q.params.node, q.params.input); res.status(r.status).json(r.body); }));
   app.get(`${base}/api/video`, auth, gate, (q, res) => {
     const v = latestVideo(q.params.project); if (!v) return res.status(404).json({ ok: false, error: 'No rendered video yet.' });

@@ -12,6 +12,7 @@ import { readJson } from './fsx.js';
 import { getTool as getToolbox } from './toolbox.js';
 import { getAgent } from './agents.js';
 import { restProfiles } from './voicebox.js';
+import { FISH_MODELS, voiceChoices, fishVoiceId } from './fish.js';
 
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 export const OPT_PREFIX = 'opt:';
@@ -59,6 +60,8 @@ export async function choicesFor(pid, opt) {
   if (opt.source === 'voices') { const v = await voices(); return { values: v.list ? ['default', ...v.list] : null, map: (x) => (x === 'default' ? '' : x), note: v.note }; }
   if (opt.source === 'tones') { const t = tones(pid); return { values: ['neutral', ...t.keys()], map: (x) => (x === 'neutral' ? '' : t.get(x) ?? x), note: t.size ? undefined : 'No Saved Speech Instructions yet: save some in the VoiceBox panel to offer them here.' }; }
   if (opt.source === 'efforts') return { values: EFFORTS };
+  if (opt.source === 'fish-models') return { values: FISH_MODELS };
+  if (opt.source === 'fish-voices') { const v = await voiceChoices(); return { values: v.values, map: fishVoiceId, note: v.note }; } // your Fish Audio voices (GET /model?self=true): shown by title, stored as the voice ID
   if (opt.source === 'ratios') return { values: START_RATIOS, map: (x) => (x === 'source' ? '' : x) };
   if (opt.source.startsWith('models:')) { const t = getToolbox(opt.source.slice(7)) || getAgent(opt.source.slice(7)); return { values: (t?.models || [{ id: 'haiku' }, { id: 'sonnet' }, { id: 'opus' }]).map((m) => m.id) }; }
   return { values: null };
@@ -127,7 +130,7 @@ export const optionRegistry = () => TOOL_OPTIONS;
 // ---- Variable: a typed value other nodes read. Types: text, number, boolean, choice (a Literal list), file (an existing file).
 // Its "value" port (shown as "give") feeds inputs; once wired, the Variable's type is LOCKED to that input's type (and for a choice, to its list).
 // Its "input" port takes ONE Incoming Webhook field or MCP Tool parameter, typed the same way. A wired value is pushed into the inputs by syncVariables().
-export const VAR_TYPES = ['text', 'number', 'boolean', 'choice', 'file'];
+export const VAR_TYPES = ['text', 'number', 'boolean', 'choice', 'file', 'map', 'list']; // list: the JSON text of an array of items (lib/stringmap.js); map: the JSON text of a list of { key, value } rules (lib/stringmap.js)
 export const varKind = (v) => (VAR_TYPES.includes(v?.data?.type) ? v.data.type : 'text');
 const nameOf = (n) => n?.data?.title || n?.type;
 // what an input port asks of a Variable: { type, key (two inputs with one key take the same values), source, opt, fmt, split, label }, or null when it is not a typed input
@@ -138,6 +141,14 @@ export function inputInfo(dst, handle) {
   if (dst.type === 'randomnumber' && (h === 'in:min' || h === 'in:max')) return { type: 'number', key: 'integer', integer: true, label: label(h === 'in:min' ? 'min' : 'max') };
   if (dst.type === 'framepuller' && h === 'in:percent') return { type: 'number', key: 'integer', integer: true, label: label('percent') }; // Single-Frame Puller: whole number 0-100
   if (dst.type === 'arithmetic' && h.startsWith('in:')) { const k = (dst.data?.inputs || []).findIndex((x) => `in:${x.id}` === h); return k < 0 ? null : { type: 'number', key: 'integer', integer: true, label: label(`input ${k + 1}`) }; } // Arithmetic Operator: whole numbers only (read by its executor)
+  if (dst.type === 'listiter' && h === 'in:list') return { type: 'list', key: 'list', label: label('list') }; // List / Map Iterator: the collection, and the Variable(s) that receive the current item
+  if (dst.type === 'listiter' && h === 'in:item') return { type: 'text', key: 'text', label: label('item') };
+  if (dst.type === 'mapiter' && h === 'in:map') return { type: 'map', key: 'map', label: label('map') };
+  if (dst.type === 'mapiter' && (h === 'in:key' || h === 'in:value')) return { type: 'text', key: 'text', label: label(h.slice(3)) };
+  if (dst.type === 'strsplit' && (h === 'in:text' || h === 'in:sep')) return { type: 'text', key: 'text', label: label(h === 'in:sep' ? 'split on' : 'text') }; // String Splitter: the text, and what to split on
+  if (dst.type === 'fishhealth' && h === 'in:key') return { type: 'text', key: 'key', label: label('API key') }; // Fish Audio Health Check: the API key to check
+  if (dst.type === 'strtransform' && h === 'in:text') return { type: 'text', key: 'text', label: label('text') }; // String Transformer: the text to change, and the map of rules
+  if (dst.type === 'strtransform' && h === 'in:map') return { type: 'map', key: 'map', label: label('map') };
   if (dst.type === 'shellcmd' && h === 'in:cmd') return { type: 'text', key: 'text', label: label('command') };
   if (dst.type === 'mediasplit' && h.startsWith('in:')) { const sp = (dst.data?.splits || []).find((x) => `in:${x.id}` === h); return sp ? { type: 'text', key: 'text', split: sp, label: label(sp.name || 'split') } : null; }
   const fmt = h === 'input' ? INPUT_FORMATS[dst.type] : null;
@@ -155,7 +166,7 @@ const TEXT_FMT = { kind: 'text', label: 'Variable', field: 'value' };
 export function variableTarget(project, node, lock) {
   const t = lock?.type || varKind(node); const label = nameOf(node);
   if (t === 'file') return { kind: 'input', node, fmt: pickFmt(lock), label };
-  if (t === 'text') return { kind: 'input', node, fmt: TEXT_FMT, label };
+  if (t === 'text' || t === 'map' || t === 'list') return { kind: 'input', node, fmt: TEXT_FMT, label }; // a webhook / MCP parameter sets a map as its JSON text
   const values = (node.data?.choices || []).map(String).filter(Boolean);
   const opt = { key: 'value', label: 'Value', kind: t === 'choice' ? 'enum' : t, field: 'value', hint: `The value of the Variable “${label}”`, ...(t === 'choice' ? (lock?.source ? { source: lock.source } : { values }) : {}), ...(t === 'number' && lock?.opt?.min != null ? { min: lock.opt.min, max: lock.opt.max } : {}) };
   return { kind: 'option', node, opt, label };
@@ -179,6 +190,7 @@ function mapChoice(pid, o, v) {
   if (o.source === 'voices') return v === 'default' ? '' : v;
   if (o.source === 'tones') return v === 'neutral' ? '' : tones(pid).get(v) ?? v;
   if (o.source === 'ratios') return v === 'source' ? '' : v;
+  if (o.source === 'fish-voices') return fishVoiceId(v);
   return v;
 }
 // Push every Variable's value into the inputs its "value" port is wired to (a value that is empty leaves the input as it is). Inside engine.mutate() or on a draft.

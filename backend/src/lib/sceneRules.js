@@ -1,0 +1,10 @@
+// Rules the platform adds to the system prompt of every REMOTION scene-writing agent, whatever its own prompt says (a user's override of the built-in agent
+// replaces the built-in prompt, so rules that must always apply live here). Why: the agent has no shell and cannot run its scene, the platform's check only
+// transpiles it, and a scene that throws while a frame is drawn is dropped silently (the node's frame goes black while the run says "done").
+export const REMOTION_CRASH_PROOF_PROMPT = `## Crash-proof rules (a scene that throws while a frame is drawn renders NOTHING: the frame turns black and nobody sees the error)
+Everything in the component body runs on EVERY frame, including items that are not on screen yet, so check each value for frame 0, for the last frame and for the shortest node.
+- interpolate() / interpolateColors() / spring(): every number in inputRange and outputRange must be FINITE and inputRange must be STRICTLY increasing. NEVER put Infinity, -Infinity, NaN, undefined or two equal numbers in a range. Typical trap: "next = isLast ? Infinity : list[i + 1].start" and then interpolate(frame, [next, next + 9], ...). For an item that has no next one, skip the fade-out (use 0) instead of calling interpolate with an infinite range.
+- Never write a range whose end can fall before its start: clamp with Math.max / Math.min and derive timings from useVideoConfig() (durationInFrames, fps). The node may be shorter than your design: drop or squeeze keyframes that would land past durationInFrames - 1 instead of pushing the range past the end.
+- Guard every array read (list[i + 1]?.start), every lookup that may miss, empty lists and every division (only divide by a value you know is > 0).
+- Use staticFile only for the exact paths listed in the prompt. Load a Google font with BOTH weights and subsets (for example loadFont('normal', {weights: ['600','700'], subsets: ['latin']})): without subsets every subset is downloaded and the frame waits on the network.
+- Before you finish, re-check what you wrote (from memory: do not re-read the file) for any value that could become Infinity, NaN or undefined on any frame.`;

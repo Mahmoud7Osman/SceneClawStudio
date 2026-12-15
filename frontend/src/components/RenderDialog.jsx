@@ -18,7 +18,7 @@ export default function RenderDialog(props) {
   if (!prefs) return null;
   return <RenderDialogBody {...props} prefs={prefs} savePref={savePref} />;
 }
-function RenderDialogBody({ project, mode = 'render', sourceRun, prefs, savePref, onClose, onStart }) {
+function RenderDialogBody({ project, mode = 'render', sourceRun, prefs, savePref, updateSettings, onClose, onStart }) {
   const isExport = mode === 'export';
   const saved = prefs.export || {};
   const [o, setO] = useState(() => ({ ...EXPORT_DEFAULTS, ...saved, draft: isExport ? false : !!saved.draft }));
@@ -30,8 +30,9 @@ function RenderDialogBody({ project, mode = 'render', sourceRun, prefs, savePref
   const [rc, setRc] = useState({ url: '', token: '' }); const [rtest, setRtest] = useState(null); // the other SceneClaw (kept in the app, not in the project: it holds a token)
   useEffect(() => { fetch('/api/remote-render').then((x) => x.json()).then((c) => setRc({ url: c.client?.url || '', token: c.client?.token || '' })).catch(() => {}); }, []);
   const testRemote = async () => { setRtest({ testing: true }); try { const r = await (await fetch('/api/remote-render/test', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(rc) })).json(); setRtest(r); } catch (e) { setRtest({ ok: false, error: e.message }); } };
-  const r = { fps: null, concurrency: null, ...(prefs.render || {}) };
-  const setR = (patch) => savePref('render', { ...(prefs.render || {}), ...patch });
+  const own = project?.settings?.render?.fps; const hasOwn = own !== undefined && own !== null && own !== ''; // frame rate: this project's own choice (0 = same as source), else the app-wide default
+  const r = { fps: null, concurrency: null, ...(prefs.render || {}), ...(hasOwn ? { fps: +own || null } : {}) };
+  const setR = (patch) => { const { fps, ...rest } = patch; if (fps !== undefined) updateSettings?.({ render: { ...(project?.settings?.render || {}), fps: fps || 0 } }); if (Object.keys(rest).length) savePref('render', { ...(prefs.render || {}), ...rest }); };
   useEffect(() => { fetch('/api/export/capabilities').then((x) => x.json()).then(setCaps).catch(() => setCaps({ formats: [] })); }, []);
   const fmt = caps?.formats.find((f) => f.id === o.format);
   const kind = fmt?.kind || 'video';
@@ -124,7 +125,7 @@ function RenderDialogBody({ project, mode = 'render', sourceRun, prefs, savePref
       {!isExport && <details className="rd-acc"><summary>Render engine<small>{r.fps ? `${r.fps} fps` : 'source fps'} · {r.concurrency ? `${r.concurrency} threads` : 'auto threads'}</small></summary>
         <div className="rd-acc-body">
           <div className="rd-two">
-            <label className="rd-field">Frame rate<select value={r.fps || ''} onChange={(e) => setR({ fps: e.target.value ? +e.target.value : null })}><option value="">Same as source video</option>{FPS.map((f) => <option key={f} value={f}>{f} fps</option>)}</select></label>
+            <label className="rd-field" title="Saved in this project. Scenes are written for one frame rate, so changing it makes them stale and they are made again.">Frame rate (this project)<select value={r.fps || ''} onChange={(e) => setR({ fps: e.target.value ? +e.target.value : null })}><option value="">Same as source video</option>{FPS.map((f) => <option key={f} value={f}>{f} fps</option>)}</select></label>
             <label className="rd-field">Render threads<select value={r.concurrency || ''} onChange={(e) => setR({ concurrency: e.target.value ? +e.target.value : null })}><option value="">Automatic</option>{[1, 2, 4, 6, 8, 12, 16].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
           </div>
           <p className="rd-help">The frame rate also drives the live preview. Fewer frames per second means fewer frames to render and a smaller file (24 fps is fine for most explainers). Size and aspect ratio are set on the Start node.</p>

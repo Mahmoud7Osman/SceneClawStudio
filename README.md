@@ -51,6 +51,8 @@ Already have Docker? This starts it without a GPU. Then open **http://127.0.0.1:
 docker run -it --name sceneclaw --add-host=host.docker.internal:host-gateway -p 127.0.0.1:9898:9898 -v sceneclaw-data:/data -v sceneclaw-glb:/glb-pack mahmoud9osman/sceneclaw:latest
 ```
 
+Optional settings (a Claude key, a Fish Audio key, a Voicebox address, a transcription language) go in a `.env` file. See [Settings](docs/dockersetup.md#settings).
+
 ## What you can do
 
 **Build videos with nodes**
@@ -62,18 +64,22 @@ docker run -it --name sceneclaw --add-host=host.docker.internal:host-gateway -p 
 - Agents plan each scene and write it as real code that you can open and edit.
 - Preview instantly in the browser. Nothing is rendered until you press Render.
 - Point at a moment or a frame and ask for a change. Only that part is redone.
+- Turn on **Accumulative** in Suggest changes to collect many changes while you watch the video, each with its time and a picture of that frame. Then press **Fix list** and the agents fix them one by one. You can use it from the editor and from the web page.
 - Every version is saved. Compare and restore any of them.
 
 **Handy tools**
 - **Transcribe** speech to text, word by word, in many languages (Cohere Transcribe 2).
 - **Autocut** finds "uh", "um" and false starts. You approve each cut.
 - **Script Writer**, **Research** and **VoiceBox** (text to speech) for narration.
+- **Fish Audio** (cloud voices, needs your own Fish Audio API key): a Voice Profile (clone a voice from samples), a Voice Clone (speak a script with your voice or a public one), a Scripting Agent (adds pause and delivery tags to a script) and a Health Check that tests your key and credit.
 - **Green screen**, media splitting and merging, PowerPoint import, camera and microphone recording, and a 3D model maker.
 
 **Automate and share**
 - Triggers, variables, webhooks and delays let a project run by itself.
+- Logic nodes (comparisons, arithmetic, random numbers) and loops (**List Iterator**, **Map Iterator**, **Repeat**) let it make decisions and repeat work.
 - Turn a project into an **MCP server** that Claude and other AI apps can use.
-- Turn it into a **web page** you can use from your phone (it shows a QR code).
+- Turn it into a **web page** you can use from your phone (it shows a QR code). The page can take files and text, show results, and suggest changes to the video.
+- The **Home page** lists your projects and opens a project's web page straight from there, without opening the canvas.
 - Render on your GPU, or on another computer over your network.
 
 ## Why nodes?

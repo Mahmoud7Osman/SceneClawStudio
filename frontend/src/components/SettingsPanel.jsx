@@ -4,7 +4,7 @@ import { useSfx, DEFAULT_PACK, playPack, packLabel } from '../lib/sfx.js';
 import { api } from '../lib/api.js';
 import { chromiumGpuView, showNvidia, showNvencFinal } from '../lib/hardwareView.js';
 import { refreshAgents, useFilesVersion, bumpFiles, useRenderPrefs } from '../lib/hooks.js';
-import { useNoSfxMount, setNoSfxMount } from '../lib/previewPrefs.js';
+import { useNoSfxMount, setNoSfxMount, useAudioTags, setAudioTags, AUDIO_TAGS_MIN, AUDIO_TAGS_MAX, AUDIO_TAGS_DEFAULT } from '../lib/previewPrefs.js';
 import { toast } from '../lib/notify.jsx';
 import { copyText } from '../lib/links.js';
 
@@ -229,9 +229,14 @@ export function HardwareSettings({ project, updateSettings }) {
 
 // ---- Sound effects (per project): the pack agents use when no Sound Pack node chooses one, and whether agents add sounds at all ----
 function SfxSettings({ project, updateSettings }) {
-  const sfx = useSfx(); const cur = project.settings?.sfx || {}; const noMount = useNoSfxMount();
+  const sfx = useSfx(); const cur = project.settings?.sfx || {}; const noMount = useNoSfxMount(); const savedTags = useAudioTags(); const [tagVal, setTagVal] = React.useState(savedTags); React.useEffect(() => setTagVal(savedTags), [savedTags]);
   const set = (patch) => updateSettings({ sfx: { ...cur, ...patch } });
+  const commitTags = () => { if (tagVal !== savedTags) setAudioTags(tagVal); }; // applied when you let go: the preview player is rebuilt, so not on every tick
   const mountToggle = (<>
+    <div className="field"><label><b>Audio tags in the preview</b> <span className="muted small">{tagVal}{tagVal === AUDIO_TAGS_DEFAULT ? ' (default)' : ''}</span></label>
+      <input type="range" min={AUDIO_TAGS_MIN} max={AUDIO_TAGS_MAX} step="1" value={tagVal} onChange={(e) => setTagVal(+e.target.value)} onPointerUp={commitTags} onKeyUp={commitTags} onBlur={commitTags} />
+      <div className="muted small">Live preview only, in this browser: how many sounds the player can play at the same moment (it pre-creates that many silent audio elements). A scene with many sound effects needs a high number, or the preview drops the scene; a lower number starts the preview a little lighter. {AUDIO_TAGS_MIN} is Remotion's default, {AUDIO_TAGS_DEFAULT} is this app's. Changing it restarts the preview player.</div>
+      {tagVal !== AUDIO_TAGS_DEFAULT && <button className="mini" onClick={() => { setTagVal(AUDIO_TAGS_DEFAULT); setAudioTags(AUDIO_TAGS_DEFAULT); }}>Reset to {AUDIO_TAGS_DEFAULT}</button>}</div>
     <label className="check"><input type="checkbox" checked={noMount} onChange={(e) => setNoSfxMount(e.target.checked)} /> <b>Disable SFX mounting</b></label>
     <div className="muted small">Live preview only, in this browser: sound effects are not played or mounted in the preview. Turn it on when the preview drops a scene with “Tried to simultaneously mount 129 &lt;Html5Audio /&gt; tags” (the player allows 128 at once, and a scene with a sound on every word or beat exceeds it), or when the preview stutters on a scene with very many effects. Music, voice and the media's own audio keep playing. The final render and the project are not changed, so the effects are still in the exported video. Turn it off to hear them again.</div>
   </>);

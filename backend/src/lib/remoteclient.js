@@ -9,7 +9,7 @@ import http from 'node:http';
 import https from 'node:https';
 import { projectDir } from './storage.js';
 import { config } from '../config.js';
-import { inDir, ensureDir } from './fsx.js';
+import { inDir, ensureDir, readJson } from './fsx.js';
 import { writeZip, extractZip, safeEntry } from './zipio.js';
 import { getRenderPrefs } from './renderprefs.js';
 import { getRemoteConfig, normalizeServerUrl, REMOTE_MAX_BYTES } from './remoteconfig.js';
@@ -85,8 +85,9 @@ export async function remoteRender({ projectId, meta, params, emit, signal }) {
     emit({ type: 'phase', phase: 'packing' });
     const entries = projectEntries(projectId); const raw = entries.reduce((a, e) => a + e.size, 0);
     if (raw > REMOTE_MAX_BYTES * 1.5) throw new Error(`The project's files add up to ${(raw / 2 ** 30).toFixed(1)} GB: more than the ${REMOTE_MAX_BYTES / 2 ** 30} GB a remote render accepts.`); const proj = JSON.parse(fs.readFileSync(path.join(cwd, 'project.json'), 'utf8'));
+    const projectFps = readJson(path.join(projectDir(projectId), 'project.json'), {})?.settings?.render?.fps; // this project's own frame rate wins over the app-wide one
     const rsFile = path.join(tmp, 'render_settings.json');
-    fs.writeFileSync(rsFile, JSON.stringify({ version: 1, source: os.hostname(), createdAt: new Date().toISOString(), draft: !!params.draft, export: params.export || null, render: getRenderPrefs().render || {} }, null, 2));
+    fs.writeFileSync(rsFile, JSON.stringify({ version: 1, source: os.hostname(), createdAt: new Date().toISOString(), draft: !!params.draft, export: params.export || null, render: { ...(getRenderPrefs().render || {}), ...(Number.isFinite(+projectFps) && projectFps !== null && projectFps !== '' ? { fps: +projectFps || null } : {}) } }, null, 2));
     entries.push({ name: 'render_settings.json', file: rsFile, size: fs.statSync(rsFile).size });
     const z = await writeZip(zip, entries, { signal, onProgress: () => {} });
     if (z.bytes > REMOTE_MAX_BYTES) throw new Error(`The packed project is ${(z.bytes / 2 ** 30).toFixed(1)} GB: more than the ${REMOTE_MAX_BYTES / 2 ** 30} GB a remote render accepts.`);

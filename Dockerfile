@@ -2,6 +2,9 @@
 # SceneClaw Studio: one container with the backend (:9899), the production-built frontend (:9898),
 # Remotion (+ headless Chrome), ffmpeg, the Claude Code CLI, transcription (Cohere Transcribe 2 Nano, GPU or CPU), Manim and Blender (GLB Maker).
 # Voicebox is NOT in this image: set VOICEBOX_URL in .env to point at your Voicebox server.
+# Fish Audio (cloud text to speech / voice cloning) needs nothing in the image except the `fish-audio` npm package (installed with the backend below) and
+# internet access to api.fish.audio. The API key comes from FISH_API_KEY in .env, or is pasted in a Fish Audio node and saved in /data/fish.json
+# (the data volume, so it survives updates; a saved key wins over FISH_API_KEY).
 #
 #   docker build -t sceneclaw-studio .
 #   docker run -it --name sceneclaw --env-file .env \
@@ -144,7 +147,8 @@ ENV HOME=/home/node \
 
 # ---- dependencies first (layer cache) --------------------------------------------------------------------------------
 # core = Remotion 4.0.547 (cli, player, transitions, google-fonts, three) + react-three-fiber/three, react 19, uisfx + node-web-audio-api (sound effects)
-# backend = express 5, cors, puppeteer-core (Context from web; drives the Chrome that Remotion downloads below, or CHROME_BIN), @hyperframes/core + gsap (Hyperframe Video nodes)
+# backend = express 5, cors, puppeteer-core (Context from web; drives the Chrome that Remotion downloads below, or CHROME_BIN), @hyperframes/core + gsap (Hyperframe Video nodes),
+#           fish-audio (Fish Audio API client: pure JavaScript, ws + msgpack, no native build)
 # frontend = vite 8 + React 19, @xyflow/react, three, tone
 COPY --chown=node:node core/package.json core/package-lock.json core/
 RUN cd core && npm ci --include=dev && npm cache clean --force

@@ -8,10 +8,11 @@ import { useAgents, useModel, useEffort, storedEfforts, useFilesVersion } from '
 import LivePreview from './LivePreview.jsx';
 import { fmtMB } from '../lib/exportOpts.js';
 import { videoLink, copyLink } from '../lib/links.js';
-import { FrameFix, parseTime, showTime, lsRead } from './NodePanel.jsx';
+import { FrameFix, FollowSwitch, useFollowPreview, parseTime, showTime, lsRead } from './NodePanel.jsx';
 import { MdModal } from './Markdown.jsx';
 import { previewSeconds } from '../lib/previewClock.js';
 import { toast } from '../lib/notify.jsx';
+import { AccSwitch, FixListView, useAccumulative, useFixList } from './FixList.jsx';
 
 const pref = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const usePref = (k, d) => { const [v, setV] = useState(() => pref(k, d)); return [v, (x) => { setV(x); try { localStorage.setItem(k, JSON.stringify(x)); } catch { /* storage blocked */ } }]; };
@@ -74,7 +75,7 @@ export default function VideoPanel({ project, runs, openRun, openRunId, selectNo
     </section>
 
     {videoCount > 0 && <>
-      <GlobalSuggest {...{ runs, openRun, start, agents, models, busy }} />
+      <GlobalSuggest {...{ project, runs, openRun, start, agents, models, busy }} />
       <FrameFix global {...{ mine: runs, start, openRun, setMd, agents: agents.filter((a) => a.producesScene) }} />
     </>}
     {md && <MdModal title={md.title} url={mediaUrl(project.id, md.file)} filename={md.file.split('/').pop()} onClose={() => setMd(null)} />}
@@ -122,9 +123,11 @@ export default function VideoPanel({ project, runs, openRun, openRunId, selectNo
 }
 
 // Suggest changes for the WHOLE video: every node's scene agent applies the change where it is relevant in its own scene.
-function GlobalSuggest({ runs, openRun, start, agents, models, busy }) {
+function GlobalSuggest({ project, runs, openRun, start, agents, models, busy }) {
   const [text, setText] = useState('');
-  const [timed, setTimed] = useState(false); const [at, setAt] = useState(''); const [includeFrame, setIncludeFrame] = useState(true);
+  const [acc, setAcc] = useAccumulative(); const hook = useFixList(project.id, runs); const [send, setSend] = useState('node'); const [adding, setAdding] = useState(false);
+  const [timed, setTimed] = useState(false); const [at, setAt] = useState(''); const [includeFrame, setIncludeFrame] = useState(true); const [follow, setFollow] = useState(true);
+  useFollowPreview(timed && follow, setAt);
   const t = parseTime(at); const bad = timed && t == null;
   const past = runs.filter((r) => r.kind === 'globalfix' && r.mode === 'suggest');
   const grab = () => { const s = previewSeconds(); if (s == null) { toast('Open the live preview first', 'Play or scrub the preview, then press “now”.', 'error'); return; } setAt(showTime(s)); };
@@ -133,17 +136,30 @@ function GlobalSuggest({ runs, openRun, start, agents, models, busy }) {
     // the text is cleared only once the run has started: a failed start keeps what you typed
     start({ kind: 'globalfix', mode: 'suggest', feedback: text.trim(), agents: ids, models: models(), efforts: storedEfforts(agents), ...(timed && !bad ? { seconds: t, includeFrame } : {}) }).then((ok) => { if (ok) setText(''); });
   };
+  // Accumulative: the change goes to the project's fix list (with the picture of that moment), nothing is fixed yet
+  const add = async () => {
+    setAdding(true);
+    try { await api.fixlistAdd(project.id, { base: 'video', text: text.trim(), at: timed && !bad ? t : null, send: timed && !bad ? send : 'all', includeFrame: timed && !bad ? includeFrame : false }); setText(''); await hook.reload(); toast('Added to the fix list', timed && !bad ? `At ${showTime(t)}. Press “Fix list” when you have collected them all.` : 'Press “Fix list” when you have collected them all.', 'info'); }
+    catch (e) { toast('Could not add', e.message, 'error'); } finally { setAdding(false); }
+  };
+  const fixAll = () => start({ kind: 'fixlist', models: models(), efforts: storedEfforts(agents) });
+  const showList = acc || hook.list.items.length > 0;
   return (<section className="agent a3">
     <header><i><Icon name="edit" /></i><div><b>Suggest changes (whole video)</b><div className="muted small">A change for the whole video, e.g. “make every title bigger” or “keep the narrator clear of all text”. Every node’s scene agent applies it where it is relevant in its own scene; nodes it does not concern stay as they are. Only the live preview updates.</div></div></header>
+    <AccSwitch on={acc} set={setAcc} />
     <textarea rows={3} value={text} placeholder="e.g. Use the same title size on every slide, and never let text overlap the narrator." onChange={(e) => setText(e.target.value)} />
     <label className="check"><input type="checkbox" checked={timed} onChange={(e) => setTimed(e.target.checked)} /> <Icon name="timer" /> Point at a moment in the video</label>
     {timed && <div className="timed-box">
-      <div className="row"><label className="inline grow">At<input value={at} placeholder="01:12.4" onChange={(e) => setAt(e.target.value)} /></label><button className="mini" title="Use the live preview's current time" onClick={grab}><Icon name="pin" /> now</button></div>
+      <div className="row"><label className="inline grow">At<input value={at} placeholder="01:12.4" onChange={(e) => { setFollow(false); setAt(e.target.value); }} /></label><button className="mini" title="Use the live preview's current time" onClick={grab}><Icon name="pin" /> now</button></div>
+      <FollowSwitch on={follow} set={setFollow} />
       <label className="check"><input type="checkbox" checked={includeFrame} onChange={(e) => setIncludeFrame(e.target.checked)} /> <span><Icon name="image" /> Include frame <span className="muted small">(every agent sees a picture of this moment as the example)</span></span></label>
+      {acc && <label className="inline fixl-send" title="The picture taken when you add the change tells which node shows that moment.">Send to<select value={send} onChange={(e) => setSend(e.target.value)} aria-label="Send to"><option value="node">Only the node showing that moment (cheaper)</option><option value="all">Every node</option></select></label>}
       <div className="muted small">Time counts from the start of the whole video.</div>
       {bad && <div className="err small">Enter a valid time, e.g. 72.4, 1:12.4 or 01:12.4.</div>}
     </div>}
-    <button className="primary" disabled={!text.trim() || bad || busy} title={busy ? 'Wait for the running generation to finish' : ''} onClick={apply}>Apply to every node</button>
+    {acc ? <button className="primary" disabled={!text.trim() || bad || adding} onClick={add}><Icon name="plus" /> Add to list{timed && !bad ? ` (at ${showTime(t)})` : ''}</button>
+      : <button className="primary" disabled={!text.trim() || bad || busy} title={busy ? 'Wait for the running generation to finish' : ''} onClick={apply}>Apply to every node</button>}
+    {showList && <FixListView pid={project.id} hook={hook} nodes={project.nodes} onFix={fixAll} busy={busy} />}
     {past.length > 0 && <><h4>Previous whole-video changes</h4><ul className="cards">{past.slice(0, 5).map((r) => (<li key={r.id}>
       <span className="grow small">{r.frameAt != null && <span className="pill" style={{ marginRight: 6 }}><Icon name="timer" /> {showTime(r.frameAt)}</span>}{r.feedback || new Date(r.startedAt).toLocaleString()}</span>
       <button className={`chip ${r.status}`} onClick={() => openRun(r.id)}>{r.status}</button></li>))}</ul></>}

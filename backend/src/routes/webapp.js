@@ -4,6 +4,7 @@ import os from 'node:os';
 import { getProject } from '../lib/storage.js';
 import { baseUrl, tokenFor } from '../lib/hookcfg.js';
 import { configOf, pressLog, PREFIX } from '../lib/webapp.js';
+import { resolveOutputs } from '../lib/weboutputs.js';
 import { logOf } from '../lib/webhookin.js';
 
 export const mount = '/api';
@@ -28,7 +29,7 @@ export default function webapp() {
     const live = { ...p, nodes: [...byId.values()], edges: Array.isArray(b.edges) ? b.edges : p.edges };
     const node = live.nodes.find((x) => x.id === n.id); const token = tokenFor(p.id, n.id); const path = `${PREFIX}/${encodeURIComponent(p.id)}/${encodeURIComponent(n.id)}/?reverse_proxy=${token}`;
     res.json({
-      doc: { ...(await configOf(live, node)), enabled: node.data?.enabled !== false, token, url: `${baseUrl()}${path}`, lan: lanBases().map((x) => `${x}${path}`),},
+      doc: { ...(await configOf(live, node)), outputs: resolveOutputs(live, node, { values: false }).map(({ files, ...o }) => ({ ...o, ...(files ? { count: files.length, files: files.map((f) => ({ name: f.name, view: f.view })) } : {}) })), enabled: node.data?.enabled !== false, token, url: `${baseUrl()}${path}`, lan: lanBases().map((x) => `${x}${path}`),},
       log: [...logOf(p.id, n.id), ...pressLog(p.id, n.id)].sort((a, c) => c.ts - a.ts).slice(0, 40),
     });
   }));

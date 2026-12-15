@@ -33,6 +33,14 @@ import { mergeSources } from './executors/mediamerge.js';
 import { injectorTranscript } from './executors/mediainject.js';
 import { takeStash } from './executors/base64.js';
 import { pullSource } from './executors/framepuller.js';
+import { transformInputs } from './executors/strtransform.js';
+import { missingPort } from './executors/iterate.js';
+import { splitInputs } from './executors/strsplit.js';
+import { repeatMissing } from './executors/repeat.js';
+import { hooks as iterHooks, signalIteration, ITERATORS } from './iterator.js';
+import { sampleSources, voiceNameOf } from './executors/fishprofile.js';
+import { validVoice } from './executors/fishclone.js';
+import { MAX_SAMPLES } from './fish.js';
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const projFile = (pid) => path.join(projectDir(pid), 'project.json');
@@ -79,14 +87,14 @@ export function saveClientProject(pid, body) {
 
 // ---- delivery of a tool result
 const REPLACE_KEYS = { media: ['file', 'in', 'out', 'filterFrom', 'label', 'alpha'], transcript: ['file'], context: ['text', 'urls', 'images', 'label'], assets: ['files'], template: ['code', 'durationSec', 'mode', 'use', 'static'] };
-export function deliver(pid, toolId, type, data, slot, msg) { // slot: unused (kept so the callers keep their shape). Every node wired to the output port is replaced: a word-level and a plain transcript are never told apart by what the node held before
+export function deliver(pid, toolId, type, data, slot, msg, handle) { // slot: unused (kept so the callers keep their shape). Every node wired to the output port is replaced: a word-level and a plain transcript are never told apart by what the node held before
   let replaced = []; let screenHit = 0;
   mutate(pid, (p, touch) => {
     const screens = outputTargets(p.nodes, p.edges, toolId, 'previewscreen'); // a Preview Screen wired to the output port shows what the tool made (no new node)
     const shown = type === 'media' && data.file ? { ref: `videos/${data.file}`, label: String(data.file).split('/').pop(), in: data.in, out: data.out, alpha: data.alpha } : type === 'assets' && data.files?.[0] ? { ref: data.files[0], label: String(data.files[0]).split('/').pop() } : null;
     if (screens.length && shown) { for (const n of screens) { n.data = { ...n.data, shown }; touch(n.id); } screenHit = screens.length; }
-    let hits = outputTargets(p.nodes, p.edges, toolId, type);
-    if (!hits.length && type === 'assets') { const ex = p.nodes.find((n) => n.type === 'assets' && n.data?.madeBy === toolId); if (ex) hits = [ex]; } // GLB Maker: later versions swap the file in the same node
+    let hits = handle ? p.nodes.filter((n) => n.type === type && p.edges.some((g) => g.source === toolId && g.sourceHandle === handle && g.target === n.id)) : outputTargets(p.nodes, p.edges, toolId, type); // handle: a tool's own extra output port (the Fish Voice Clone's transcript dot)
+    if (!hits.length && (type === 'assets' || p.nodes.find((n) => n.id === toolId)?.type === 'recorder')) { const ex = p.nodes.find((n) => n.type === type && n.data?.madeBy === toolId); if (ex) hits = [ex]; } // GLB Maker / Recorder: later versions swap the file in the same node (take after take must not pile up nodes)
     if (!hits.length && screenHit) return; // only a Preview Screen was wired: it has the picture, no extra node
     if (hits.length) {
       // A Media node that takes a NEW file also drops what described the old one (a Chroma Key it was keyed by, a split label, alpha):
@@ -279,6 +287,24 @@ export const AUTO = {
     if (!d.target && !atts(p, node).length && !(d.ctxNodes || []).length) return { skip: 'there is nothing to write the script from' };
     return { kind: 'narration', node: node.id, target: d.target || '', model: pickModel('scriptwriter', node), effort: d.effort || undefined, extraNodes: (d.ctxNodes || []).filter((x) => x !== d.target) };
   },
+  // Fish Audio. Voice Profile: the samples wired to its inputs -> a voice on the account -> its ID as a text Variable.
+  strsplit: async (p, node) => (splitInputs(p, node).text ? { kind: 'strsplit', node: node.id } : { skip: 'no Variable is wired to its text input' }),
+  repeat: async (p, node) => { const m = repeatMissing(p, node); return m ? { skip: m } : { kind: 'repeat', node: node.id }; },
+  listiter: async (p, node) => { const m = missingPort(p, node); return m ? { skip: m } : { kind: 'iterate', node: node.id }; },
+  mapiter: async (p, node) => { const m = missingPort(p, node); return m ? { skip: m } : { kind: 'iterate', node: node.id }; },
+  fishhealth: async (_p, node) => ({ kind: 'fishhealth', node: node.id }),
+  strtransform: async (p, node) => { const i = transformInputs(p, node); return !i.text ? { skip: 'no Variable is wired to its text input' } : !i.map ? { skip: 'no map Variable is wired to its map input' } : { kind: 'strtransform', node: node.id }; },
+  fishprofile: async (p, node) => { const n = sampleSources(p, node).length; return !n ? { skip: 'no Media node (with an audio file) is wired to its sample inputs' } : n > MAX_SAMPLES ? { skip: `Fish Audio takes at most ${MAX_SAMPLES} samples` } : { kind: 'fishprofile', node: node.id }; },
+  // Voice Clone: speaks the script (its Script input) in the voice (its Voice ID input), saved as a Media node
+  fishclone: async (p, node) => {
+    const d = node.data; const text = (d.script || '').trim(); const voice = (d.voice || '').trim();
+    if (!text) return { skip: 'it has no script (wire a Variable holding it to its Script input, or type one in its panel)' };
+    if (!voice) return { skip: 'it has no voice ID (wire the Variable a Fish Voice Profile outputs to its Voice ID input, or pick a voice in its panel)' };
+    if (!validVoice(voice)) return { skip: 'its voice ID is not a Fish Audio voice ID' };
+    return { kind: 'fishclone', node: node.id, text, voice, model: d.model || '', format: d.format || '', fileName: (d.mediaName || '').trim(), srt: d.srt === true || d.srt === 'true' };
+  },
+  // Fish Scripting Agent: Claude adds the Fish Audio tags ([break], <slow> ...) to the script on its Script input; delivered as a Variable
+  fishscript: async (p, node) => ((node.data?.script || '').trim() ? { kind: 'fishscript', node: node.id, model: pickModel('fishscript', node), effort: node.data.effort || undefined } : { skip: 'it has no script (wire a Variable holding it to its Script input, or type one in its panel)' }),
   outwebhook: async (p, node, ctx = {}) => ((node.data?.url || '').trim() ? { kind: 'outwebhook', node: node.id, event: ctx.event || 'manual', source: ctx.source || '' } : { skip: 'it has no URL' }),
   compare: async (p, node) => ({ kind: 'compare', node: node.id }),
   arithmetic: async (p, node) => ({ kind: 'arithmetic', node: node.id }),
@@ -293,7 +319,7 @@ export const AUTO = {
   pptemplate: async (p, node) => (node.data?.file ? { kind: 'pptemplate', node: node.id, file: `assets/${node.data.file}` } : { skip: 'it has no presentation file' }),
 };
 // run kinds that mean "this tool finished its job" (for On Finish / On Fail)
-const FINISH_KINDS = { setvalue: ['setvalue'], randomnumber: ['randomnumber'], framepuller: ['framepuller'], base64enc: ['base64enc'], base64dec: ['base64dec'], voicebox: ['speech'], scriptwriter: ['narration'], transcribe: ['tool'], autocut: ['autocut', 'autocutcut'], research: ['research'], webcontext: ['webcontext'], glbmaker: ['glbmaker'], templategen: ['templategen'], pptx: ['pptx'], pptemplate: ['pptemplate'], outwebhook: ['outwebhook'], shellcmd: ['shellcmd'], delay: ['delay'], mediasplit: ['mediasplit'], mediamerge: ['mediamerge'], mediainject: ['mediainject'], transcriptsplit: ['transcriptsplit'], arithmetic: ['arithmetic'], chromakey: ['chromakey'] };
+const FINISH_KINDS = { setvalue: ['setvalue'], randomnumber: ['randomnumber'], framepuller: ['framepuller'], base64enc: ['base64enc'], base64dec: ['base64dec'], voicebox: ['speech'], scriptwriter: ['narration'], transcribe: ['tool'], autocut: ['autocut', 'autocutcut'], research: ['research'], webcontext: ['webcontext'], glbmaker: ['glbmaker'], templategen: ['templategen'], pptx: ['pptx'], pptemplate: ['pptemplate'], outwebhook: ['outwebhook'], shellcmd: ['shellcmd'], delay: ['delay'], mediasplit: ['mediasplit'], mediamerge: ['mediamerge'], mediainject: ['mediainject'], transcriptsplit: ['transcriptsplit'], arithmetic: ['arithmetic'], chromakey: ['chromakey'], fishprofile: ['fishprofile'], fishclone: ['fishclone'], fishscript: ['fishscript'], strtransform: ['strtransform'], fishhealth: ['fishhealth'], listiter: ['iterate'], mapiter: ['iterate'], repeat: ['repeat'], strsplit: ['strsplit'] };
 const FAIL_KINDS = FINISH_KINDS;
 
 // Startup Trigger: one startup chain at a time. A chain counts as running while a run it started (directly or through Delays / Comparisons) is live, or did something in the last 5 s (the gap between two runs of a loop).
@@ -307,19 +333,31 @@ export function fireStartup(pid) {
   return true;
 }
 const lineageOf = new Map(); const pending = new Map();
+// Work started under a List / Map Iterator's "Next" carries the marker "iter:<run>:<item>" in its lineage. `inflight` counts that work (runs not yet through
+// their own On Finish / On Fail handling, and starts waiting for a busy tool), so the iterator knows when the whole chain behind Next has ended.
+const inflight = new Map(); const idle = new Map();
+const markersOf = (lineage) => (lineage || []).filter((x) => typeof x === 'string' && x.startsWith('iter:'));
+const hold = (lineage) => { for (const m of markersOf(lineage)) inflight.set(m, (inflight.get(m) || 0) + 1); };
+const release = (lineage) => { for (const m of markersOf(lineage)) { const n = (inflight.get(m) || 0) - 1; if (n > 0) { inflight.set(m, n); continue; } inflight.delete(m); const w = idle.get(m); idle.delete(m); w?.forEach((cb) => { try { cb(); } catch { /* the waiter is gone */ } }); } };
+const failures = new Map(); // a run that failed under a Repeat's marker: its error, for the loop to report (read once, then forgotten)
+iterHooks.takeFailure = (marker) => { const f = failures.get(marker); failures.delete(marker); return f; };
+iterHooks.whenIdle = (marker, cb) => { if (!(inflight.get(marker) > 0)) return cb(); (idle.get(marker) || idle.set(marker, new Set()).get(marker)).add(cb); };
+iterHooks.lineageOf = (runId) => lineageOf.get(runId);
+iterHooks.fire = (pid, id, handle, lineage) => fire(pid, id, handle, lineage);
+iterHooks.setValues = (pid, nodeId, vars, patch) => { try { mutate(pid, (p, touch) => { for (const x of vars) { const v = p.nodes.find((n) => n.id === x.id && n.type === 'variable'); if (v) { v.data = { ...v.data, value: x.value }; touch(v.id); } } const n = p.nodes.find((q) => q.id === nodeId); if (n && patch) { n.data = { ...n.data, ...patch }; touch(n.id); } }); } catch { /* the project is gone */ } };
 const running = (pid, nodeId) => listRuns(pid, { node: nodeId, status: 'running' }).length > 0;
 function launch(pid, s, lineage) {
   if (lineage.includes(STARTUP)) startupAt.set(pid, Date.now());
   const { kind, ...params } = s;
   const meta = startRun(pid, { kind, agent: params.agent, model: params.model, node: kind === 'pipeline' ? (params.scope !== 'all' ? params.scope : undefined) : params.node, label: kind, params }, executors[kind]);
-  lineageOf.set(meta.id, lineage); return meta;
+  lineageOf.set(meta.id, lineage); hold(lineage); return meta;
 }
 export async function startTool(pid, toolId, lineage = [], why = 'Its input was updated by another tool.', force = false, ctx = {}) {
   let p; try { p = getProject(pid); } catch { return; }
   const t = p.nodes.find((n) => n.id === toolId); if (!t || !AUTO[t.type]) return;
   const title = nodeTitle(t); const key = `${pid}/${toolId}`;
   if (lineage.includes(toolId)) { note(pid, `${title} not restarted`, 'It already ran earlier in this chain (loop protection).'); return; }
-  if (running(pid, toolId)) { pending.set(key, { lineage, ctx }); note(pid, `${title} is busy`, 'Its input changed while it was running: it will start again with the new input when it finishes.'); return; }
+  if (running(pid, toolId)) { const old = pending.get(key); if (old) release(old.lineage); hold(lineage); pending.set(key, { lineage, ctx }); note(pid, `${title} is busy`, 'Its input changed while it was running: it will start again with the new input when it finishes.'); return; }
     try {
     const s = await AUTO[t.type](p, t, ctx); if (s.skip) { note(pid, `${title} not started`, `It was triggered, but ${s.skip}.`); return; }
     launch(pid, s, lineage); if (t.type !== 'delay' && t.type !== 'compare' && t.type !== 'arithmetic' && t.type !== 'randomnumber' && t.type !== 'setvalue') note(pid, `${title} started`, why); // a Delay in a loop would flood the notices
@@ -340,9 +378,12 @@ export function fire(pid, sourceId, handle, lineage = []) {
   const started = []; // resolves when every wired tool has been launched (so a caller can then describe the new state)
   for (const e of p.edges.filter((x) => x.source === sourceId && x.sourceHandle === handle)) {
     const t = p.nodes.find((n) => n.id === e.target); if (!t) continue;
-    if (t.type === 'start') fireStart(pid, e.targetHandle === 'trigger-render' ? 'render' : e.targetHandle === 'trigger-bulk' ? 'bulk' : 'preview', lineage);
+    if (ITERATORS.includes(t.type) && (e.targetHandle === 'trigger-break' || e.targetHandle === 'trigger-continue' || e.targetHandle === 'trigger-condition')) { // a signal to a running loop, not a start
+      const what = e.targetHandle === 'trigger-break' ? 'break' : e.targetHandle === 'trigger-condition' ? 'condition' : 'continue';
+      if (!signalIteration(pid, t.id, what)) note(pid, `${nodeTitle(t)}: ${what === 'break' ? 'Break' : what === 'condition' ? 'Condition' : 'Continue'} ignored`, 'It is not looping right now.');
+    } else if (t.type === 'start') fireStart(pid, e.targetHandle === 'trigger-render' ? 'render' : e.targetHandle === 'trigger-bulk' ? 'bulk' : 'preview', lineage);
     else {
-      const src = p.nodes.find((n) => n.id === sourceId); const label = { true: 'True', false: 'False', fail: 'On Fail', receive: 'On Finish', finish: 'On Finish', preview: 'Preview', render: 'Render' }[handle] || handle;
+      const src = p.nodes.find((n) => n.id === sourceId); const label = { true: 'True', false: 'False', fail: 'On Fail', receive: 'On Finish', finish: 'On Finish', preview: 'Preview', render: 'Render', next: 'Next', do: 'Do', evaluate: 'Evaluate condition', intact: 'On Intact' }[handle] || handle;
       started.push(startTool(pid, t.id, lineage, `Triggered by "${label}" of ${nodeTitle(src)}.`, false, { event: handle === 'receive' ? 'webhook' : handle, source: nodeTitle(src), target: e.targetHandle }));
     }
   }
@@ -369,12 +410,21 @@ async function onEnd(meta) {
   const pid = meta.projectId; if (!pid) return; let p; try { p = getProject(pid); } catch { return; }
   if (p.remoteJob) return; // a render job running here for another SceneClaw: that client fires the Finish ports / webhooks when the result is back
   onTimelineEnd(meta, p);
+  if (meta.status === 'failed') for (const m of markersOf(lineageOf.get(meta.id))) if (m.startsWith('iter:rep:')) failures.set(m, meta.error || 'it failed');
   const tool = p.nodes.find((n) => n.id === meta.node && isTool(n)); if (!tool) return;
   const lineage = lineageOf.get(meta.id) || []; const lin = [...lineage, tool.id]; if (lin.includes(STARTUP)) startupAt.set(pid, Date.now()); const done = meta.status === 'done';
-  const key = `${pid}/${tool.id}`; const pend = pending.get(key); if (pend) { pending.delete(key); setTimeout(() => startTool(pid, tool.id, pend.lineage, 'It was triggered again while it was running.', true, pend.ctx), 600); }
+  const key = `${pid}/${tool.id}`; const pend = pending.get(key); if (pend) { pending.delete(key); setTimeout(() => startTool(pid, tool.id, pend.lineage, 'It was triggered again while it was running.', true, pend.ctx).finally(() => release(pend.lineage)), 600); }
   if (done) {
-    const add = (type, data, msg, slot) => { deliver(pid, tool.id, type, data, slot, msg); };
+    const add = (type, data, msg, slot, handle) => { deliver(pid, tool.id, type, data, slot, msg, handle); };
     if (meta.kind === 'narration' && meta.output && tool.type === 'scriptwriter') { const t = readOut(pid, meta.output); if (t) deliverVariable(pid, tool.id, t, { title: 'Script', own: { script: t, loadedRun: meta.id } }); }
+    if (meta.kind === 'fishhealth' && tool.type === 'fishhealth' && meta.balance) deliverVariable(pid, tool.id, meta.balance, { type: meta.numeric ? 'number' : 'text', title: 'Fish balance', own: { balance: meta.balance, hasFreeCredit: !!meta.hasFreeCredit, keySource: meta.keySource, keyHint: meta.keyHint, checkedAt: new Date().toISOString() }, quiet: true });
+    if (meta.kind === 'strsplit' && tool.type === 'strsplit' && meta.intact) mutate(pid, (pp, touch) => { const n = pp.nodes.find((q) => q.id === tool.id); if (n) { n.data = { ...n.data, intact: true, result: '', count: undefined }; touch(n.id); } }); // nothing split: no list, the output Variable is not touched
+    if (meta.kind === 'strsplit' && tool.type === 'strsplit' && !meta.intact && typeof meta.list === 'string') deliverVariable(pid, tool.id, meta.list, { type: 'list', title: 'Split list', own: { result: meta.list, count: meta.count, intact: !!meta.intact }, quiet: true });
+    if (meta.kind === 'strtransform' && tool.type === 'strtransform' && typeof meta.transformed === 'string') deliverVariable(pid, tool.id, meta.transformed, { title: 'Transformed text', own: { result: meta.transformed }, quiet: true });
+    if (meta.kind === 'fishprofile' && meta.voiceId) deliverVariable(pid, tool.id, meta.voiceId, { title: 'Fish voice ID', own: { voiceId: meta.voiceId, voiceTitle: meta.voiceTitle || voiceNameOf(tool), samplesKey: meta.samplesKey } });
+    if (meta.kind === 'fishscript' && meta.output && tool.type === 'fishscript') { const t = readOut(pid, meta.output); if (t) deliverVariable(pid, tool.id, t, { title: 'Fish script', own: { result: t } }); }
+    if (meta.kind === 'fishclone' && meta.audio) add('media', { file: under(meta.audio, 'videos') }, 'Connect it to a Video node to use the narration as its media.');
+    if (meta.kind === 'fishclone' && meta.srt) add('transcript', { file: under(meta.srt, 'transcripts') }, 'Word-level SRT of the narration: connect it to a Video, VoiceBox, Research or Autocut Agent node.', undefined, 'transcript'); // the Clone's own Transcript dot, under the Audio dot
     if (meta.kind === 'framepuller' && meta.frame?.file) add('media', { file: meta.frame.file, in: undefined, out: undefined }, `Frame ${meta.frame.frame ?? ''} at ${meta.frame.percent}% (${meta.frame.scope === 'video' ? 'whole video' : meta.frame.scope}). Connect it where you need it.`);
     if (meta.kind === 'base64enc' && meta.encoded) deliverVariable(pid, tool.id, takeStash(meta.id), { title: 'Base64 JSON', quiet: false });
     if (meta.kind === 'base64dec' && meta.decoded) { const d = meta.decoded; if (d.type === 'context') add('context', { text: takeStash(meta.id) }, 'Decoded text.'); else if (d.type === 'assets') add('assets', { files: [d.file] }, 'Decoded file.'); else add(d.type, { file: d.file, ...(d.type === 'media' ? { in: undefined, out: undefined } : {}) }, 'Decoded file.'); }
@@ -406,8 +456,9 @@ async function onEnd(meta) {
       } else note(pid, 'Template Generator', 'The agents finished but wrote no scene.', 'error');
     }
   }
-  if (tool.type === 'compare' && meta.kind === 'compare') { if (done) fire(pid, tool.id, meta.result ? 'true' : 'false', lin); else if (meta.status === 'failed') note(pid, 'Comparison Operator failed', meta.error || 'It could not compare.', 'error'); }
-  else if (done && (FINISH_KINDS[tool.type] || []).includes(meta.kind)) fire(pid, tool.id, 'finish', tool.type === 'delay' ? lin.filter((x) => x === STARTUP) : lin); // a Delay starts a fresh chain (that is what lets a loop webhook → Delay → webhook run again and again), but stays marked as started by the Startup Trigger
-  else if (meta.status === 'failed' && (FAIL_KINDS[tool.type] || []).includes(meta.kind)) { setLastError(pid, meta.error); fire(pid, tool.id, 'fail', lin); } // $$last_error$$ first, so a webhook fired by On Fail already sees it
+  if (done && meta.kind === 'strsplit' && tool.type === 'strsplit' && meta.intact) await fire(pid, tool.id, 'intact', lin); // the separator was not found: On Intact fires INSTEAD of On Finish
+  if (tool.type === 'compare' && meta.kind === 'compare') { if (done) await fire(pid, tool.id, meta.result ? 'true' : 'false', lin); else if (meta.status === 'failed') note(pid, 'Comparison Operator failed', meta.error || 'It could not compare.', 'error'); }
+  else if (done && !(meta.kind === 'strsplit' && meta.intact) && (FINISH_KINDS[tool.type] || []).includes(meta.kind)) await fire(pid, tool.id, 'finish', tool.type === 'delay' ? lin.filter((x) => x === STARTUP || String(x).startsWith('iter:')) : lin); // a Delay starts a fresh chain (that is what lets a loop webhook → Delay → webhook run again and again), but stays marked as started by the Startup Trigger
+  else if (meta.status === 'failed' && (FAIL_KINDS[tool.type] || []).includes(meta.kind)) { setLastError(pid, meta.error); await fire(pid, tool.id, 'fail', lin); } // $$last_error$$ first, so a webhook fired by On Fail already sees it
 }
-onRunEnd((meta) => onEnd(meta).finally(() => { lineageOf.delete(meta.id); })); // an ended run's lineage is never read again: the maps must not grow forever in trigger loops
+onRunEnd((meta) => { const lin = lineageOf.get(meta.id); return onEnd(meta).finally(() => { lineageOf.delete(meta.id); release(lin); }); }); // an ended run's lineage is never read again: the maps must not grow forever in trigger loops

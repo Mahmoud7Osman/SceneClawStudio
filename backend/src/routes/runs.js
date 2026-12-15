@@ -10,7 +10,7 @@ export default function runs() {
   r.post('/', express.json(), (q, res) => {
     const { kind = 'agent', ...params } = q.body;
     if (!executors[kind]) return res.status(400).json({ error: `unknown run kind ${kind}` });
-    const label = kind === 'agent' ? `${params.agent} · ${params.node}` : kind === 'globalfix' ? (params.mode === 'framefix' ? 'Whole-video frame fix' : 'Whole-video change') : kind === 'framefix' ? 'Frame fix' : kind;
+    const label = kind === 'agent' ? `${params.agent} · ${params.node}` : kind === 'globalfix' ? (params.mode === 'framefix' ? 'Whole-video frame fix' : 'Whole-video change') : kind === 'framefix' ? 'Frame fix' : kind === 'fixlist' ? 'Fix List' : kind;
     res.json(startRun(q.params.id, { kind, agent: params.agent, model: params.model, node: kind === 'pipeline' ? (params.scope !== 'all' ? params.scope : undefined) : params.node, label, params }, executors[kind]));
   });
   r.get('/:run', (q, res) => (getRun(q.params.id, q.params.run) ? res.json(getRun(q.params.id, q.params.run)) : res.sendStatus(404)));

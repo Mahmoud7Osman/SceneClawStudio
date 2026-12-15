@@ -13,6 +13,8 @@ export const api = {
   renameMedia: (scope, data) => fetch(`/api/files/${scope}/videos/rename`, body('POST', data)).then(j),
   mediaTranscripts: (scope, name) => fetch(`/api/files/${scope}/videos/transcripts-of?name=${encodeURIComponent(name)}`).then(j),
   files: (scope, kind = '') => fetch(`/api/files/${scope}/${kind}`).then(j),
+  recorderNext: (id, name, ext) => fetch(`/api/projects/${id}/recorder/next?name=${encodeURIComponent(name || '')}&ext=${encodeURIComponent(ext || 'opus')}`).then(j),
+  recorderSave: (id, node, blob, ext, name) => fetch(`/api/projects/${id}/recorder/${encodeURIComponent(node)}/save?ext=${encodeURIComponent(ext)}&name=${encodeURIComponent(name || '')}`, { method: 'POST', body: blob }).then(j), // the server numbers the take (<name>_1, _2...) and hands it to the Media node wired to the output
   upload: (scope, kind, file) => fetch(`/api/files/${scope}/${kind}?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file }).then(j),
   // folders inside a Files category (global ignores the kind); files and folders are named by paths relative to the category ("logos/dark/a.png")
   importFiles: (id, data) => fetch(`/api/projects/${id}/import-files`, body('POST', data)).then(j), // { from, files: [{ kind, name }], withTranscripts }
@@ -63,6 +65,19 @@ export const api = {
   engine: (pid, since) => fetch(`/api/projects/${pid}/engine?since=${since}`).then(j),
   webhookOptions: () => fetch('/api/webhook-in/options').then(j),
   voiceboxProfiles: () => fetch('/api/voicebox/profiles').then(j),
+  // the fix list (Suggest changes, Accumulative mode): one list per project, shared with the web page
+  fixlist: (pid) => fetch(`/api/projects/${pid}/fixlist`).then(j),
+  fixlistAdd: (pid, item) => fetch(`/api/projects/${pid}/fixlist`, body('POST', item)).then(j),
+  fixlistUpdate: (pid, id, patch) => fetch(`/api/projects/${pid}/fixlist/${id}`, body('PUT', patch)).then(j),
+  fixlistRemove: (pid, id) => fetch(`/api/projects/${pid}/fixlist/${id}`, { method: 'DELETE' }).then(j),
+  fixlistReorder: (pid, ids) => fetch(`/api/projects/${pid}/fixlist/reorder`, body('POST', { ids })).then(j),
+  fixlistClear: (pid, which) => fetch(`/api/projects/${pid}/fixlist/clear`, body('POST', { which })).then(j),
+  fishConfig: () => fetch('/api/fish/config').then(j),
+  fishSaveKey: (apiKey) => fetch('/api/fish/config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ apiKey }) }).then(j),
+  fishTest: () => fetch('/api/fish/test', { method: 'POST' }).then(j),
+  fishVoices: () => fetch('/api/fish/voices').then(j),
+  fishVoiceLibrary: (o = {}) => fetch('/api/fish/voices?' + new URLSearchParams({ library: '1', ...Object.fromEntries(Object.entries(o).filter(([, v]) => v !== '' && v != null).map(([k, v]) => [k, String(v)])) })).then(j), // every PUBLIC voice: { language, title, sort, page }
+  fishDeleteVoice: (id) => fetch('/api/fish/voices/' + encodeURIComponent(id), { method: 'DELETE' }).then(j),
   skillSources: () => fetch('/api/skill-sources').then(j),
   checkSkillUpdates: () => fetch('/api/skill-sources/check', { method: 'POST' }).then(j),
   installSkillSource: (id) => fetch(`/api/skill-sources/${encodeURIComponent(id)}/install`, { method: 'POST' }).then(j),
@@ -171,3 +186,4 @@ export function importPackage(file, onProgress, group = '') {
 // Web Interface node (backend lib/webapp.js).
 api.webappDoc = (pid, node, body) => fetch(`/api/projects/${pid}/webapp/${node}/doc`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then(j);
 api.webappToken = (pid, node) => fetch(`/api/projects/${pid}/webapp/${node}/token`, { method: 'POST' }).then(j);
+export const fixlistFrameUrl = (pid, id, v) => `/api/projects/${pid}/fixlist/${id}/frame${v ? `?v=${v}` : ''}`;

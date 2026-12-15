@@ -9,7 +9,7 @@ import { inDir } from './fsx.js';
 import crypto from 'node:crypto';
 import { config } from '../config.js';
 import { projectDir } from './storage.js';
-import { planTimeline, chainNodes, needsGeneration, probe, floatAssetsOf } from './compose.js';
+import { planTimeline, chainNodes, needsGeneration, probe, floatAssetsOf, renderSettings } from './compose.js';
 import { attachmentsOf, isTransition, isTerminal, effective, nodeTitle, refPath, ATTACH_LABEL, mediaFilterOf, chromaParams } from './graph.js';
 export { needsGeneration };
 import { parseTranscript, sliceTranscript } from './transcript.js';
@@ -51,7 +51,8 @@ export function nodeHash(project, node) {
   // (Added only when on, so the hash of every other node stays what it was.)
   const fa = floatAssetsOf(project, node).sort(); // which assets float changes how the agent must use them; where they are does not
   const floatOn = [node, ...attachmentsOf(project, node.id)].some((x) => x?.data?.floating?.enabled && (x === node || x.type === 'media'));
-  return crypto.createHash('sha1').update(JSON.stringify([node.type, d, ...(floatOn ? ['floating'] : []), ...(fa.length ? [['floatAssets', fa]] : []), effective(project, node), attachmentsOf(project, node.id).concat(attachmentsOf(project, project.nodes.find((x) => x.type === 'start')?.id)).map((a) => [a.id, a.data?.agents]), packFor(project, effective(project, node)), project.settings?.sfx?.agents !== false])).digest('hex').slice(0, 12); // includes attached nodes
+  const rsFps = renderSettings(project).fps; // a scene is written for one frame rate: changing it makes the scenes stale (added only when not 30, so existing 30 fps projects keep their hashes)
+  return crypto.createHash('sha1').update(JSON.stringify([node.type, d, ...(floatOn ? ['floating'] : []), ...(rsFps && rsFps !== 30 ? [['fps', rsFps]] : []), ...(fa.length ? [['floatAssets', fa]] : []), effective(project, node), attachmentsOf(project, node.id).concat(attachmentsOf(project, project.nodes.find((x) => x.type === 'start')?.id)).map((a) => [a.id, a.data?.agents]), packFor(project, effective(project, node)), project.settings?.sfx?.agents !== false])).digest('hex').slice(0, 12); // includes attached nodes
 }
 
 // The transcript that belongs to the node's media. A transcript that is clearly longer than the media (e.g. left over from a

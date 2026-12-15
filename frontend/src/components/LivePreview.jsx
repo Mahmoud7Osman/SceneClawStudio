@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from './Icon.jsx';
-import { setPreviewClock } from '../lib/previewClock.js';
+import { setPreviewClock, setPreviewPlaying, emitPreviewSettle } from '../lib/previewClock.js';
 import * as ReactNS from 'react';
 import * as ReactDOM from 'react-dom';
 import { createPortal } from 'react-dom';
@@ -17,7 +17,7 @@ import { api, mediaUrl } from '../lib/api.js';
 import { setLogProject, clientLog } from '../lib/clientlog.js';
 import { setLive, FloatEditCtx } from '../lib/floatLive.js';
 import { floatingObjects } from '../lib/floatTargets.js';
-import { noSfxMount, useNoSfxMount, isSfxSrc } from '../lib/previewPrefs.js';
+import { noSfxMount, useNoSfxMount, isSfxSrc, useAudioTags } from '../lib/previewPrefs.js';
 
 // Settings → Sound effects → "Disable SFX mounting": a sound-effect <Audio> renders nothing (read at render time, so the scenes need no regeneration).
 const skipSfx = (A) => (A ? React.forwardRef((props, ref) => (noSfxMount() && isSfxSrc(props.src) ? null : <A ref={ref} {...props} />)) : A);
@@ -154,6 +154,7 @@ function FloatEditor({ hostRef, onFloat, scope, fsEdit }) {
 
 export default React.memo(LivePreview);
 function LivePreview({ projectId, refreshKey, nodeId, templateId, onFloat, bare }) {
+  const audioTagCount = useAudioTags(); // Settings → Sound effects: how many audio tags the player pre-creates
   const noSfx = useNoSfxMount(); // the Player is re-created when this flips, so a scene that crashed on too many audio tags is mounted again
   const [state, setState] = useState({ loading: true }); const [manual, setManual] = useState(0);
   useEffect(() => { setLogProject(projectId); }, [projectId]);
@@ -183,6 +184,15 @@ function LivePreview({ projectId, refreshKey, nodeId, templateId, onFloat, bare 
     return pushClock(() => { const f = playerRef.current?.getCurrentFrame(); return f == null || !it ? null : Math.min(it.duration / fps, Math.max(0, (f - it.from) / fps)); });
   }, [bundle, nodeId, templateId]);
 
+  useEffect(() => { // panels that follow the playhead (Suggest changes / Auto Fix "follow the preview") hear about it when the video stops, never while it plays
+    const p = playerRef.current; if (!bundle || !p?.addEventListener || String(templateId || '').startsWith('clip:')) return undefined;
+    setPreviewPlaying(() => p.isPlaying?.());
+    let raf = 0; const settle = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (!p.isPlaying?.()) emitPreviewSettle(); }); }; // a frame later: getCurrentFrame() has the new position
+    for (const e of ['pause', 'seeked', 'ended']) p.addEventListener(e, settle);
+    settle(); // a panel that opened before the preview was ready gets the frame it is paused on
+    return () => { cancelAnimationFrame(raf); for (const e of ['pause', 'seeked', 'ended']) p.removeEventListener?.(e, settle); setPreviewPlaying(null); };
+  }, [bundle, nodeId, templateId, range, noSfx, audioTagCount]);
+
   if (error) return <div className="err small">Live preview failed: {error} <a onClick={() => setManual((x) => x + 1)}>retry</a></div>;
   if (!bundle) return <div className="preview-box"><div className="spinner" /></div>;
   if (nodeId && !range) return <div className="muted small">This node isn't part of the timeline yet (connect it; transitions must sit between two video nodes).</div>;
@@ -191,9 +201,9 @@ function LivePreview({ projectId, refreshKey, nodeId, templateId, onFloat, bare 
   const toggleFs = () => { const host = hostRef.current; if (!host) return; const r = fsEl() ? (document.exitFullscreen || document.webkitExitFullscreen)?.call(document) : (host.requestFullscreen || host.webkitRequestFullscreen)?.call(host); r?.catch?.((e) => clientLog('warn', `fullscreen refused: ${e.message}`)); };
   return (<div className={`live ${loading ? 'stale' : ''}`}>
     <div className={`live-host ${editFs ? 'fs-edit' : ''}`} ref={hostRef} style={{ '--ar': `${m.width / m.height}` }}>
-    <Player ref={playerRef} key={`${nodeId}|${templateId}|${range?.join('-')}|${noSfx ? 'nosfx' : ''}`} component={bundle.Main} durationInFrames={m.durationInFrames} fps={m.fps} compositionWidth={m.width} compositionHeight={m.height}
+    <Player ref={playerRef} key={`${nodeId}|${templateId}|${range?.join('-')}|${noSfx ? 'nosfx' : ''}|${audioTagCount}`} component={bundle.Main} durationInFrames={m.durationInFrames} fps={m.fps} compositionWidth={m.width} compositionHeight={m.height}
       errorFallback={previewError} onError={onPlayerError}
-      numberOfSharedAudioTags={128} /* default is 5: a scene with many sound effects exceeds it and the preview drops the scene (41, then 57 were seen). Every tag is a pre-created, silent <audio> element: cheap, but not unlimited */
+      numberOfSharedAudioTags={audioTagCount} /* (Settings → Sound effects; 128 unless changed) default is 5: a scene with many sound effects exceeds it and the preview drops the scene (41, then 57 were seen). Every tag is a pre-created, silent <audio> element: cheap, but not unlimited */
       controls loop clickToPlay doubleClickToFullscreen={!editFs} allowFullscreen={!editFs} showVolumeControls spaceKeyToPlayOrPause={false} className="sf-player"
       {...(range ? { inFrame: range[0], outFrame: range[1], initialFrame: range[0] } : {})}
       style={playerStyle} />

@@ -42,6 +42,8 @@ const rangeOf = () => { if (!only || !last) return null; const it = last.bundle.
 function App() {
   const [st, setSt] = useState({ loading: true }); const stamp = useRef(null); const player = useRef(null);
   // the page around this frame reads the playhead ("Use current time")
+  // ... and jumps it to a moment ("Fixes made": click a fix to see its frame again). Seconds count from the start of this node when the player shows one node.
+  useEffect(() => { window.__sfSeek = (t) => { const p = player.current; const f = last?.bundle?.manifest?.fps; if (!p || !f || !Number.isFinite(+t)) return false; const r = rangeOf(); const lo = r ? r[0] : 0, hi = r ? r[1] : last.bundle.manifest.durationInFrames - 1; p.pause(); p.seekTo(Math.max(lo, Math.min(hi, lo + Math.round(+t * f)))); return true; }; }, []);
   useEffect(() => { window.__sfTime = () => { const p = player.current; const f = last?.bundle?.manifest?.fps; return p && f ? Math.max(0, p.getCurrentFrame() - (rangeOf()?.[0] || 0)) / f : null; }; }, []);
   useEffect(() => {
     let alive = true, timer = null;

@@ -2,7 +2,7 @@
 
 [← Back to the README](../README.md) · [Install without Docker](setup.md)
 
-Docker is the easiest way to run SceneClaw Studio. One container holds everything: the editor, the video engines, ffmpeg, Claude Code, transcription, Manim and Blender. You only need [Docker](https://docs.docker.com/get-docker/).
+Docker is the easiest way to run SceneClaw Studio. One container holds the editor, the video engines, ffmpeg, Claude Code, Manim and transcription. To keep the image small, transcription runs on the CPU and Blender is left out by default; see [Build the image yourself](#build-the-image-yourself) to add GPU transcription or Blender. You only need [Docker](https://docs.docker.com/get-docker/).
 
 Text to speech is not inside the container: it comes from your own [Voicebox](https://github.com/jamiepine/voicebox) server, or from the [Fish Audio](https://fish.audio) cloud (see [Settings](#settings)).
 
@@ -148,6 +148,8 @@ The GPU is optional. Without it, everything runs on the CPU, just slower.
 | Faster transcription | Yes | Yes | No |
 | Faster rendering | Yes | No | No |
 
+Faster transcription also needs an image built with `--build-arg WITH_CUDA=1` (see [Build the image yourself](#build-the-image-yourself)). Without it, transcription stays on the CPU.
+
 You need NVIDIA driver 580 or newer. On **Windows**, Docker Desktop sets up the GPU for you. On **Linux**, do this once:
 
 **1. Check your driver**
@@ -247,12 +249,17 @@ docker build -t sceneclaw-studio .
 
 Then use `sceneclaw-studio` instead of `mahmoud9osman/sceneclaw:latest` in the commands above. To update a self-built image, run `git pull` and build again.
 
-To make the image smaller, leave out what you don't need:
+By default, transcription runs on the CPU and the 3D model maker is **not** in the image. Add them if you need them:
+
+| Add to `docker build` | Adds | Size |
+|---|---|---|
+| `--build-arg WITH_CUDA=1` | Transcription on your NVIDIA GPU (CUDA) | ~4 GB more |
+| `--build-arg WITH_BLENDER=1` | 3D model maker (Blender) | ~0.6 GB |
+
+To make the image smaller still, leave out what you don't need:
 
 | Add to `docker build` | Leaves out | Saves |
 |---|---|---|
-| `--build-arg WITH_TRANSCRIPTION=0` | Transcription | ~5 GB |
-| `--build-arg WITH_BLENDER=0` | 3D model maker (Blender) | ~0.6 GB |
 | `--build-arg WITH_PPTX=0` | PowerPoint import | ~0.5 GB |
 | `--build-arg WITH_MANIM=0` | Manim nodes | ~0.3 GB |
 
@@ -268,5 +275,5 @@ To make the image smaller, leave out what you don't need:
 | Another device can't use the editor | That is the safe default. See [More ways to run](#more-ways-to-run). |
 | Text to speech doesn't work | Set `VOICEBOX_URL` in `.env`, and make Voicebox listen on `0.0.0.0`. |
 | A Fish Audio node says there is no key, or that the key was rejected | Put the key in `FISH_API_KEY` in `.env` (then [update](#update) the container), or paste it in the node's side panel. A key saved in the panel wins over `.env`: press **Remove saved key** to use the `.env` one. The start-up text says which key is used. Use a **Fish Audio Health Check** node to test it. The container also needs internet access. |
-| Transcription is slow | It is using the CPU. Use the GPU command. The first run also downloads the model (~0.9 GB). |
+| Transcription is slow | It is using the CPU. For the GPU, build the image with `--build-arg WITH_CUDA=1` and use the GPU command. The first run also downloads the model (~0.9 GB). |
 | Everything is slow on Mac or Windows | Give Docker more CPU and memory in Docker Desktop → Settings → Resources. |

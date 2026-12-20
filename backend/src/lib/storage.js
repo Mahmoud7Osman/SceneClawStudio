@@ -264,7 +264,7 @@ export function duplicateProject(id, name, opts = {}) {
     // symlinks (node_modules, public/*) are recreated by scaffoldRemotion: cpSync would make them absolute → pointing at the original
     // likewise the HyperFrames asset links (hyperframes/assets, cache/hyperframes/assets -> public): ensureHfDirs recreates them relative
     if (/^(cache[\\/])?hyperframes[\\/]assets$/.test(r)) return false;
-    return !(['.runs', 'node_modules', 'public'].includes(top) || leave.has(top) || /^outputs[\\/](\.?(render|master)-.*\.(mp4|webm|gif|mp3|m4a)|previews)/.test(r)); } });
+    return !(['.runs', 'node_modules', 'public', '.fired.json'].includes(top) || leave.has(top) || /^outputs[\\/](\.?(render|master)-.*\.(mp4|webm|gif|mp3|m4a)|previews)/.test(r)); } });
   for (const k of leave) if (k !== '.history') ensureDir(path.join(dst, k)); // the folders stay, empty
   const p = readJson(path.join(dst, 'project.json'));
   const q = { ...p, id: nid, name: name || `${p.name} (copy)`, updatedAt: new Date().toISOString() };

@@ -22,6 +22,7 @@ import { restProfiles, profileEngine } from './voicebox.js';
 import { readItems } from '../routes/transcript.js';
 import { sceneFile } from './history.js';
 import { logEvent } from './log.js';
+import { recordFire, recordNode } from './progressgraph.js';
 import { setLastError } from './placeholders.js';
 import { delaySeconds } from './executors/delay.js';
 import { shellCommandOf } from './executors/shellcmd.js';
@@ -350,7 +351,7 @@ function launch(pid, s, lineage) {
   if (lineage.includes(STARTUP)) startupAt.set(pid, Date.now());
   const { kind, ...params } = s;
   const meta = startRun(pid, { kind, agent: params.agent, model: params.model, node: kind === 'pipeline' ? (params.scope !== 'all' ? params.scope : undefined) : params.node, label: kind, params }, executors[kind]);
-  lineageOf.set(meta.id, lineage); hold(lineage); return meta;
+  lineageOf.set(meta.id, lineage); recordNode(pid, meta.node, meta, lineage.length > 0); hold(lineage); return meta;
 }
 export async function startTool(pid, toolId, lineage = [], why = 'Its input was updated by another tool.', force = false, ctx = {}) {
   let p; try { p = getProject(pid); } catch { return; }
@@ -376,6 +377,7 @@ export function fireStart(pid, which, lineage = []) {
 export function fire(pid, sourceId, handle, lineage = []) {
   let p; try { p = getProject(pid); } catch { return Promise.resolve(); }
   const started = []; // resolves when every wired tool has been launched (so a caller can then describe the new state)
+  recordFire(pid, p.edges.filter((x) => x.source === sourceId && x.sourceHandle === handle)); // the Progress Graph shows which wires fired (which branch was taken)
   for (const e of p.edges.filter((x) => x.source === sourceId && x.sourceHandle === handle)) {
     const t = p.nodes.find((n) => n.id === e.target); if (!t) continue;
     if (ITERATORS.includes(t.type) && (e.targetHandle === 'trigger-break' || e.targetHandle === 'trigger-continue' || e.targetHandle === 'trigger-condition')) { // a signal to a running loop, not a start
@@ -410,6 +412,7 @@ async function onEnd(meta) {
   const pid = meta.projectId; if (!pid) return; let p; try { p = getProject(pid); } catch { return; }
   if (p.remoteJob) return; // a render job running here for another SceneClaw: that client fires the Finish ports / webhooks when the result is back
   onTimelineEnd(meta, p);
+  { const lin = lineageOf.get(meta.id); recordNode(pid, meta.node && p.nodes.some((n) => n.id === meta.node) ? meta.node : null, meta, lin ? lin.length > 0 : false); } // Progress Graph
   if (meta.status === 'failed') for (const m of markersOf(lineageOf.get(meta.id))) if (m.startsWith('iter:rep:')) failures.set(m, meta.error || 'it failed');
   const tool = p.nodes.find((n) => n.id === meta.node && isTool(n)); if (!tool) return;
   const lineage = lineageOf.get(meta.id) || []; const lin = [...lineage, tool.id]; if (lin.includes(STARTUP)) startupAt.set(pid, Date.now()); const done = meta.status === 'done';
@@ -458,7 +461,7 @@ async function onEnd(meta) {
   }
   if (done && meta.kind === 'strsplit' && tool.type === 'strsplit' && meta.intact) await fire(pid, tool.id, 'intact', lin); // the separator was not found: On Intact fires INSTEAD of On Finish
   if (tool.type === 'compare' && meta.kind === 'compare') { if (done) await fire(pid, tool.id, meta.result ? 'true' : 'false', lin); else if (meta.status === 'failed') note(pid, 'Comparison Operator failed', meta.error || 'It could not compare.', 'error'); }
-  else if (done && !(meta.kind === 'strsplit' && meta.intact) && (FINISH_KINDS[tool.type] || []).includes(meta.kind)) await fire(pid, tool.id, 'finish', tool.type === 'delay' ? lin.filter((x) => x === STARTUP || String(x).startsWith('iter:')) : lin); // a Delay starts a fresh chain (that is what lets a loop webhook → Delay → webhook run again and again), but stays marked as started by the Startup Trigger
+  else if (done && !(meta.kind === 'strsplit' && meta.intact) && (FINISH_KINDS[tool.type] || []).includes(meta.kind)) await fire(pid, tool.id, 'finish', tool.type === 'delay' ? [...lin.filter((x) => x === STARTUP || String(x).startsWith('iter:')), 'after-delay'] : lin); // a Delay starts a fresh chain (that is what lets a loop webhook → Delay → webhook run again and again), but stays marked as started by the Startup Trigger
   else if (meta.status === 'failed' && (FAIL_KINDS[tool.type] || []).includes(meta.kind)) { setLastError(pid, meta.error); await fire(pid, tool.id, 'fail', lin); } // $$last_error$$ first, so a webhook fired by On Fail already sees it
 }
 onRunEnd((meta) => { const lin = lineageOf.get(meta.id); return onEnd(meta).finally(() => { lineageOf.delete(meta.id); release(lin); }); }); // an ended run's lineage is never read again: the maps must not grow forever in trigger loops

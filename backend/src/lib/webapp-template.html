@@ -10,6 +10,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
 <title>Loading…</title>
+<link rel="icon" id="favicon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%23222%27/%3E%3C/svg%3E">
 <style>
 /* ---------- theme ---------- */
 :root {
@@ -158,6 +159,28 @@ svg { width: 18px; height: 18px; flex: none; }
 /* Home: Suggest Changes / Auto Fix under the video */
 .actbar { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
 .actbar .btn { padding: 0 12px; white-space: nowrap; }
+.actbar .btn svg { width: 16px; height: 16px; flex: none; margin-right: 7px; vertical-align: -3px; }
+.actbar .split { display: flex; min-width: 0; } .actbar .split .btn:first-child { flex: 1; min-width: 0; border-radius: 12px 0 0 12px; } .chap .actbar .split .btn:first-child { border-radius: 11px 0 0 11px; }
+.actbar .split .btn.gear { flex: 0 0 46px; padding: 0; margin-left: -1px; display: grid; place-items: center; border-radius: 0 12px 12px 0; } .chap .actbar .split .btn.gear { border-radius: 0 11px 11px 0; } .actbar .split .btn.gear svg { margin: 0; width: 18px; height: 18px; }
+.actbar .btn[aria-expanded="true"] { border-color: var(--accent); }
+.actbar .btn.armed { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 20%, var(--panel)); color: var(--text); animation: pulse 1.1s var(--ease) infinite; }
+.fixes { margin-top: 18px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--bg-2); } .fixes[hidden] { display: none; }
+.fixes > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 14px 18px; font-weight: 640; font-size: 15px; } .fixes > summary::-webkit-details-marker { display: none; }
+.fixes > summary::after { content: "▾"; margin-left: auto; color: var(--muted); transition: transform .2s; } .fixes[open] > summary::after { transform: rotate(180deg); }
+.fixes .fh-n { font-size: 12px; font-weight: 650; padding: 1px 9px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--muted); }
+.fh-body { display: grid; gap: 10px; padding: 0 18px 18px; } .fh-body .hint { margin: 0; color: var(--muted); font-size: 13px; }
+.fh { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.fh li { display: flex; gap: 8px; align-items: stretch; }
+.fh-go { flex: 1; min-width: 0; display: flex; gap: 12px; align-items: flex-start; text-align: left; padding: 10px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel); color: inherit; font: inherit; cursor: pointer; transition: border-color .2s, transform .15s var(--ease); }
+.fh-go:hover:not(:disabled) { border-color: var(--accent); } .fh-go:active:not(:disabled) { transform: scale(.995); } .fh-go:disabled { cursor: default; opacity: .85; }
+.fh-th { flex: none; width: 112px; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: #000; display: grid; place-items: center; font-size: 11px; color: var(--muted); } .fh-th img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fh-m { min-width: 0; display: grid; gap: 5px; } .fh-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); }
+.fh-k { font-weight: 650; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+.fh-t { font-weight: 650; padding: 1px 9px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--text); font-variant-numeric: tabular-nums; }
+.fh-x { font-size: 13.5px; line-height: 1.45; word-break: break-word; } .fh-x small { color: var(--muted); }
+.fh-del { flex: none; width: 34px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--panel); color: var(--muted); cursor: pointer; } .fh-del:hover { color: var(--bad); border-color: var(--bad); }
+.fh-foot { display: flex; gap: 10px; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+.fxl-ia { display: inline-block; font-size: 11.5px; font-weight: 650; padding: 1px 8px; margin-right: 8px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
 .btn.alt { background: var(--panel-2); color: var(--text); border: 1px solid var(--line-2); box-shadow: none; }
 .btn.alt:hover:not(:disabled) { border-color: var(--accent); filter: none; }
 .btn.alt[aria-expanded="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel-2)); }
@@ -297,6 +320,24 @@ textarea.in { min-height: 130px; resize: vertical; line-height: 1.5; }
 .fprev .pv.image { background: repeating-conic-gradient(color-mix(in srgb, var(--muted) 12%, transparent) 0% 25%, transparent 0% 50%) 0 0 / 16px 16px; padding: 6px; }
 .fprev a.linkbtn { color: var(--accent-2); }
 
+/* ---------- minimized navigation: icons only (the green dot stays) ---------- */
+.shell { transition: grid-template-columns .25s var(--ease); }
+.side-toggle { position: absolute; top: 28px; right: -13px; z-index: 6; width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border-radius: 50%; border: 1px solid var(--line-2); background: var(--panel); color: var(--muted); cursor: pointer; box-shadow: 0 4px 12px -6px rgba(0,0,0,.5); transition: color .2s, border-color .2s, transform .25s var(--ease); }
+.side-toggle:hover { color: var(--text); border-color: var(--accent); } .side-toggle svg { width: 14px; height: 14px; }
+@media (min-width: 861px) {
+  .shell.mini { --side: 76px; }
+  .shell.mini .side { padding: 22px 10px 16px; }
+  .shell.mini .wm, .shell.mini .proj, .shell.mini .nav-label, .shell.mini .nav-i span, .shell.mini .nav-i em, .shell.mini .side-foot .icon-btn span, .shell.mini .pill span { display: none; }
+  .shell.mini .brand { justify-content: center; padding: 2px 0 0; }
+  .shell.mini .nav-i { justify-content: center; padding: 12px 0; } .shell.mini .nav-i[aria-current="page"]::before { left: -10px; }
+  .shell.mini .nav-i .live { position: absolute; top: 9px; right: 14px; margin: 0; }
+  .shell.mini .pill { justify-content: center; padding: 11px 0; gap: 0; border-color: transparent; background: transparent; }
+  .shell.mini .pill i { width: 10px; height: 10px; }
+  .shell.mini .side-foot .icon-btn { justify-content: center; padding: 0; }
+  .shell.mini .side-toggle svg { transform: rotate(180deg); }
+}
+@media (max-width: 860px) { .side-toggle { display: none; } }
+
 /* ---------- phones: the navigation becomes a bottom tab bar ---------- */
 @media (max-width: 860px) {
   .shell { display: block; }
@@ -320,6 +361,333 @@ textarea.in { min-height: 130px; resize: vertical; line-height: 1.5; }
 @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); } 50% { box-shadow: 0 0 0 6px transparent; } }
 @keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; } }
+
+/* ===== Progress Graph: the workflow as a plain picture (read-only) ===== */
+.pg-card { padding: 18px 18px 14px; }
+.pg-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.pg-sum { display: flex; gap: 8px; flex-wrap: wrap; flex: 1; min-width: 0; }
+.pg-chip { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.pg-chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.pg-chip.earl i { background: color-mix(in srgb, var(--ok) 45%, var(--muted)); } .pg-chip.run i { background: var(--accent); animation: pulse 1.2s var(--ease) infinite; } .pg-chip.done i { background: var(--ok); } .pg-chip.fail i { background: var(--bad); } .pg-chip.skip i { background: transparent; border: 1.5px dashed var(--muted); }
+.pg-when { font-size: 12.5px; color: var(--muted); }
+.pg-scroll { overflow: auto; border: 1px solid var(--line); border-radius: 14px; background: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--line-2) 70%, transparent) 1px, transparent 0) 0 0 / 22px 22px, var(--bg-2); padding: 10px; }
+.pg-svg { display: block; margin: 0 auto; height: auto; overflow: hidden; }
+.pg-svg text { font-family: inherit; fill: var(--text); pointer-events: none; }
+.pg-n .box { fill: var(--panel); stroke: var(--line-2); stroke-width: 1.6; transition: fill .4s, stroke .4s, opacity .4s; }
+.pg-n .t { font-size: 12.5px; font-weight: 600; } .pg-n .sub { font-size: 10.5px; fill: var(--muted); }
+.pg-n .ico { font-size: 15px; font-weight: 800; }
+.pg-n.running .box { stroke: var(--accent); stroke-width: 2.4; fill: color-mix(in srgb, var(--accent) 14%, var(--panel)); animation: pgGlow 1.4s ease-in-out infinite; }
+.pg-n.done .box { stroke: var(--ok); fill: color-mix(in srgb, var(--ok) 13%, var(--panel)); } .pg-n.done .ico { fill: var(--ok); }
+.pg-n.failed .box { stroke: var(--bad); fill: color-mix(in srgb, var(--bad) 14%, var(--panel)); } .pg-n.failed .ico { fill: var(--bad); }
+.pg-n.stopped .box { stroke: var(--warn); fill: color-mix(in srgb, var(--warn) 12%, var(--panel)); } .pg-n.stopped .ico { fill: var(--warn); }
+.pg-n.passive .box { fill: var(--panel-2); stroke: var(--line-2); } .pg-n.passive.entry .box { stroke: var(--accent); stroke-width: 1.8; fill: color-mix(in srgb, var(--accent) 9%, var(--panel)); } .pg-n.passive.data .box { stroke-dasharray: 2 3; }
+.pg-n.skipped { opacity: .38; } .pg-n.skipped .box { stroke-dasharray: 5 4; }
+.pg-n .pbar { fill: color-mix(in srgb, var(--accent) 25%, transparent); } .pg-n .pfill { fill: var(--accent); transition: width .6s; }
+.pg-n .spin { fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linecap: round; stroke-dasharray: 18 40; transform-box: fill-box; transform-origin: center; animation: pgSpin 1s linear infinite; }
+.pg-n .loopmark { fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; }
+.pg-n .cnt { font-size: 10px; font-weight: 700; fill: var(--accent-ink); } .pg-n .cntbg { fill: var(--accent); }
+.pg-e { fill: none; stroke: var(--line-2); stroke-width: 1.8; transition: stroke .4s, opacity .4s; }
+.pg-e.taken { stroke: var(--ok); stroke-width: 2.4; } .pg-e.taken.failw { stroke: var(--bad); }
+.pg-e.flow { stroke: var(--accent); stroke-width: 2.6; stroke-dasharray: 7 6; animation: pgFlow .7s linear infinite; }
+.pg-e.skipped { opacity: .35; stroke-dasharray: 4 5; }
+.pg-e.back { stroke-dasharray: 2 5; }
+.pg-e.taken.back { stroke-dasharray: 2 5; }
+.pg-arrow { fill: var(--line-2); } .pg-arrow.taken { fill: var(--ok); } .pg-arrow.failw { fill: var(--bad); } .pg-arrow.flow { fill: var(--accent); } .pg-arrow.skipped { opacity: .35; }
+.pg-lab { font-size: 10.5px; font-weight: 700; paint-order: stroke; stroke: var(--bg-2); stroke-width: 4px; fill: var(--muted); }
+.pg-lab.taken { fill: var(--ok); } .pg-lab.failw.taken { fill: var(--bad); } .pg-lab.skipped { opacity: .4; }
+.pg-note { margin: 12px 2px 0; display: grid; gap: 6px; }
+.pg-note p { margin: 0; font-size: 13px; color: var(--muted); } .pg-note b { color: var(--text); }
+.pg-note .bad { color: var(--bad); }
+.pg-legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 12px; font-size: 12px; color: var(--muted); }
+.pg-legend span { display: inline-flex; align-items: center; gap: 6px; } .pg-legend svg { width: 24px; height: 14px; }
+.pg-empty { padding: 36px 12px; text-align: center; color: var(--muted); }
+.pg-card { position: relative; overflow: hidden; }
+.pg-card.live::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: linear-gradient(90deg, transparent, var(--accent), var(--accent-2), transparent); background-size: 50% 100%; background-repeat: no-repeat; animation: pgSweep 1.8s ease-in-out infinite; }
+.pg-card.live .pg-scroll { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, var(--line)), 0 0 24px color-mix(in srgb, var(--accent) 14%, transparent); animation: pgBreathe 2.6s ease-in-out infinite; }
+.pg-n .ripple { fill: none; stroke: var(--accent); stroke-width: 2; opacity: 0; transform-box: fill-box; transform-origin: center; animation: pgRipple 2s ease-out infinite; } .pg-n .ripple.r2 { animation-delay: 1s; }
+.pg-n.pop { transform-box: fill-box; transform-origin: center; animation: pgPop .55s cubic-bezier(.2,1.5,.4,1); }
+.pg-card.live .pg-e.taken { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--ok) 65%, transparent)); } .pg-card.live .pg-e.flow { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 80%, transparent)); }
+.pg-pk { fill: var(--ok); filter: drop-shadow(0 0 4px var(--ok)); opacity: .9; } .pg-pk.hot { fill: #fff; stroke: var(--accent); stroke-width: 1.6; filter: drop-shadow(0 0 6px var(--accent)); opacity: 1; } .pg-pk.failw { fill: var(--bad); filter: drop-shadow(0 0 4px var(--bad)); }
+.pg-n.running .t { animation: pgText 1.6s ease-in-out infinite; }
+@keyframes pgSweep { 0% { background-position: -60% 0; } 100% { background-position: 160% 0; } }
+@keyframes pgBreathe { 0%,100% { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, var(--line)), 0 0 10px color-mix(in srgb, var(--accent) 8%, transparent); } 50% { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, var(--line)), 0 0 28px color-mix(in srgb, var(--accent) 20%, transparent); } }
+@keyframes pgRipple { 0% { opacity: .55; transform: scale(1); } 100% { opacity: 0; transform: scale(1.22, 1.5); } }
+@keyframes pgPop { 0% { transform: scale(.86); } 60% { transform: scale(1.06); } 100% { transform: scale(1); } }
+@keyframes pgText { 0%,100% { opacity: 1; } 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .pg-card.live::before, .pg-card.live .pg-scroll, .pg-n .ripple, .pg-n.pop, .pg-n.running .t { animation: none; } .pg-pk { display: none; } }
+@keyframes pgGlow { 0%,100% { filter: drop-shadow(0 0 0 transparent); } 50% { filter: drop-shadow(0 0 7px color-mix(in srgb, var(--accent) 70%, transparent)); } }
+@keyframes pgSpin { to { transform: rotate(360deg); } } @keyframes pgFlow { to { stroke-dashoffset: -26; } }
+@media (prefers-reduced-motion: reduce) { .pg-n.running .box, .pg-n .spin, .pg-e.flow { animation: none; } }
+/* ---- Progress Graph, modern look (phase 1) ---- */
+.pg-card { background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 90%, var(--accent) 4%), var(--panel)); }
+.pg-prog { margin: 0 0 14px; } .pg-prog-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--muted); margin-bottom: 7px; } .pg-prog-top b { color: var(--text); font-size: 15px; letter-spacing: -.01em; } .pg-prog-top .bad { color: var(--bad); font-style: normal; font-weight: 600; }
+.pg-bar { height: 7px; border-radius: 99px; background: var(--panel-2); border: 1px solid var(--line); overflow: hidden; } .pg-bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--ok), color-mix(in srgb, var(--ok) 60%, var(--accent-2))); transition: width .8s var(--ease); }
+.pg-bar.bad i { background: linear-gradient(90deg, var(--ok), var(--bad)); } .pg-bar.live i { background: linear-gradient(90deg, var(--accent), var(--accent-2), var(--accent)); background-size: 200% 100%; animation: pgBarMove 1.6s linear infinite; }
+@keyframes pgBarMove { to { background-position: -200% 0; } }
+.pg-help { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); font-weight: 700; font-size: 13px; cursor: pointer; } .pg-help:hover, .pg-help[aria-expanded="true"] { color: var(--text); border-color: var(--line-2); }
+.pg-legend[hidden] { display: none; } .pg-legend { padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); }
+.pg-scroll { position: relative; background: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--line-2) 55%, transparent) 1px, transparent 0) 0 0 / 24px 24px, var(--bg-2); box-shadow: inset 0 0 70px color-mix(in srgb, var(--bg) 55%, transparent); }
+.pg-n { cursor: default; transition: opacity .25s; }
+.pg-n { --c: var(--muted); } .pg-n.cat-media { --c: #8b5cf6; } .pg-n.cat-ai { --c: #f59e0b; } .pg-n.cat-voice { --c: #06b6d4; } .pg-n.cat-logic { --c: #ec4899; } .pg-n.cat-flow { --c: var(--accent); } .pg-n.cat-tool { --c: #64748b; }
+.pg-n .box { filter: drop-shadow(0 4px 9px color-mix(in srgb, #000 16%, transparent)); }
+.pg-n .tile { fill: color-mix(in srgb, var(--c) 17%, transparent); stroke: color-mix(in srgb, var(--c) 35%, transparent); stroke-width: 1; }
+.pg-n .ico-g { fill: none; stroke: var(--c); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.pg-n .t { font-size: 13.5px; font-weight: 650; letter-spacing: -.005em; } .pg-n .sub { font-size: 11.5px; font-weight: 500; fill: var(--muted); }
+.pg-n.done .sub { fill: color-mix(in srgb, var(--ok) 80%, var(--text)); } .pg-n.failed .sub { fill: var(--bad); } .pg-n.running .sub { fill: var(--accent); font-weight: 650; }
+.pg-n.passive.entry .box { stroke: var(--line-2); stroke-width: 1.6; fill: color-mix(in srgb, var(--panel) 90%, var(--accent) 10%); }
+.pg-n.passive.data .box { stroke-dasharray: 3 4; fill: var(--panel-2); filter: none; }
+.pg-n .tick, .pg-n .cross { fill: none; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; } .pg-n .tick { stroke: var(--ok); } .pg-n .cross { stroke: var(--bad); } .pg-n .stopm { fill: var(--warn); }
+.pg-n.earlier .box { stroke: color-mix(in srgb, var(--ok) 38%, var(--line-2)); fill: color-mix(in srgb, var(--ok) 5%, var(--panel)); } .pg-n.earlier .sub { fill: var(--muted); } .pg-n.earlier .tick { stroke: color-mix(in srgb, var(--ok) 55%, var(--muted)); }
+.pg-n.pop .tick { stroke-dasharray: 16; stroke-dashoffset: 16; animation: pgDraw .5s .12s ease-out forwards; }
+.pg-n.failed.pop { animation: pgShake .5s ease-in-out; }
+.pg-n.running .tile { fill: color-mix(in srgb, var(--accent) 24%, transparent); stroke: var(--accent); }
+.pg-n.skipped .tile, .pg-n.pending .tile { filter: saturate(.55); }
+.pg-n.condition .ico-g { stroke-width: 2.3; }
+.pg-svg.hov .pg-n:not(.hl), .pg-svg.hov .pg-e:not(.hl), .pg-svg.hov .pg-arrow:not(.hl), .pg-svg.hov .pg-lab:not(.hl), .pg-svg.hov .pg-pk:not(.hl) { opacity: .16; }
+.pg-svg.hov .pg-n.hl .box { stroke-width: 2.4; } .pg-svg.hov .pg-e.hl { stroke-width: 3; }
+.pg-e { stroke-width: 2.1; stroke-linecap: round; } .pg-e.taken { stroke-width: 2.8; }
+.pg-hit { fill: none; stroke: transparent; stroke-width: 16; pointer-events: stroke; }
+.pg-tip { position: absolute; z-index: 5; min-width: 190px; max-width: 290px; padding: 11px 13px; border-radius: 13px; border: 1px solid var(--line-2); background: color-mix(in srgb, var(--panel) 88%, transparent); backdrop-filter: blur(10px); box-shadow: 0 14px 34px rgba(0,0,0,.28); pointer-events: none; font-size: 12.5px; animation: pgTipIn .14s ease-out; }
+.pg-tip[hidden] { display: none; }
+.tp-h { display: flex; align-items: center; gap: 8px; } .tp-h b { font-size: 13.5px; } .tp-s { color: var(--muted); margin-top: 2px; }
+.tp-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; } .tp-dot.running { background: var(--accent); animation: pulse 1.2s var(--ease) infinite; } .tp-dot.done { background: var(--ok); } .tp-dot.failed { background: var(--bad); } .tp-dot.stopped { background: var(--warn); }
+.pg-tip dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 9px 0 0; } .pg-tip dt { color: var(--muted); } .pg-tip dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; word-break: break-word; }
+.tp-err { margin-top: 9px; padding: 7px 9px; border-radius: 9px; background: color-mix(in srgb, var(--bad) 13%, transparent); color: var(--bad); font-size: 12px; word-break: break-word; }
+@keyframes pgDraw { to { stroke-dashoffset: 0; } } @keyframes pgShake { 0%,100% { transform: translateX(0); } 20% { transform: translateX(-4px); } 40% { transform: translateX(4px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } } @keyframes pgTipIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .pg-bar.live i, .pg-n.pop .tick, .pg-n.failed.pop { animation: none; stroke-dashoffset: 0; } }
+/* ---- wires: calmer lines, config (value / option) wires dotted, bundles with a count ---- */
+.pg-n .box { fill: url(#pgGrad); }
+.pg-e { stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pg-e.val { stroke-width: 1.5; stroke-dasharray: 1 5.5; }
+.pg-e.taken { stroke-width: 2.3; stroke-opacity: .88; } .pg-e.taken.val { stroke-width: 1.8; stroke-opacity: .85; }
+.pg-e.flow.val { stroke-dasharray: 7 6; }
+.pg-e.skipped.val { stroke-dasharray: 1 5.5; }
+.tp-l { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 3px; } .tp-l li { display: flex; align-items: center; gap: 7px; font-size: 12px; } .tp-l .more { color: var(--muted); }
+.tp-m { color: var(--muted); font-size: 11.5px; }
+/* ---- top-to-bottom layout (lib/progresslayout.js): every wire drawn, counts of bundled wires, fit to view ---- */
+.pg-scroll { max-height: 78vh; scroll-behavior: auto; }
+.pg-svg { width: 100%; max-width: var(--w); min-width: calc(var(--w) * .72); }
+.pg-scroll.fit .pg-svg { width: auto; min-width: 0; max-width: 100%; height: min(72vh, var(--h)); }
+/* Home: the full width; the player stays in view (sticky) while a Suggest Changes / Auto Fix form under it is scrolled, and gets smaller while one is open */
+.wrap.wide { max-width: none; padding-top: 22px; }
+#pg-home .home-head h1 { font-size: clamp(19px, 1.9vw, 23px); margin-bottom: 2px; } #pg-home .home-head p { font-size: 13.5px; margin: 0; } #pg-home .head { margin-bottom: 16px; }
+.vstick, #paneVideo:has(> #video:not([data-kind="nodes"])) { position: sticky; top: var(--stick-top, 0px); z-index: 4; padding: 10px 0; margin: -10px 0; background: var(--panel); }
+.chap .vid { width: min(100%, calc(max(42vh, 100dvh - 300px) * var(--ar))); transition: width .3s var(--ease); }
+#video:not([data-kind="nodes"]) > .vid { width: min(100%, calc(max(42vh, 100dvh - 250px) * var(--ar))); transition: width .3s var(--ease); }
+.chap:has(.ch-imp .imp:not([hidden])) .vid, #pg-home .card:has(> #impWrap .imp:not([hidden])) #video:not([data-kind="nodes"]) > .vid { width: min(100%, calc(44dvh * var(--ar))); }
+/* phones: nothing may be wider than the screen (else the browser zooms the whole page out): 4 tabs share the bar, long button labels wrap */
+@media (max-width: 860px) { .nav { grid-auto-columns: minmax(0, 1fr); } .nav-i { min-width: 0; } .nav-i span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .actbar, .chap .actbar { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .actbar .btn, .chap .actbar .btn { white-space: normal; height: auto; min-height: 42px; padding-top: 6px; padding-bottom: 6px; line-height: 1.2; } }
+@media (max-width: 400px) { .nav-i { font-size: 11px; padding: 7px 2px; } }
+@media (max-width: 860px) { .wrap { --stick-top: 54px; } .chap .vid, #video > .vid, .chap:has(.ch-imp .imp:not([hidden])) .vid, #pg-home .card:has(> #impWrap .imp:not([hidden])) #video > .vid { width: 100%; } }
+/* Progress Graph page: no heading, the card fills the space next to the side menu and the picture fills the card */
+.wrap.full { max-width: none; padding: 16px 18px; }
+.wrap.full .pg-card { display: flex; flex-direction: column; height: calc(100dvh - 32px); min-height: 420px; }
+.wrap.full .pg-scroll { flex: 1 1 auto; min-height: 0; max-height: none; }
+.wrap.full .pg-scroll.fit > div { height: 100%; }
+.wrap.full .pg-scroll.fit .pg-svg { height: 100%; max-height: var(--h); }
+@media (max-width: 860px) { .wrap.full { padding: 12px 10px calc(88px + env(safe-area-inset-bottom)); } .wrap.full .pg-card { height: calc(100dvh - 160px); } }
+.pg-tools { display: flex; gap: 6px; } .pg-tools[hidden] { display: none; }
+.pg-tool { height: 28px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; } .pg-tool:hover, .pg-tool[aria-pressed="true"] { color: var(--text); border-color: var(--line-2); }
+.pg-svg .pg-cnt { pointer-events: auto; } .pg-cnt { font-size: 10px; font-weight: 750; fill: var(--muted); paint-order: stroke; stroke: var(--bg-2); stroke-width: 3.5px; font-variant-numeric: tabular-nums; cursor: default; } .pg-cnt.taken { fill: var(--ok); } .pg-cnt.skipped { opacity: .4; }
+.pg-svg.hov .pg-cnt:not(.hl) { opacity: .16; }
+.pg-e:not(.taken):not(.flow) { stroke: color-mix(in srgb, var(--muted) 58%, var(--line-2)); } .pg-arrow:not(.taken):not(.flow) { fill: color-mix(in srgb, var(--muted) 58%, var(--line-2)); }
+.pg-e.val { stroke-width: 1.7; stroke-dasharray: 2 4; } .pg-e.taken.val { stroke-width: 2; }
+.pg-e.back { stroke-dasharray: 6 5; } .pg-e.back.flow { animation: none; }
+.pg-legend .pg-lgc { font-size: 11px; color: var(--text); }
+/* ================= modern look (style only: no markup or logic depends on it) =================
+   Soft light: a slowly drifting aurora behind the page, glowing gradient edges on cards, glow on focus / selection,
+   a light sheen over the main buttons, smooth entrances. No cursor-following light. All motion stops with "reduce motion". */
+@property --ang { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+:root { --glow-a: color-mix(in srgb, var(--accent) 42%, transparent); --glow-b: color-mix(in srgb, var(--accent-2) 30%, transparent); --edge: linear-gradient(135deg, color-mix(in srgb, var(--accent) 80%, transparent), color-mix(in srgb, var(--accent) 12%, transparent) 34%, transparent 50%, color-mix(in srgb, var(--accent-2) 12%, transparent) 66%, color-mix(in srgb, var(--accent-2) 70%, transparent)); }
+[data-theme="light"] { --glow-a: color-mix(in srgb, var(--accent) 26%, transparent); --glow-b: color-mix(in srgb, var(--accent-2) 20%, transparent); }
+body { background: var(--bg); }
+body::before { content: ""; position: fixed; inset: -10%; z-index: -1; pointer-events: none; background: var(--glow), var(--glow), radial-gradient(800px 420px at 85% 105%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 64%), radial-gradient(600px 300px at 55% 45%, color-mix(in srgb, var(--accent-2) 4%, transparent), transparent 70%); animation: aurora 26s ease-in-out infinite alternate; }
+@keyframes aurora { 0% { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(2.5%, 1.5%, 0); } 100% { transform: translate3d(-2%, 2.5%, 0); } }
+
+/* side navigation */
+.side { background: linear-gradient(180deg, color-mix(in srgb, var(--side-bg) 92%, var(--accent) 8%), var(--side-bg) 40%); }
+.logo { animation: logoGlow 5s ease-in-out infinite; }
+@keyframes logoGlow { 0%,100% { filter: drop-shadow(0 6px 12px var(--glow-a)); } 50% { filter: drop-shadow(0 8px 20px var(--glow-a)) drop-shadow(0 0 10px var(--glow-b)); } }
+.proj { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 7%, var(--panel)), var(--panel)); }
+.nav-i { transition: background .25s var(--ease), color .25s, transform .2s var(--ease), box-shadow .3s; }
+.nav-i:hover { transform: translateX(2px); }
+.nav-i svg { transition: color .25s, filter .3s; }
+.nav-i:hover svg { filter: drop-shadow(0 0 6px var(--glow-a)); }
+.nav-i[aria-current="page"] { background: linear-gradient(100deg, color-mix(in srgb, var(--accent) 24%, transparent), color-mix(in srgb, var(--accent-2) 7%, transparent)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent) inset, 0 10px 26px -16px var(--glow-a); }
+.nav-i[aria-current="page"] svg { filter: drop-shadow(0 0 7px var(--glow-a)); }
+.nav-i[aria-current="page"]::before { background: linear-gradient(180deg, var(--accent), var(--accent-2)); box-shadow: 0 0 12px var(--glow-a); }
+.pill.idle i { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent), 0 0 10px color-mix(in srgb, var(--ok) 60%, transparent); }
+.icon-btn, .pill { transition: border-color .25s, background .25s, color .25s, box-shadow .3s, transform .15s var(--ease); }
+.icon-btn:hover { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent), 0 8px 22px -14px var(--glow-a); }
+
+/* headings */
+.head h1 { background: linear-gradient(100deg, var(--text) 55%, color-mix(in srgb, var(--accent) 55%, var(--text))); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* cards: a glowing gradient edge (brighter on hover / while editing) and a soft halo */
+.card { position: relative; transition: background .35s, border-color .35s, box-shadow .45s var(--ease); }
+.card::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; background: var(--edge); pointer-events: none; opacity: .62; transition: opacity .45s var(--ease);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.card:hover::after, .card:focus-within::after { opacity: 1; } .pg-card::after { inset: 0; } /* (the graph card clips what is outside its border) */
+.card:hover, .card:focus-within { box-shadow: var(--shadow), 0 22px 60px -34px var(--glow-a), 0 0 0 1px color-mix(in srgb, var(--accent) 10%, transparent); }
+.card:not(.act):not(.pg-card) { background: radial-gradient(70% 90px at 22% 0, color-mix(in srgb, var(--accent) 10%, transparent), transparent 100%), linear-gradient(180deg, color-mix(in srgb, var(--panel) 96%, var(--accent) 4%), var(--panel) 160px); box-shadow: var(--shadow), inset 0 1px 0 color-mix(in srgb, var(--accent) 22%, transparent); }
+.card:not(.act):not(.pg-card):hover, .card:not(.act):not(.pg-card):focus-within { box-shadow: var(--shadow), inset 0 1px 0 color-mix(in srgb, var(--accent) 40%, transparent), 0 22px 60px -30px var(--glow-a), 0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent); }
+.card:focus-within, .card:has(.cb-btn[aria-expanded="true"]) { z-index: 3; } /* an open dropdown stays above the next card */
+.inputs-grid > .card { animation: rise .5s var(--ease) backwards; } /* backwards: no layer of its own once it has arrived */
+.inputs-grid > .card:nth-child(2) { animation-delay: .04s; } .inputs-grid > .card:nth-child(3) { animation-delay: .08s; } .inputs-grid > .card:nth-child(4) { animation-delay: .12s; }
+.inputs-grid > .card:nth-child(5) { animation-delay: .16s; } .inputs-grid > .card:nth-child(6) { animation-delay: .2s; } .inputs-grid > .card:nth-child(n+7) { animation-delay: .24s; }
+.inp-top h3 { transition: color .25s; } .card.inp:focus-within .inp-top h3 { color: color-mix(in srgb, var(--accent) 35%, var(--text)); }
+/* the action cards (Run): a light that circles the edge while you hover, steady glow when done */
+.card.act::after { background: conic-gradient(from var(--ang), transparent 0 55%, var(--accent) 70%, var(--accent-2) 80%, transparent 92%); opacity: .75; animation: edgeSpin 5s linear infinite; }
+.card.act.done::after { background: linear-gradient(135deg, color-mix(in srgb, var(--ok) 70%, transparent), transparent 60%); animation: none; }
+@keyframes edgeSpin { to { --ang: 360deg; } }
+.act-chip { transition: border-color .3s, box-shadow .4s; }
+.act-chip.busy { box-shadow: var(--shadow), 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent), 0 12px 32px -14px var(--glow-a); }
+.act-chip.busy .orb { box-shadow: 0 0 12px var(--accent); }
+.act-chip:not(.busy) .orb { box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 22%, transparent), 0 0 12px color-mix(in srgb, var(--ok) 55%, transparent); }
+
+/* fields */
+.in { transition: border-color .25s, box-shadow .35s var(--ease), background .25s; }
+.in:focus, .cb-btn[aria-expanded="true"] { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent), 0 0 24px -6px var(--glow-a); background: color-mix(in srgb, var(--accent) 3%, var(--bg-2)); }
+.cb-pop { box-shadow: 0 24px 50px -18px rgba(0,0,0,.55), 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent), 0 0 40px -18px var(--glow-a); }
+.cb-opt { transition: background .18s, color .18s; }
+.chip span { transition: background .25s var(--ease), border-color .25s, color .25s, box-shadow .35s, transform .15s var(--ease); }
+.chip:hover span { box-shadow: 0 0 18px -8px var(--glow-a); }
+.chip input:checked + span { background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 65%, var(--accent-2))); box-shadow: 0 6px 18px -8px var(--accent), 0 0 16px -6px var(--glow-a); }
+.switch .track, .out-bool .track { transition: background .3s var(--ease), box-shadow .35s; }
+.switch input:checked + .track, .out-bool.on .track { background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 60%, var(--accent-2))); box-shadow: 0 0 14px -2px var(--glow-a); }
+.switch .track::after { transition: transform .3s cubic-bezier(.3, 1.5, .5, 1); }
+.drop { transition: border-color .3s, background .3s, box-shadow .4s; }
+.drop:hover, .drop.over { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent) inset, 0 0 34px -14px var(--glow-a); }
+.drop svg { transition: transform .3s var(--ease), box-shadow .3s; } .drop:hover svg, .drop.over svg { transform: translateY(-2px); box-shadow: 0 0 18px -4px var(--glow-a); }
+.rcard { transition: border-color .25s, background .25s, transform .25s var(--ease), box-shadow .35s; }
+.rcard:has(input:checked) { box-shadow: 0 0 0 1px var(--accent), 0 0 26px -8px var(--glow-a); }
+.frame { box-shadow: 0 10px 30px -12px var(--glow-a); transition: all .35s var(--ease); }
+
+/* buttons: the main ones get a moving gradient and a sheen; the others a glowing edge */
+.btn { position: relative; overflow: hidden; isolation: isolate; transition: transform .15s var(--ease), filter .2s, opacity .2s, box-shadow .35s var(--ease), background-position .6s var(--ease), border-color .25s, background-color .25s; }
+.btn:not(.alt) { background: linear-gradient(120deg, var(--accent), color-mix(in srgb, var(--accent) 60%, var(--accent-2)), var(--accent)) 0 0 / 220% 100%; }
+.btn:not(.alt):hover:not(:disabled) { background-position: 100% 0; box-shadow: 0 12px 28px -12px var(--accent), 0 0 22px -6px var(--glow-b); filter: none; }
+.btn:not(.alt)::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(110deg, transparent 35%, rgba(255,255,255,.28) 50%, transparent 65%); transform: translateX(-120%); transition: transform .8s var(--ease); pointer-events: none; }
+.btn:not(.alt):hover:not(:disabled)::after { transform: translateX(120%); }
+.btn.alt:hover:not(:disabled) { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent), 0 10px 26px -14px var(--glow-a); }
+.btn.alt svg { transition: filter .3s, transform .25s var(--ease); } .btn.alt:hover:not(:disabled) svg { filter: drop-shadow(0 0 6px var(--glow-a)); transform: scale(1.08); }
+.btn.alt[aria-expanded="true"] { box-shadow: 0 0 0 1px var(--accent), 0 0 24px -8px var(--glow-a); }
+.seg button[aria-selected="true"] { background: linear-gradient(120deg, var(--accent), color-mix(in srgb, var(--accent) 70%, var(--accent-2))); box-shadow: 0 6px 18px -8px var(--accent), 0 0 18px -8px var(--glow-a); }
+
+/* Home: the player gets a soft colored halo; chapters and panels glow when chosen */
+.vid { box-shadow: 0 26px 60px -30px rgba(0,0,0,.8), 0 0 70px -36px var(--glow-a); transition: width .3s var(--ease), box-shadow .5s; }
+.lc { transition: background .25s, color .25s, border-color .25s, box-shadow .35s, transform .15s var(--ease); }
+.lc[aria-current="true"] { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent) inset, 0 10px 26px -16px var(--glow-a); }
+.lc[aria-current="true"] b { box-shadow: 0 0 14px -2px var(--glow-a); }
+.imp { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 10%, transparent) inset, 0 24px 50px -36px var(--glow-a); }
+.fixes { transition: box-shadow .35s, border-color .3s; } .fixes:hover, .fixes[open] { border-color: color-mix(in srgb, var(--accent) 35%, var(--line-2)); box-shadow: 0 0 30px -18px var(--glow-a); }
+.fh-go, .fxl li { transition: border-color .25s, box-shadow .35s, transform .15s var(--ease); }
+.fh-go:hover:not(:disabled) { box-shadow: 0 0 24px -12px var(--glow-a); }
+.fxl li.running { box-shadow: 0 0 0 1px var(--accent) inset, 0 0 24px -10px var(--glow-a); }
+.msg { box-shadow: 0 10px 24px -18px currentColor; }
+
+/* Outputs */
+.out-big { width: fit-content; filter: drop-shadow(0 0 18px var(--glow-a)); background: linear-gradient(100deg, color-mix(in srgb, var(--accent) 55%, var(--text)), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.out-text, .out-map { transition: border-color .3s, box-shadow .35s; } .card:hover .out-text { border-color: color-mix(in srgb, var(--accent) 30%, var(--line-2)); }
+.out-map tr { transition: background .2s; } .out-map tr:hover td { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.fprev .pv { box-shadow: 0 0 40px -24px var(--glow-a); }
+
+/* Progress Graph: the tools and the box glow like the rest */
+.pg-tool, .pg-help { transition: border-color .25s, box-shadow .3s, color .25s; }
+.pg-tool:hover, .pg-help:hover { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent), 0 0 18px -6px var(--glow-a); }
+.pg-card:not(.live) .pg-scroll { box-shadow: inset 0 0 70px color-mix(in srgb, var(--bg) 55%, transparent), 0 0 0 1px color-mix(in srgb, var(--accent) 8%, transparent); }
+
+@media (prefers-reduced-motion: reduce) {
+  body::before, .logo, .card.act::after, .inputs-grid > .card { animation: none; }
+  .btn:not(.alt)::after { display: none; } .nav-i:hover { transform: none; }
+}
+/* ================= modern look, level 2: more light and motion (style only) ================= */
+/* a fine grid of light dots over the aurora, slowly breathing */
+body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--accent) 22%, transparent) 1px, transparent 0) 0 0 / 28px 28px;
+  -webkit-mask: linear-gradient(180deg, #000, transparent 55%); mask: linear-gradient(180deg, #000, transparent 55%); opacity: .35; animation: dotsBreathe 9s ease-in-out infinite; }
+[data-theme="light"] body::after { opacity: .5; }
+@keyframes dotsBreathe { 0%,100% { opacity: .22; } 50% { opacity: .45; } }
+::selection { background: color-mix(in srgb, var(--accent) 38%, transparent); }
+* { scrollbar-color: color-mix(in srgb, var(--accent) 45%, var(--line-2)) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-thumb { border-radius: 10px; border: 3px solid transparent; background: linear-gradient(var(--accent), var(--accent-2)) padding-box; } ::-webkit-scrollbar-track { background: transparent; }
+
+/* pages arrive out of a soft blur */
+.page { animation: riseBlur .55s var(--ease) backwards; }
+@keyframes riseBlur { from { opacity: 0; transform: translateY(14px) scale(.995); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+.inputs-grid > .card { animation-name: riseBlur; }
+
+/* headings: a slow light passes through the title; the eyebrow line glows */
+.head h1 { background: linear-gradient(100deg, var(--text) 0 40%, color-mix(in srgb, var(--accent-2) 70%, var(--text)) 50%, var(--text) 60% 100%) 0 0 / 250% 100%; -webkit-background-clip: text; background-clip: text; animation: titleLight 7s ease-in-out infinite; }
+@keyframes titleLight { 0%, 30% { background-position: 100% 0; } 70%, 100% { background-position: 0 0; } }
+.eyebrow::before { width: 26px; box-shadow: 0 0 10px var(--glow-a); animation: lineGrow 3.5s ease-in-out infinite; }
+@keyframes lineGrow { 0%,100% { width: 18px; } 50% { width: 30px; } }
+
+/* cards: on hover / while editing, a light runs around the edge */
+.card:not(.act):hover::after, .card:not(.act):focus-within::after { background: conic-gradient(from var(--ang), color-mix(in srgb, var(--accent) 25%, transparent) 0 40%, var(--accent) 58%, var(--accent-2) 68%, color-mix(in srgb, var(--accent-2) 25%, transparent) 80% 100%); animation: edgeSpin 3.2s linear infinite; }
+.card.inp { transition: transform .35s var(--ease), box-shadow .45s var(--ease), background .35s, border-color .35s; }
+.card.inp:hover:not(:focus-within) { transform: translateY(-3px); }
+.card.act { animation: riseBlur .5s var(--ease) backwards, actBreathe 3.6s ease-in-out .6s infinite; }
+@keyframes actBreathe { 0%,100% { box-shadow: var(--shadow), 0 0 0 0 transparent; } 50% { box-shadow: var(--shadow), 0 18px 50px -26px var(--glow-a), 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent); } }
+.badge.req { box-shadow: 0 0 12px -3px color-mix(in srgb, var(--accent-2) 70%, transparent); }
+
+/* fields: a light line slides in under the field you type in */
+.in:focus { border-color: transparent; background: linear-gradient(var(--bg-2), var(--bg-2)) padding-box, linear-gradient(110deg, var(--accent), var(--accent-2), var(--accent)) border-box; background-size: 100% 100%, 220% 100%; animation: fieldEdge 3s linear infinite; }
+@keyframes fieldEdge { to { background-position: 0 0, -220% 0; } }
+.switch .track::after { box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+.switch input:checked + .track::after, .out-bool.on .track::after { box-shadow: 0 0 10px #fff, 0 0 18px var(--glow-a); }
+.chip input:checked + span { animation: chipIn .35s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes chipIn { from { transform: scale(.9); } }
+.drop svg { animation: dropFloat 3s ease-in-out infinite; }
+@keyframes dropFloat { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+
+/* buttons: the main ones breathe a little light; a press gives a short flash */
+.btn:not(.alt):not(:disabled) { animation: btnBreathe 3.4s ease-in-out infinite; }
+@keyframes btnBreathe { 0%,100% { box-shadow: 0 10px 22px -12px var(--accent); } 50% { box-shadow: 0 12px 30px -10px var(--accent), 0 0 24px -8px var(--glow-b); } }
+.btn:active:not(:disabled) { filter: brightness(1.18); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent), 0 0 30px -4px var(--glow-a); }
+.btn.alt::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(110deg, transparent 30%, color-mix(in srgb, var(--accent) 16%, transparent) 50%, transparent 70%); transform: translateX(-110%); transition: transform .8s var(--ease); pointer-events: none; z-index: -1; }
+.btn.alt:hover:not(:disabled)::before { transform: translateX(110%); }
+.actbar .btn.armed { box-shadow: 0 0 0 1px var(--warn), 0 0 26px -6px color-mix(in srgb, var(--warn) 70%, transparent); }
+
+/* side menu: a light passes over the item you point at; counters glow */
+.nav-i { overflow: hidden; isolation: isolate; }
+.nav-i::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--accent) 14%, transparent) 50%, transparent 70%); transform: translateX(-110%); transition: transform .7s var(--ease); pointer-events: none; }
+.nav-i:hover::after { transform: translateX(110%); }
+.nav-i[aria-current="page"]::before { animation: barGlow 2.8s ease-in-out infinite; }
+@keyframes barGlow { 0%,100% { box-shadow: 0 0 8px var(--glow-a); } 50% { box-shadow: 0 0 16px var(--accent), 0 0 4px var(--accent-2); } }
+.nav-i em { transition: box-shadow .3s, border-color .3s, color .3s; } .nav-i[aria-current="page"] em, .nav-i:hover em { color: var(--text); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); box-shadow: 0 0 12px -3px var(--glow-a); }
+.side-toggle { transition: box-shadow .3s, border-color .3s, color .3s; } .side-toggle:hover { box-shadow: 0 0 16px -4px var(--glow-a); }
+.act-chip:not(.busy) .orb { animation: orbIdle 3s ease-in-out infinite; }
+@keyframes orbIdle { 0%,100% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 20%, transparent), 0 0 8px color-mix(in srgb, var(--ok) 45%, transparent); } 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--ok) 12%, transparent), 0 0 16px color-mix(in srgb, var(--ok) 70%, transparent); } }
+.act-chip.busy::after { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none; background: conic-gradient(from var(--ang), transparent 0 60%, var(--accent) 78%, var(--accent-2) 88%, transparent 96%); animation: edgeSpin 2.4s linear infinite;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+
+/* Home: the player's halo breathes; the chosen tab and chapter glow */
+.vid { animation: vidHalo 6s ease-in-out infinite; }
+@keyframes vidHalo { 0%,100% { box-shadow: 0 26px 60px -30px rgba(0,0,0,.8), 0 0 60px -36px var(--glow-a); } 50% { box-shadow: 0 26px 60px -30px rgba(0,0,0,.8), 0 0 90px -30px var(--glow-a), 0 0 50px -34px var(--glow-b); } }
+.seg button { position: relative; } .seg button[aria-selected="true"] { animation: chipIn .35s cubic-bezier(.3, 1.6, .5, 1); }
+.lc:hover { box-shadow: 0 0 20px -10px var(--glow-a); transform: translateX(2px); }
+.imp { animation: riseBlur .4s var(--ease) both; }
+.fh-go:hover:not(:disabled) .fh-th, .fxl li:hover .fxl-th { box-shadow: 0 0 16px -4px var(--glow-a); }
+.fh-th, .fxl-th { transition: box-shadow .3s; }
+
+/* Outputs: the values arrive with a short light */
+.out-big { animation: valIn .7s var(--ease) both; }
+@keyframes valIn { from { opacity: 0; transform: translateY(6px); filter: blur(4px) drop-shadow(0 0 0 transparent); } to { opacity: 1; } }
+.out-list li, .out-map tr { animation: riseBlur .45s var(--ease) both; } .out-list li:nth-child(2), .out-map tr:nth-child(2) { animation-delay: .05s; } .out-list li:nth-child(3), .out-map tr:nth-child(3) { animation-delay: .1s; } .out-list li:nth-child(n+4), .out-map tr:nth-child(n+4) { animation-delay: .15s; }
+.out-list li::marker { color: var(--accent); }
+
+/* Progress Graph: steps lift into the light under the pointer; finished steps keep a faint green light */
+.pg-n .box { transition: fill .4s, stroke .4s, opacity .4s, filter .35s; }
+.pg-n:hover .box { filter: drop-shadow(0 0 10px color-mix(in srgb, var(--accent) 55%, transparent)); }
+.pg-n.done .box { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--ok) 35%, transparent)); }
+.pg-bar i { box-shadow: 0 0 12px -2px color-mix(in srgb, var(--ok) 60%, transparent); }
+
+@media (prefers-reduced-motion: reduce) {
+  body::after, .head h1, .eyebrow::before, .card.act, .card:not(.act):hover::after, .card:not(.act):focus-within::after, .in:focus, .drop svg, .btn:not(.alt):not(:disabled), .nav-i[aria-current="page"]::before,
+  .act-chip:not(.busy) .orb, .act-chip.busy::after, .vid, .out-big, .out-list li, .out-map tr, .page, .imp, .chip input:checked + span, .seg button[aria-selected="true"] { animation: none; }
+  .card.inp:hover:not(:focus-within), .lc:hover { transform: none; } .btn.alt::before, .nav-i::after { display: none; }
+}
 </style>
 </head>
 <body>
@@ -331,6 +699,7 @@ textarea.in { min-height: 130px; resize: vertical; line-height: 1.5; }
   <circle cx="11" cy="32" r="3.4" fill="#fff"/><circle cx="53" cy="32" r="3.4" fill="#fff" fill-opacity=".7"/></symbol></defs></svg>
 <div class="shell" id="shell">
   <aside class="side">
+    <button class="side-toggle" id="sideToggle" type="button" aria-label="Minimize the menu" aria-expanded="true" title="Minimize the menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
     <div class="brand"><svg class="logo" viewBox="0 0 64 64" role="img" aria-label="SceneClaw"><use href="#sc-logo"/></svg><div class="wm"><b>SceneClaw</b><small>Web Interface</small></div></div>
     <div class="proj"><small>Project</small><div class="bname" id="brand">…</div></div>
     <div class="nav-label" aria-hidden="true">Menu</div>
@@ -338,6 +707,9 @@ textarea.in { min-height: 130px; resize: vertical; line-height: 1.5; }
       <button class="nav-i" type="button" data-page="home" aria-current="page">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5 10v9a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1v-9"/></svg>
         <span>Home</span><i class="live" id="navLive" hidden></i></button>
+      <button class="nav-i" type="button" data-page="graph" id="navGraph">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="6" height="5" rx="1.5"/><rect x="15" y="3" width="6" height="5" rx="1.5"/><rect x="15" y="16" width="6" height="5" rx="1.5"/><path d="M9 6.5h2.5a2 2 0 0 1 2 2v7a2 2 0 0 0 2 2M13.5 6.5H15"/></svg>
+        <span>Progress Graph</span><i class="live" id="navGraphLive" hidden></i></button>
       <button class="nav-i" type="button" data-page="inputs">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
         <span>Inputs</span><em id="navCount" hidden></em></button>
@@ -365,15 +737,37 @@ textarea.in { min-height: 130px; resize: vertical; line-height: 1.5; }
             <div class="seg" role="tablist" aria-label="Which video"><button type="button" role="tab" id="tabNodes" aria-selected="true">Live Nodes</button><button type="button" role="tab" id="tabPreview" aria-selected="false">Preview</button><button type="button" role="tab" id="tabRender" aria-selected="false">Render</button></div></div>
           <div id="paneVideo" role="tabpanel"><div id="video"></div></div>
           <div id="improveBar" hidden>
-            <div class="actbar">
-              <button class="btn alt" type="button" id="bSuggest" aria-expanded="false" aria-controls="improvePanel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>Suggest Changes</span></button>
-              <button class="btn alt" type="button" id="bFix" aria-expanded="false" aria-controls="improvePanel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14.7 6.3 3 3L7 20l-4 1 1-4z"/><path d="M15 5l1-2 1 2 2 1-2 1-1 2-1-2-2-1z"/></svg><span>Auto Fix</span></button>
-            </div>
+            <div class="actbar" id="mainBar"></div>
           </div>
           <div id="impWrap">
             <div id="improvePanel" class="imp" hidden></div>
             <div class="msgs" id="impMsgs" aria-live="polite" style="margin-top:10px"></div>
-          </div></div>
+          </div>
+          <details class="fixes" id="fixesBox" hidden>
+            <summary>Fixes made <span class="fh-n" id="fhCount">0</span></summary>
+            <div class="fh-body"><p class="hint">Every fix that finished successfully is kept here with the frame and its moment in the video. Click one to jump the player to that exact moment.</p>
+              <div class="msgs" id="fhMsgs" aria-live="polite"></div><ul class="fh" id="fhList"></ul><div class="fh-foot" id="fhFoot"></div></div>
+          </details></div>
+      </section>
+      <section class="page" id="pg-graph" hidden>
+        <div class="card pg-card" id="pgCard">
+          <div class="pg-prog" id="pgProg"></div>
+          <div class="pg-top"><div class="pg-sum" id="pgSum"></div><div class="pg-when" id="pgWhen"></div><div class="pg-tools" id="pgTools" hidden><button class="pg-tool" id="pgFit" type="button" aria-pressed="false" title="Show the whole workflow at once, or at its own size">Fit to view</button></div><button class="pg-help" id="pgHelp" type="button" aria-label="What the colours mean" aria-expanded="false" title="What the colours mean">?</button></div>
+          <div class="pg-scroll" id="pgScroll"><div class="pg-empty" id="pgBody">Loading…</div></div>
+          <div class="pg-note" id="pgNote"></div>
+          <div class="pg-tip" id="pgTip" hidden role="tooltip"></div>
+          <div class="pg-legend" id="pgLegend" hidden>
+            <span><svg viewBox="0 0 24 14"><rect x="1" y="2" width="22" height="10" rx="3" fill="none" stroke="var(--line-2)" stroke-width="1.6"/></svg>Waiting</span>
+            <span><svg viewBox="0 0 24 14"><rect x="1" y="2" width="22" height="10" rx="3" fill="none" stroke="var(--accent)" stroke-width="2.2"/></svg>Running</span>
+            <span><svg viewBox="0 0 24 14"><rect x="1" y="2" width="22" height="10" rx="3" fill="none" stroke="var(--ok)" stroke-width="2.2"/></svg>Done</span>
+            <span><svg viewBox="0 0 24 14"><rect x="1" y="2" width="22" height="10" rx="3" fill="none" stroke="var(--bad)" stroke-width="2.2"/></svg>Failed</span>
+            <span><svg viewBox="0 0 24 14"><rect x="1" y="2" width="22" height="10" rx="3" fill="none" stroke="var(--muted)" stroke-width="1.6" stroke-dasharray="4 3" opacity=".5"/></svg>Skipped (path not taken)</span>
+            <span><svg viewBox="0 0 24 14"><path d="M1 7h22" stroke="var(--muted)" stroke-width="2"/></svg>Starts the next step</span>
+            <span><svg viewBox="0 0 24 14"><path d="M1 7h22" stroke="var(--muted)" stroke-width="2" stroke-dasharray="1 4" stroke-linecap="round"/></svg>Hands over a value or a setting</span>
+            <span><svg viewBox="0 0 24 14"><path d="M1 7h22" stroke="var(--muted)" stroke-width="2" stroke-dasharray="5 4"/></svg>Goes back (a loop)</span>
+            <span><b class="pg-lgc">×8</b>8 wires between the same two steps (hover for the list)</span>
+          </div>
+        </div>
       </section>
       <section class="page" id="pg-inputs" hidden>
         <div class="head"><h1>Inputs</h1><p id="inputsHint"></p></div>
@@ -427,17 +821,221 @@ const ICON_DL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stro
 const ICON_FILM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9.5 5 2.5-5 2.5z"/></svg>';
 
 function gate(title, text) { E.get('app').hidden = true; E.get('gate').hidden = false; E.get('gateTitle').textContent = title; E.get('gateText').textContent = text; }
-function setPill(kind, text) { for (const s of ['', '2']) { E.get('pill' + s).className = 'pill ' + kind; E.get('pillText' + s).textContent = text; } }
+/* The browser tab icon shows how it is going: a blinking blue dot while something runs; when idle a green dot (the last job worked), a red one (it failed or was cut short, e.g. a usage limit),
+   a grey one (you stopped it). No dot until there is something to say (nothing has run yet, or the server is an older one that does not report it). */
+let pageName = 'Web Interface', dotKind = null, dotOn = true;
+const DOT = { busy: '#3b82f6', ok: '#22c55e', fail: '#ef4444', stopped: '#9ca3af' }; // the colour of the dot in the tab icon
+function tabDot() {
+  const d = dotKind && DOT[dotKind]; const lit = !!d && (dotKind !== 'busy' || dotOn);
+  document.title = pageName; // the state lives in the tab icon only (a dot inside a square), never in the text
+  const f = document.getElementById('favicon'); if (f) f.href = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#222"/>${lit ? `<circle cx="16" cy="16" r="9" fill="${d}"/>` : ''}</svg>`);
+}
+function setDot(kind) { if (kind === dotKind) return; dotKind = kind; dotOn = true; tabDot(); }
+setInterval(() => { if (dotKind === 'busy') { dotOn = !dotOn; tabDot(); } }, 600);
+function setPill(kind, text) { for (const s of ['', '2']) { E.get('pill' + s).className = 'pill ' + kind; E.get('pill' + s).title = text; E.get('pillText' + s).textContent = text; } }
 
 /* ================= navigation ================= */
 function show(p) {
-  page = p === 'inputs' ? 'inputs' : p === 'outputs' && outs.length ? 'outputs' : 'home';
-  E.get('pg-home').hidden = page !== 'home'; E.get('pg-inputs').hidden = page !== 'inputs'; E.get('pg-outputs').hidden = page !== 'outputs';
+  page = p === 'inputs' ? 'inputs' : p === 'graph' ? 'graph' : p === 'outputs' && outs.length ? 'outputs' : 'home';
+  E.get('pg-home').hidden = page !== 'home'; E.get('pg-inputs').hidden = page !== 'inputs'; E.get('pg-outputs').hidden = page !== 'outputs'; E.get('pg-graph').hidden = page !== 'graph'; E.get('app').classList.toggle('full', page === 'graph'); E.get('app').classList.toggle('wide', page === 'home'); // the graph fills the page (the side menu stays)
+  if (page === 'graph') graphStart(); else graphStop();
   document.querySelectorAll('.nav-i').forEach((b) => { if (b.dataset.page === page) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   scrollTo({ top: 0 });
 }
 document.querySelectorAll('.nav-i').forEach((b) => { b.onclick = () => { history.replaceState(null, '', location.search + '#' + b.dataset.page); show(b.dataset.page); if (b.dataset.page === 'outputs') refreshOutputs(true).catch(() => {}); }; });
 addEventListener('hashchange', () => show(location.hash.slice(1)));
+
+/* ================= the Progress Graph page: the workflow as simple animated shapes (read-only; the data comes from api/graph) ================= */
+/* The picture comes from the server once (api/graph: nodes, wires and where everything is drawn, lib/progresslayout.js); after that only the state
+   of the latest pass is sent, and only when it changed: the page asks with the stamp of what it shows and waits (wait=1) until there is news. */
+let pgRun = 0, pgAC = null, pgStamp = '', pgStatic = null, pgBuilt = '', pgPrev = null, pgEl = { n: {}, e: {} }, pgUserAt = 0;
+let pgSkew = 0, pgInfo = {}, pgG = null, pgHov = null; // pgG: the latest state (with the picture's nodes and wires); pgHov: what the pointer is over
+function graphStart() { graphStop(); const my = ++pgRun; graphLoop(my); }
+function graphStop() { E.get('navGraphLive').hidden = true; pgRun++; try { pgAC?.abort(); } catch (e) { /* gone */ } pgAC = null; }
+async function graphLoop(my) {
+  let fails = 0;
+  while (my === pgRun) {
+    if (document.hidden) { await new Promise((r) => document.addEventListener('visibilitychange', r, { once: true })); continue; }
+    pgAC = new AbortController();
+    try {
+      const have = pgStatic ? '&have=' + encodeURIComponent(pgStatic.layoutKey) : '';
+      const r = await call('api/graph?v=2' + (pgStamp ? '&wait=1&since=' + encodeURIComponent(pgStamp) : '') + have, { signal: pgAC.signal });
+      if (my !== pgRun) return; if (!r.ok || !r.body) throw new Error('graph');
+      fails = 0; graphTake(r.body);
+    } catch (e) {
+      if (my !== pgRun) return;
+      if (e.fatal) { E.get('pgScroll').innerHTML = `<div class="pg-empty">${esc(e.message)}</div>`; return; }
+      if (document.hidden) continue; // (the request was let go while the tab was hidden)
+      fails++; if (!pgBuilt) E.get('pgScroll').innerHTML = '<div class="pg-empty" id="pgBody">The graph could not be loaded. Trying again…</div>';
+      await new Promise((r) => setTimeout(r, Math.min(15000, 800 * 2 ** Math.min(fails, 4))));
+    }
+  }
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && pgAC) pgAC.abort(); }); // a hidden tab does not keep a request open
+function graphTake(b) {
+  pgSkew = (b.now || Date.now()) - Date.now(); if (b.same) return;
+  if (!b.slim) pgStatic = { layoutKey: b.layoutKey, nodes: b.nodes || [], edges: b.edges || [], geo: b.geo, empty: !!b.empty, tooBig: !!b.tooBig };
+  else if (!pgStatic || pgStatic.layoutKey !== b.layoutKey) { pgStatic = null; pgStamp = ''; return; } // (cannot happen: ask for everything again)
+  if (pgBuilt !== pgStatic.layoutKey || !E.get('pgScroll').querySelector('.pg-svg, .pg-empty')) graphBuild(pgStatic);
+  pgStamp = b.stamp; graphApply({ ...b, nodes: pgStatic.nodes, edges: pgStatic.edges });
+}
+const pgWords = (t, n) => { const w = String(t || '').split(/\s+/).filter(Boolean); const lines = ['']; for (const x of w) { const l = lines[lines.length - 1]; if ((l + ' ' + x).trim().length <= n || !l) lines[lines.length - 1] = (l + ' ' + x).trim(); else lines.push(x); } const out = lines.slice(0, 2); if (lines.length > 2) out[1] = pgClip(lines.slice(1).join(' '), n); return out.map((l) => pgClip(l, n)); };
+const pgClip = (t, n) => { t = String(t || ''); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
+const PGI = { // 24x24 line icons, drawn inside each step's tile
+  film: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 9l5 3-5 3z"/>', play: '<path d="M8 5l11 7-11 7z"/>', flag: '<path d="M5 21V4M5 4h12l-2.5 4L17 12H5"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>', mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  fork: '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 3-12 7"/>', loop: '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 17v4M17 19h4"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>', braces: '<path d="M8 4c-2 0-3 1-3 3v2c0 1-1 3-2 3 1 0 2 2 2 3v2c0 2 1 3 3 3M16 4c2 0 3 1 3 3v2c0 1 1 3 2 3-1 0-2 2-2 3v2c0 2-1 3-3 3"/>',
+  arrow: '<path d="M4 12h15M13 6l6 6-6 6"/>', plus: '<path d="M12 5v14M5 12h14"/>' };
+const PGK = { video: ['film', 'media'], scene: ['film', 'media'], transition: ['arrow', 'media'], start: ['play', 'flow'], finish: ['flag', 'flow'], webapp: ['globe', 'flow'], variable: ['braces', 'tool'], compare: ['fork', 'logic'], listiter: ['loop', 'logic'], mapiter: ['loop', 'logic'], repeat: ['loop', 'logic'], delay: ['clock', 'logic'], arithmetic: ['plus', 'logic'],
+  voicebox: ['mic', 'voice'], fishclone: ['mic', 'voice'], fishprofile: ['mic', 'voice'], fishscript: ['spark', 'ai'], scriptwriter: ['spark', 'ai'], research: ['spark', 'ai'], webcontext: ['spark', 'ai'], templategen: ['spark', 'ai'], glbmaker: ['spark', 'ai'], autocut: ['spark', 'ai'], transcriptsplit: ['spark', 'ai'], mediainject: ['spark', 'ai'] };
+const pgKind = (n) => PGK[n.type] || ['gear', 'tool'];
+const pgDur = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); if (s < 60) return s + ' s'; const m = Math.floor(s / 60); if (m < 60) return m + ':' + String(s % 60).padStart(2, '0'); return Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm'; };
+const pgMoney = (c) => (c > 0 ? '$' + (c < 0.01 ? c.toFixed(3) : c.toFixed(2)) : '');
+const pgNow = () => Date.now() + pgSkew;
+// a polyline with rounded corners
+const pgPath = (p, r = 9) => { let d = `M${p[0][0]} ${p[0][1]}`; for (let i = 1; i < p.length - 1; i++) { const [ax, ay] = p[i - 1], [bx, by] = p[i], [cx, cy] = p[i + 1]; const l1 = Math.hypot(bx - ax, by - ay), l2 = Math.hypot(cx - bx, cy - by); const rr = Math.min(r, l1 / 2, l2 / 2); d += ` L${+(bx + (ax - bx) / l1 * rr).toFixed(1)} ${+(by + (ay - by) / l1 * rr).toFixed(1)} Q${bx} ${by} ${+(bx + (cx - bx) / l2 * rr).toFixed(1)} ${+(by + (cy - by) / l2 * rr).toFixed(1)}`; } return d + ` L${p[p.length - 1][0]} ${p[p.length - 1][1]}`; };
+function pgRestore() { const t = E.get('pgTip'); const svg = document.querySelector('.pg-svg'); if (pgHov && svg && pgInfo[pgHov.key]) { t.innerHTML = pgTipHtml(pgInfo[pgHov.key]); pgLight(svg, pgHov.nid, pgHov.eid); } else { pgHov = null; pgHide(); } }
+function pgStatusText(n, st) {
+  if (n.shape === 'entry') return 'Starts here'; if (n.shape === 'data') return 'Value';
+  const d = st.startedAt && st.endedAt ? pgDur(st.endedAt - st.startedAt) : '';
+  if (st.status === 'running') return null; // ticks live
+  if (st.stale) { const t = new Date(st.endedAt || st.startedAt); const today = t.toDateString() === new Date().toDateString(); return (today ? 'Earlier' : t.toLocaleDateString([], { month: 'short', day: 'numeric' })) + ' · ' + t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+  if (st.status === 'done') return st.via === 'kept' ? 'Kept as it was' : st.result !== undefined ? (st.result ? 'True ✓' : 'False ✗') + (d ? ' · ' + d : '') : 'Done' + (d ? ' · ' + d : '');
+  return ({ pending: 'Waiting', failed: 'Failed' + (d ? ' · ' + d : ''), stopped: 'Stopped', skipped: 'Skipped' })[st.status] || '';
+}
+const pgRound = (n) => (n.shape === 'start' || n.shape === 'finish' || n.shape === 'entry');
+
+// ---- the picture: built once per layout (cards, wires, arrows, labels); the state only changes classes and texts afterwards
+function graphBuild(S) {
+  const host = E.get('pgScroll'); pgBuilt = S.layoutKey; pgEl = { n: {}, e: {} }; pgPrev = null; pgHide();
+  if (S.empty || !S.nodes.length) { host.innerHTML = '<div class="pg-empty" id="pgBody"><b>No connected steps yet.</b><br>Wire nodes together with their On Finish / True / False ports in SceneClaw, from this web interface to the Finish node, and they will appear here.</div>'; E.get('pgTools').hidden = true; return; }
+  if (S.tooBig || !S.geo) { host.innerHTML = `<div class="pg-empty" id="pgBody"><b>${S.nodes.length} steps: too many to draw.</b><br>The counts above still follow the run.</div>`; E.get('pgTools').hidden = true; return; }
+  const G = S.geo; let wires = '', arrows = '', labels = '', nodes = '';
+  for (const e of S.edges) {
+    const o = G.e[e.id]; if (!o) continue; const d = pgPath(o.p); const id = esc(e.id);
+    wires += `<path class="pg-e${e.trigger || e.flow ? '' : ' val'}${e.back ? ' back' : ''}${e.port === 'fail' ? ' failw' : ''}" data-e="${id}" d="${d}"/><path class="pg-hit" data-we="${id}" d="${d}"/>`;
+    arrows += `<path class="pg-arrow" data-e="${id}" transform="translate(${o.a[0]} ${o.a[1]}) rotate(${o.a[2]})" d="M0 0 L-9 -5 L-9 5 Z"/>`;
+    if (o.l && e.label) labels += `<text class="pg-lab${e.port === 'fail' ? ' failw' : ''}" data-e="${id}" x="${o.l[0]}" y="${o.l[1]}" text-anchor="${o.l[2]}">${esc(e.label)}</text>`;
+    if (o.c && e.count > 1) labels += `<text class="pg-cnt" data-e="${id}" data-we="${id}" x="${o.c[0]}" y="${o.c[1]}">×${e.count}</text>`;
+  }
+  for (const n of S.nodes) {
+    const g = G.n[n.id]; if (!g) continue; const [x, y, w, h] = g; const cx = x + w / 2, cy = y + h / 2; const [icon, cat] = pgKind(n);
+    const shape = n.shape === 'condition' ? `<polygon class="box" points="${cx},${y} ${x + w},${cy} ${cx},${y + h} ${x},${cy}"/>` : `<rect class="box" x="${x}" y="${y}" width="${w}" height="${h}" rx="${pgRound(n) ? h / 2 : n.shape === 'loop' ? 24 : 16}"/>`;
+    const ic = (X, Y, k) => `<g class="ico-g" transform="translate(${X} ${Y}) scale(${k})">${PGI[icon]}</g>`;
+    let body;
+    if (n.shape === 'condition') body = ic(cx - 8, cy - 33, 0.66) + `<text class="t" x="${cx}" y="${cy + 4}" text-anchor="middle">${esc(pgClip(n.title, 15))}</text><text class="sub" x="${cx}" y="${cy + 19}" text-anchor="middle"></text>`;
+    else {
+      const tile = h - 24, tx0 = x + 12, ty0 = y + 12; const ls = pgWords(n.title, 14); const x0 = tx0 + tile + 11; const y0 = ls.length > 1 ? cy - 11 : cy - 3;
+      body = `<rect class="tile" x="${tx0}" y="${ty0}" width="${tile}" height="${tile}" rx="${pgRound(n) ? tile / 2 : 11}"/>` + ic(tx0 + (tile - 20.6) / 2, ty0 + (tile - 20.6) / 2, 0.86)
+        + ls.map((l, i) => `<text class="t" x="${x0}" y="${y0 + i * 14}">${esc(l)}</text>`).join('') + `<text class="sub" x="${x0}" y="${y0 + ls.length * 14 + (ls.length > 1 ? 0 : -1)}"></text>`;
+    }
+    nodes += `<g class="pg-n ${n.shape} cat-${cat}" data-n="${esc(n.id)}" tabindex="-1"><g class="rip"></g>${shape}${body}<g class="deco"></g></g>`;
+    pgEl.n[n.id] = { shape, box: { x, y, w, h, cx, cy }, cat };
+  }
+  host.innerHTML = `<svg class="pg-svg" viewBox="0 0 ${G.W} ${G.H}" style="--w:${G.W}px;--h:${G.H}px" role="img" aria-label="Workflow progress graph"><defs><linearGradient id="pgGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color: color-mix(in srgb, var(--panel) 93%, #fff 7%)"/><stop offset="1" style="stop-color: var(--panel)"/></linearGradient></defs><g class="L-e">${wires}</g><g class="L-a">${arrows}</g><g class="L-l">${labels}</g><g class="L-n">${nodes}</g><g class="L-p"></g></svg>`;
+  const svg = host.querySelector('.pg-svg');
+  for (const el of svg.querySelectorAll('.L-n .pg-n')) { const r = pgEl.n[el.dataset.n]; r.g = el; r.sub = el.querySelector('.sub'); r.deco = el.querySelector('.deco'); r.rip = el.querySelector('.rip'); }
+  for (const el of svg.querySelectorAll('[data-e]')) { const id = el.dataset.e; const r = (pgEl.e[id] ||= { els: [], d: '' }); r.els.push(el); if (el.classList.contains('pg-e')) { r.path = el; r.d = el.getAttribute('d'); } }
+  E.get('pgTools').hidden = false; pgFitApply();
+}
+
+// ---- the state: classes, texts, marks, the glowing dots on the wires that were used
+function graphApply(g) {
+  const sum = E.get('pgSum'), when = E.get('pgWhen'), note = E.get('pgNote'), prog = E.get('pgProg'); pgG = g;
+  const live = !!(g.pass && g.pass.live); E.get('navGraphLive').hidden = !live; E.get('pgCard').classList.toggle('live', live);
+  if (g.empty || !g.nodes.length) { sum.innerHTML = ''; when.textContent = ''; note.innerHTML = ''; prog.innerHTML = ''; return; }
+  const S = g.summary || {}; const chip = (c, n, l) => (n ? `<span class="pg-chip ${c}"><i></i>${n} ${l}</span>` : '');
+  sum.innerHTML = chip('run', S.running, 'running') + chip('done', S.done, 'done') + chip('earl', S.earlier, 'done earlier') + chip('fail', S.failed, 'failed') + chip('skip', S.skipped, 'skipped') + chip('', S.pending, 'waiting');
+  const total = Math.max(1, (S.nodes || 0) - (S.skipped || 0)); const doneAll = (S.done || 0) + (S.earlier || 0); const pct = Math.round((doneAll / total) * 100);
+  prog.innerHTML = `<div class="pg-prog-top"><b>${doneAll} of ${total} steps</b><span>${S.failed ? `<em class="bad">${S.failed} failed</em>` : live ? 'in progress' : pct === 100 ? 'complete' : ''}${!S.failed && S.earlier && (S.done || S.running) ? ` · ${S.done || 0} in the latest run` : ''}</span></div><div class="pg-bar${live ? ' live' : ''}${S.failed ? ' bad' : ''}"><i style="width:${pct}%"></i></div>`;
+  const cost = pgMoney(g.pass?.cost || 0);
+  when.innerHTML = g.pass ? (live ? `<span class="pg-el" data-t="${g.pass.start}" data-p="Running now · ">Running now</span>` : 'Last run · ' + esc(new Date(g.pass.end).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })) + ' · ' + pgDur(g.pass.end - g.pass.start)) + (cost ? ' · ' + cost : '') : 'Nothing has run yet';
+  const titleOf = Object.fromEntries(g.nodes.map((n) => [n.id, n.title])); pgInfo = {}; const started = [];
+  for (const n of g.nodes) {
+    const r = pgEl.n[n.id]; if (!r?.g) continue; const st = g.state[n.id] || { status: 'pending' }; const c = st.status; const q = r.box;
+    const stName = c === 'done' && st.stale ? 'Done earlier' : ({ passive: n.shape === 'entry' ? 'Where the workflow starts' : 'A value', pending: 'Waiting', running: 'Running', done: 'Done', failed: 'Failed', stopped: 'Stopped', skipped: 'Skipped (this path was not taken)' })[c];
+    pgInfo['n:' + n.id] = { title: n.title, type: n.typeLabel, status: stName, state: c, cat: r.cat, started: st.startedAt, ended: st.endedAt, agents: st.agents, model: st.model, cost: st.cost, detail: st.detail, result: st.result, runs: st.runs, kept: st.via === 'kept', stale: !!st.stale };
+    const was = pgPrev && pgPrev[n.id]; const pop = was && was !== c ? ' pop' : ''; if (c === 'running' && was && was !== 'running') started.push(n.id);
+    r.g.setAttribute('class', `pg-n ${c} ${n.shape}${pop}${st.stale ? ' earlier' : ''} cat-${r.cat}`); r.g.setAttribute('aria-label', n.title + ': ' + stName);
+    const sub = pgStatusText(n, st); const lim = n.shape === 'condition' ? 18 : 19;
+    if (sub === null) { r.sub.setAttribute('class', 'sub pg-el'); r.sub.dataset.t = st.startedAt; r.sub.dataset.p = pgClip((st.detail || 'Running').replace(/\s+/g, ' '), 10) + ' · '; }
+    else { r.sub.setAttribute('class', 'sub'); delete r.sub.dataset.t; r.sub.textContent = pgClip(sub, lim); }
+    const ix = n.shape === 'condition' ? q.cx + 40 : q.x + q.w - 17, iy = n.shape === 'condition' ? q.y + 20 : q.y + 16; let deco = '';
+    if (c === 'done') deco += `<path class="tick" transform="translate(${ix} ${iy})" d="M-5 0.5 L-1.5 4 L5.5 -4"/>`;
+    else if (c === 'failed') deco += `<path class="cross" transform="translate(${ix} ${iy})" d="M-4.5 -4.5 L4.5 4.5 M4.5 -4.5 L-4.5 4.5"/>`;
+    else if (c === 'stopped') deco += `<rect class="stopm" x="${ix - 4}" y="${iy - 4}" width="8" height="8" rx="1.5"/>`;
+    else if (c === 'running') deco += `<circle class="spin" cx="${ix}" cy="${iy}" r="6.5"/>`;
+    if (c === 'running' && typeof st.progress === 'number' && n.shape !== 'condition') deco += `<rect class="pbar" x="${q.x + 18}" y="${q.y + q.h - 9}" width="${q.w - 36}" height="3" rx="1.5"/><rect class="pfill" x="${q.x + 18}" y="${q.y + q.h - 9}" width="${Math.round((q.w - 36) * st.progress)}" height="3" rx="1.5"/>`;
+    if (st.runs > 1) deco += `<rect class="cntbg" x="${q.x + q.w - 38}" y="${q.y - 8}" width="${String(st.runs).length * 7 + 14}" height="16" rx="8"/><text class="cnt" x="${q.x + q.w - 38 + (String(st.runs).length * 7 + 14) / 2}" y="${q.y + 3.5}" text-anchor="middle">×${st.runs}</text>`;
+    if (r.decoHtml !== deco) { r.deco.innerHTML = deco; r.decoHtml = deco; }
+    const rip = c === 'running' ? r.shape.replace('class="box"', 'class="ripple"') + r.shape.replace('class="box"', 'class="ripple r2"') : ''; if (r.ripHtml !== rip) { r.rip.innerHTML = rip; r.ripHtml = rip; }
+  }
+  let packets = '';
+  for (const e of g.edges) {
+    const r = pgEl.e[e.id]; if (!r) continue; const es = g.edgeState[e.id] || { s: 'pending' }; const flow = es.s === 'taken' && g.state[e.to]?.status === 'running';
+    const st = [es.s === 'taken' ? 'taken' : '', es.s === 'skipped' ? 'skipped' : '', flow ? 'flow' : ''];
+    for (const el of r.els) { el.classList.remove('taken', 'skipped', 'flow'); for (const k of st) if (k) el.classList.add(k); }
+    const ps = es.ps || ''; const wnote = es.s === 'taken' ? 'used' : es.s === 'skipped' ? 'not used (that path was not taken)' : 'not used yet';
+    pgInfo['e:' + e.id] = { wire: true, count: e.count || 1, parts: (e.parts || []).map((p, i) => ({ name: p.name, s: ps[i] === 't' ? 'taken' : ps[i] === 's' ? 'skipped' : 'pending' })), title: `${titleOf[e.from]} → ${titleOf[e.to]}`, sub: (e.label ? `“${e.label}” wire · ` : e.trigger ? 'trigger wire · ' : e.flow ? 'chain · ' : 'value wire · ') + (e.back ? 'goes back (a loop) · ' : '') + wnote, state: es.s };
+    if (live && es.s === 'taken' && r.d) { const k = flow ? 3 : 1; for (let i = 0; i < k; i++) packets += `<circle class="pg-pk ${flow ? 'hot' : e.port === 'fail' ? 'failw' : ''}" data-e="${esc(e.id)}" r="${flow ? 4.2 : 3}"><animateMotion dur="${flow ? 1.5 : 3.2}s" begin="${(i * (flow ? 0.5 : 1)).toFixed(2)}s" repeatCount="indefinite" path="${r.d}"/></circle>`; }
+  }
+  const pl = document.querySelector('.pg-svg .L-p'); if (pl && pl.dataset.h !== packets) { pl.innerHTML = packets; pl.dataset.h = packets; }
+  // what is happening now / what went wrong
+  const lines = [];
+  for (const n of g.nodes) { const st = g.state[n.id]; if (st?.status === 'running') lines.push(`<p><b>${esc(n.title)}</b> is running${st.detail ? ' — ' + esc(st.detail.replace(/[.\s]+$/, '')) : ''}.</p>`); }
+  for (const n of g.nodes) { const st = g.state[n.id]; if (st?.status === 'failed') lines.push(`<p class="bad"><b>${esc(n.title)}</b> failed${st.detail ? ': ' + esc(st.detail.replace(/[.\s]+$/, '')) : ''}.</p>`); else if (st?.status === 'stopped') lines.push(`<p><b>${esc(n.title)}</b> was stopped.</p>`); }
+  for (const n of g.nodes) if (n.shape === 'condition') { const st = g.state[n.id]; if (st?.result !== undefined) lines.push(`<p><b>${esc(n.title)}</b> → <b>${st.result ? 'true' : 'false'}</b>, so the ${st.result ? 'true' : 'false'} path was taken.</p>`); }
+  note.innerHTML = lines.join('');
+  pgPrev = Object.fromEntries(g.nodes.map((n) => [n.id, (g.state[n.id] || {}).status]));
+  pgTick(); pgRestore(); if (started.length) pgFollow(started[started.length - 1]);
+}
+/* a step that starts running is scrolled into view (a tall workflow), unless you scrolled the picture yourself a moment ago */
+function pgFollow(id) {
+  const host = E.get('pgScroll'), el = pgEl.n[id]?.g; if (!el || Date.now() - pgUserAt < 8000 || host.scrollHeight <= host.clientHeight + 4) return;
+  const hr = host.getBoundingClientRect(), r = el.getBoundingClientRect(); if (r.top >= hr.top + 10 && r.bottom <= hr.bottom - 10) return;
+  host.scrollTo({ top: host.scrollTop + (r.top - hr.top) - hr.height / 2 + r.height / 2, behavior: 'smooth' });
+}
+for (const ev of ['wheel', 'touchmove', 'pointerdown', 'keydown']) E.get('pgScroll').addEventListener(ev, () => { pgUserAt = Date.now(); }, { passive: true });
+/* Fit: the whole picture in view (a tall workflow made smaller), or its own size */
+const pgFitOn = () => localStorage.getItem('sc-pgfit') === '1';
+function pgFitApply() { const on = pgFitOn(); E.get('pgScroll').classList.toggle('fit', on); E.get('pgFit').setAttribute('aria-pressed', String(on)); E.get('pgFit').textContent = on ? 'Actual size' : 'Fit to view'; }
+E.get('pgFit').onclick = () => { localStorage.setItem('sc-pgfit', pgFitOn() ? '0' : '1'); pgFitApply(); };
+/* live clocks (a running step, the run) tick every second without asking the server */
+function pgTick() { document.querySelectorAll('#pg-graph .pg-el').forEach((el) => { if (el.dataset.t) el.textContent = (el.dataset.p || '') + pgDur(pgNow() - Number(el.dataset.t)); }); }
+setInterval(() => { if (page === 'graph' && !document.hidden) pgTick(); }, 1000);
+/* hover: a card with the details, and the path through the hovered step lights up */
+function pgHide() { const t = E.get('pgTip'); if (t) t.hidden = true; const s = document.querySelector('.pg-svg'); if (s) { s.classList.remove('hov'); s.querySelectorAll('.hl').forEach((x) => x.classList.remove('hl')); } }
+function pgTipHtml(i) {
+  if (i.wire) { const ps = (i.parts || []).slice(0, 10); return `<div class="tp-h"><b>${esc(i.title)}</b></div><div class="tp-s">${i.count > 1 ? i.count + ' wires between these steps · ' : ''}${esc(i.sub)}</div>` + (i.count > 1 ? '<ul class="tp-l">' + ps.map((p) => `<li><span class="tp-dot ${p.s === 'taken' ? 'done' : ''}"></span>${esc(p.name)}</li>`).join('') + (i.parts.length > ps.length ? `<li class="more">+${i.parts.length - ps.length} more</li>` : '') + '</ul>' : ''); }
+  const when = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const rows = []; if (i.stale) rows.push(['Last ran', new Date(i.started).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })]); else if (i.started) rows.push(['Started', when(i.started)]); if (i.started && (i.ended || i.state === 'running')) rows.push([i.state === 'running' ? 'Running for' : 'Took', pgDur((i.ended || pgNow()) - i.started)]);
+  if (i.agents?.length) rows.push(['Agent', i.agents.join(' + ')]); if (i.model) rows.push(['Model', i.model]); if (i.cost) rows.push(['Cost', pgMoney(i.cost)]); if (i.runs > 1) rows.push(['Runs', '×' + i.runs]);
+  if (i.result !== undefined) rows.push(['Result', i.result ? 'true' : 'false']); if (i.kept) rows.push(['Note', 'Unchanged, so it was kept as it was']);
+  return `<div class="tp-h"><span class="tp-dot ${i.state}"></span><b>${esc(i.title)}</b></div><div class="tp-s">${esc(i.type || '')} · ${esc(i.status)}</div>${rows.length ? '<dl>' + rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('') + '</dl>' : ''}${i.state === 'failed' && i.detail ? `<div class="tp-err">${esc(i.detail)}</div>` : i.state === 'running' && i.detail ? `<div class="tp-s">${esc(i.detail)}</div>` : ''}`;
+}
+function pgLight(svg, nid, eid) {
+  const g = pgG; if (!g) return; const keepN = new Set(), keepE = new Set();
+  if (nid) {
+    const walk = (start, key, other) => { const seen = new Set([start]); const q = [start]; while (q.length) { const x = q.pop(); for (const e of g.edges) if (e[key] === x && !seen.has(e[other])) { seen.add(e[other]); q.push(e[other]); } } return seen; };
+    const U = walk(nid, 'to', 'from'), D = walk(nid, 'from', 'to'); for (const x of U) keepN.add(x); for (const x of D) keepN.add(x);
+    for (const e of g.edges) if ((U.has(e.from) && U.has(e.to)) || (D.has(e.from) && D.has(e.to))) keepE.add(e.id);
+  } else if (eid) { const e = g.edges.find((x) => x.id === eid); if (e) { keepE.add(e.id); keepN.add(e.from); keepN.add(e.to); } }
+  svg.classList.add('hov'); svg.querySelectorAll('[data-n]').forEach((x) => x.classList.toggle('hl', keepN.has(x.dataset.n))); svg.querySelectorAll('[data-e]').forEach((x) => x.classList.toggle('hl', keepE.has(x.dataset.e)));
+}
+E.get('pgHelp').onclick = () => { const l = E.get('pgLegend'); l.hidden = !l.hidden; E.get('pgHelp').setAttribute('aria-expanded', String(!l.hidden)); };
+(() => {
+  const host = E.get('pgScroll'), tip = E.get('pgTip'), card = E.get('pgCard'); let cur = '';
+  const place = (ev) => { const r = card.getBoundingClientRect(); const w = tip.offsetWidth, h = tip.offsetHeight; let x = ev.clientX - r.left + 16, y = ev.clientY - r.top + 18; if (x + w > r.width - 8) x = ev.clientX - r.left - w - 16; if (y + h > r.height - 6) y = ev.clientY - r.top - h - 14; tip.style.left = Math.max(6, x) + 'px'; tip.style.top = Math.max(6, y) + 'px'; };
+  host.addEventListener('mousemove', (ev) => {
+    const svg = host.querySelector('.pg-svg'); if (!svg) return; const nd = ev.target.closest?.('.pg-n'); const wr = !nd && (ev.target.closest?.('.pg-hit') || ev.target.closest?.('.pg-cnt'));
+    const key = nd ? 'n:' + nd.dataset.n : wr ? 'e:' + wr.dataset.we : '';
+    if (key !== cur) { cur = key; if (!key) { pgHov = null; pgHide(); return; } const info = pgInfo[key]; if (!info) return; pgHov = { key, nid: nd ? nd.dataset.n : null, eid: wr ? wr.dataset.we : null }; tip.innerHTML = pgTipHtml(info); tip.hidden = false; pgLight(svg, pgHov.nid, pgHov.eid); }
+    if (key) place(ev);
+  });
+  host.addEventListener('mouseleave', () => { cur = ''; pgHov = null; pgHide(); });
+})();
 
 /* ================= the Inputs page: every input in its own section ================= */
 const RATIOS = { source: ['Source', 'Same as the first video'], '16:9': ['16:9', 'Landscape (YouTube)'], '9:16': ['9:16', 'Vertical (Reels, Shorts)'], '1:1': ['1:1', 'Square'], '4:5': ['4:5', 'Portrait (feed)'], '4:3': ['4:3', 'Classic'], '21:9': ['21:9', 'Ultrawide'] };
@@ -572,7 +1170,7 @@ function controlFor(i) {
 function render() {
   const buttons = cfg.inputs.filter((i) => i.kind === 'button'), fields = cfg.inputs.filter((i) => i.kind !== 'button');
   const name = cfg.title || 'Web Interface';
-  document.title = name; for (const s of ['brand', 'brand2', 'title']) E.get(s).textContent = name;
+  pageName = name; tabDot(); renderFixes(); for (const s of ['brand', 'brand2', 'title']) E.get(s).textContent = name;
   E.get('desc').textContent = cfg.description || ''; E.get('desc').hidden = !cfg.description;
   const nav = E.get('navCount'); nav.textContent = cfg.inputs.length; nav.hidden = !cfg.inputs.length;
   E.get('inputsHint').textContent = fields.length ? 'Each input has its own section. Fill in what you need, then press the button at the bottom: it sends your inputs and starts it.' : buttons.length ? 'Press a button to start it.' : '';
@@ -680,6 +1278,17 @@ async function doPress(b, el) {
 const improveCall = (body) => call('api/improve', { method: 'POST', body: JSON.stringify(body) });
 const parseTime = (t) => { t = String(t || '').trim(); if (!t) return null; if (/^\d+(\.\d+)?$/.test(t)) return Number(t); const m = t.match(/^(?:(\d+):)?(\d{1,2}):(\d{1,2}(?:\.\d+)?)$/); return m ? (Number(m[1] || 0) * 3600 + Number(m[2]) * 60 + Number(m[3])) : null; };
 const showTime = (s) => { s = Math.max(0, s); const m = Math.floor(s / 60); return String(m).padStart(2, '0') + ':' + (Math.round((s - m * 60) * 10) / 10).toFixed(1).padStart(4, '0'); };
+const MODE_OF = { suggest: 'suggest', fix: 'fix', instantset: 'iaset', accum: 'accum' };
+const SVG = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+function actbarHtml(main) { // the four buttons of the Preview bar (main) and of each chapter: Suggest Changes · Auto Fix · [Instant Auto Fix ⚙] · Accumulative Instant Auto Fix
+  const id = (x) => (main ? ` id="${x}"` : '');
+  return `<button class="btn alt${main ? '' : ' ch-sg'}" type="button"${id('bSuggest')} data-act="suggest" aria-expanded="false">${SVG('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>')}<span>Suggest Changes</span></button>`
+    + `<button class="btn alt${main ? '' : ' ch-fx'}" type="button"${id('bFix')} data-act="fix" aria-expanded="false">${SVG('<path d="m14.7 6.3 3 3L7 20l-4 1 1-4z"/><path d="M15 5l1-2 1 2 2 1-2 1-1 2-1-2-2-1z"/>')}<span>Auto Fix</span></button>`
+    + `<div class="split"><button class="btn alt" type="button"${id('bInstant')} data-act="instant" title="Reviews the frame the video is on and fixes it, without asking anything">${SVG('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>')}<span>Instant Auto Fix</span></button>`
+    + `<button class="btn alt gear" type="button"${id('bInstantSet')} data-act="instantset" aria-expanded="false" aria-label="Instant Auto Fix settings" title="Instant Auto Fix settings">${SVG('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>')}</button></div>`
+    + `<button class="btn alt" type="button"${id('bAccum')} data-act="accum" aria-expanded="false" title="Adds the frame the video is on to a list; “Fix list” then reviews and fixes them one by one">${SVG('<path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/>')}<span>Accumulative Instant Auto Fix</span></button>`;
+}
+E.get('mainBar').innerHTML = actbarHtml(true);
 let impMode = null; const imp = { suggest: { text: '', timed: false, at: '', frame: true, send: 'node' }, fix: { at: '', note: '', dm: 'sonnet', de: '', fm: 'opus', fe: '' } };
 const opt = (list, cur, label) => list.map((o) => { const v = Array.isArray(o) ? o[0] : o, l = Array.isArray(o) ? o[1] : (label ? label(o) : o); return `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`; }).join('');
 const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
@@ -689,7 +1298,7 @@ function playheadTime(frame) { // the live preview (frame) or a rendered video
   const f = frame || document.querySelector('#video > .vid iframe'); if (f) { try { const t = f.contentWindow.__sfTime?.(); return typeof t === 'number' ? t : null; } catch { return null; } }
   const v = document.querySelector('#video video'); return v ? v.currentTime || 0 : null;
 }
-function grabTime(inputId) { const t = playheadTime(impNode ? document.querySelector(`.chap[data-node="${impNode}"] iframe`) : null); if (t == null) return msg(E.get('impMsgs'), 'err', 'The preview is not loaded yet.'); E.get(inputId).value = showTime(t); E.get(inputId).dispatchEvent(new Event('input')); }
+function grabTime(inputId) { const t = playheadTime(impNode ? document.querySelector(`.chap[data-node="${impNode}"] iframe`) : null); if (t == null) return msg(E.get('impMsgs'), 'err', 'The preview is not loaded yet.'); E.get(inputId).value = showTime(t); E.get(inputId).dataset.exact = t; E.get(inputId).dispatchEvent(new Event('input')); } // dataset.exact: the frame-exact time behind the rounded text
 /* "Follow the preview": the time field takes the playhead once the video is paused or scrubbed (the position holds still between two checks), never while it plays */
 const follow = { last: null, at: null };
 setInterval(() => {
@@ -709,8 +1318,7 @@ function bindFollow(at, swId) {
 function renderImprove() {
   const P = E.get('improvePanel'), bar = E.get('improveBar'); const I = cfg.improve;
   bar.hidden = !I || vtab !== 'preview'; // whole-video Suggest Changes / Auto Fix belong to the Preview only (the Render tab has none; the Live Nodes tab has them per node)
-  const inHome = !impNode; E.get('bSuggest').setAttribute('aria-expanded', inHome && impMode === 'suggest'); E.get('bFix').setAttribute('aria-expanded', inHome && impMode === 'fix');
-  document.querySelectorAll('.chap').forEach((c) => { const mine = c.dataset.node === impNode; c.querySelector('.ch-sg')?.setAttribute('aria-expanded', mine && impMode === 'suggest'); c.querySelector('.ch-fx')?.setAttribute('aria-expanded', mine && impMode === 'fix'); });
+  document.querySelectorAll('[data-act]').forEach((b) => { const m = MODE_OF[b.dataset.act]; if (!m) return; const sc = b.closest('.chap')?.dataset.node || null; b.setAttribute('aria-expanded', m === impMode && sc === (impNode || null)); });
   P.hidden = !impMode || !I || vtab === 'render' || (vtab === 'preview' && !!impNode) || (vtab === 'nodes' && !impNode); if (P.hidden) { P.dataset.key = ''; return; }
   // the status poll calls this every few seconds: a form that is already open must not be rebuilt (it would drop what is being typed and the focus)
   const key = `${impMode}|${impNode || ''}|${fxs.acc ? 1 : 0}`; if (P.dataset.key === key && P.firstChild) { applyBusy(); return; } P.dataset.key = key;
@@ -739,6 +1347,10 @@ function renderImprove() {
       await sendImprove({ mode: 'suggest', feedback: o.text.trim(), ...(t != null ? { seconds: t, includeFrame: o.frame } : {}) }, () => { o.text = ''; });
     };
     renderFxList(); loadFx();
+  } else if (impMode === 'iaset') {
+    renderIaSettings(P, I);
+  } else if (impMode === 'accum') {
+    renderAccum(P);
   } else {
     const o = imp.fix, ef = [['', 'Default effort'], ...I.efforts];
     P.innerHTML = `<h3>Auto Fix</h3><p>${impNode ? 'Pick a moment in this node. A reviewer looks at that frame and lists every visual problem, then this node’s own agent (Remotion, ThreeD or Manim) fixes them. Times count from the start of this node: “Use current time” does that for you.' : 'Pick a moment. A reviewer looks at that frame and lists every visual problem, then each node’s own agent (Remotion, ThreeD or Manim) fixes the same problems wherever they occur.'}</p>
@@ -780,17 +1392,19 @@ const fxStatus = { waiting: 'waiting', running: 'fixing…', done: 'done', faile
 function fxRow(it, i, n, locked) {
   if (fxs.edit === it.id) {
     const single = it.base === 'video';
-    return `<li class="fxl-edit" data-id="${esc(it.id)}"><label class="f">What should change?<textarea class="in" id="fxeText">${esc(it.text)}</textarea></label>
+    const auto = it.kind === 'autofix', I = cfg.improve || { models: [], efforts: [] }, ef = [['', 'Default effort'], ...I.efforts];
+    return `<li class="fxl-edit" data-id="${esc(it.id)}">${auto ? '' : `<label class="f">What should change?<textarea class="in" id="fxeText">${esc(it.text)}</textarea></label>`}
       <div class="row"><label class="f">${it.base === 'node' ? 'At / from' : 'At'}<input class="in t" id="fxeAt" placeholder="empty = general" value="${it.at == null ? '' : esc(showTime(it.at))}"></label>${nowBtn('fxeNow')}</div>
-      ${it.base === 'node' ? `<label class="f">Until <small>(optional)</small><input class="in t" id="fxeEnd" placeholder="empty = one frame" value="${it.end > it.at ? esc(showTime(it.end)) : ''}"></label>` : ''}
+      ${it.base === 'node' && !auto ? `<label class="f">Until <small>(optional)</small><input class="in t" id="fxeEnd" placeholder="empty = one frame" value="${it.end > it.at ? esc(showTime(it.end)) : ''}"></label>` : ''}
       ${single ? `<label class="f">Send to<select class="in" id="fxeSend"><option value="node"${it.send === 'all' ? '' : ' selected'}>Only the node showing that moment</option><option value="all"${it.send === 'all' ? ' selected' : ''}>Every node</option></select></label>` : ''}
-      ${sw('fxePic', !!it.includeFrame, 'Include a picture of that moment', 'The agents see what was on screen when you added this.')}
+      ${auto ? `<div class="grid2"><label class="f">Detect with<select class="in" id="fxeDm">${opt(I.models, it.detectModel || 'sonnet', cap)}</select></label><label class="f">Detect effort<select class="in" id="fxeDe">${opt(ef, it.detectEffort || '')}</select></label>
+        <label class="f">Fix with<select class="in" id="fxeFm">${opt(I.models, it.fixModel || 'opus', cap)}</select></label><label class="f">Fix effort<select class="in" id="fxeFe">${opt(ef, it.fixEffort || '')}</select></label></div>` : sw('fxePic', !!it.includeFrame, 'Include a picture of that moment', 'The agents see what was on screen when you added this.')}
       <div class="row"><button class="btn go" type="button" data-fx="save" data-id="${esc(it.id)}" style="width:auto;padding:0 22px">Save</button><button class="btn alt sm" type="button" data-fx="cancel">Cancel</button></div></li>`;
   }
   const th = it.frameState === 'ready' ? `<img src="${fxUrl(it)}" alt="" loading="lazy">` : it.frameState === 'pending' ? 'taking picture…' : it.frameState === 'failed' ? 'no picture' : 'no time';
   const run = it.status === 'running';
   return `<li class="${esc(it.status)}" data-id="${esc(it.id)}"><div class="fxl-th" title="${it.frameState === 'failed' ? esc('The picture could not be taken: ' + (it.frameError || '')) : 'The picture the agents will see'}">${th}</div>
-    <div class="fxl-m"><div class="fxl-meta"><span>${esc(fxWhen(it))}</span><span class="scope">${esc(fxScope(it))}</span><span class="st-${esc(it.status)}">${esc(fxStatus[it.status] || it.status)}</span></div><div class="fxl-t">${esc(it.text)}</div>${it.error ? `<div class="fxl-err">${esc(it.error)}</div>` : ''}</div>
+    <div class="fxl-m"><div class="fxl-meta"><span>${esc(fxWhen(it))}</span><span class="scope">${esc(fxScope(it))}</span><span class="st-${esc(it.status)}">${esc(fxStatus[it.status] || it.status)}</span></div><div class="fxl-t">${it.kind === 'autofix' ? `<span class="fxl-ia">Instant Auto Fix</span>${esc(cap(it.detectModel || 'sonnet'))} reviews the frame, ${esc(cap(it.fixModel || 'opus'))} fixes it` : esc(it.text)}</div>${it.error ? `<div class="fxl-err">${esc(it.error)}</div>` : ''}</div>
     <div class="fxl-a"><button type="button" data-fx="up" data-id="${esc(it.id)}" title="Move up"${locked || i === 0 ? ' disabled' : ''}>↑</button><button type="button" data-fx="down" data-id="${esc(it.id)}" title="Move down"${locked || i === n - 1 ? ' disabled' : ''}>↓</button>
       <button type="button" data-fx="edit" data-id="${esc(it.id)}" title="Edit"${run ? ' disabled' : ''}>✎</button><button type="button" class="del" data-fx="del" data-id="${esc(it.id)}" title="Remove from the list"${run ? ' disabled' : ''}>✕</button></div></li>`;
 }
@@ -798,14 +1412,14 @@ function renderFxList() {
   const host = E.get('fxList'); if (!host) return;
   if (fxs.edit && host.querySelector('.fxl-edit')) return; // one is being edited: never rebuild under the cursor
   const items = fxShown(); const run = fxs.list.running || fxs.list.items.some((i) => i.status === 'running'); const waiting = items.filter((i) => i.status === 'waiting' || i.status === 'failed').length;
-  if (!fxs.acc && !items.length) { host.innerHTML = ''; return; }
+  if (!fxs.acc && impMode !== 'accum' && !items.length) { host.innerHTML = ''; return; }
   const fin = items.some((i) => i.status === 'done');
   host.innerHTML = `<div class="fxl-h"><b>Fix list</b><span class="fxl-n" id="fxCount">${items.length}</span><small class="hint">${impNode ? 'Changes for this node' : 'Changes collected for the video'} · fixed one by one, in this order</small></div>`
     + (items.length ? `<ul class="fxl">${items.map((it, i) => fxRow(it, i, items.length, run)).join('')}</ul>
       <div class="fxl-f"><button class="btn go" type="button" id="fxFix" data-fx="fix"${!waiting || run || working ? ' disabled' : ''} title="${working && !run ? 'Wait for the running job to finish.' : ''}">${run ? 'Fixing…' : 'Fix list (' + waiting + ')'}</button>
         <button class="btn alt sm" type="button" data-fx="clearfin"${run || !fin ? ' disabled' : ''}>${fxs.armed === 'clearfin' ? 'Clear finished?' : 'Clear finished'}</button>
         <button class="btn alt sm" type="button" data-fx="clearall"${run ? ' disabled' : ''}>${fxs.armed === 'clearall' ? 'Really clear all?' : 'Clear all'}</button></div>`
-      : '<p class="hint">Nothing in the list yet. Describe a change above and press <b>Add to list</b>.</p>');
+      : `<p class="hint">Nothing in the list yet. ${impMode === 'accum' ? 'When the video shows a problem, press <b>Accumulative Instant Auto Fix</b> to add that frame.' : 'Describe a change above and press <b>Add to list</b>.'}</p>`);
 }
 async function loadFx() {
   try { const r = await call('api/fixlist'); if (r.body && r.body.ok) { fxs.list = r.body; renderFxList(); } }
@@ -832,9 +1446,11 @@ async function onFxClick(ev) {
   else if (act === 'now') { /* handled by the id below */ }
   else if (act === 'save') {
     const it = fxs.list.items.find((i) => i.id === id); if (!it) { fxs.edit = null; return renderFxList(); }
-    const text = E.get('fxeText').value.trim(); const atRaw = E.get('fxeAt').value.trim(); const at = atRaw ? parseTime(atRaw) : null; const endEl = E.get('fxeEnd'); const endRaw = endEl ? endEl.value.trim() : ''; const end = endRaw ? parseTime(endRaw) : null;
-    if (!text) return msg(host, 'err', 'Describe the change first.'); if ((atRaw && at == null) || (endRaw && (end == null || at == null || end <= at))) return msg(host, 'err', 'Enter valid times, e.g. 72.4 or 01:12.4 (the end must come after the start).');
-    const sendEl = E.get('fxeSend'); const body = { text, at, includeFrame: E.get('fxePic').checked, ...(it.base === 'node' ? { end } : { send: atRaw ? (sendEl ? sendEl.value : 'node') : 'all' }) };
+    const auto = it.kind === 'autofix';
+    const text = auto ? '' : E.get('fxeText').value.trim(); const atRaw = E.get('fxeAt').value.trim(); const keep = (raw, v, el) => { const x = el && el.dataset.exact != null && el.dataset.exact !== '' ? Number(el.dataset.exact) : null; return x != null && raw === showTime(x) ? x : v != null && raw === showTime(v) ? v : raw ? parseTime(raw) : null; }; const at = keep(atRaw, it.at, E.get('fxeAt')); const endEl = E.get('fxeEnd'); const endRaw = endEl ? endEl.value.trim() : ''; const end = keep(endRaw, it.end, endEl); // a time left as shown keeps its exact frame
+    if (!auto && !text) return msg(host, 'err', 'Describe the change first.'); if (auto && at == null) return msg(host, 'err', 'An Instant Auto Fix frame needs its time, e.g. 72.4 or 01:12.4.'); if ((atRaw && at == null) || (endRaw && (end == null || at == null || end <= at))) return msg(host, 'err', 'Enter valid times, e.g. 72.4 or 01:12.4 (the end must come after the start).');
+    const sendEl = E.get('fxeSend'); const body = auto ? { at, detectModel: E.get('fxeDm').value, detectEffort: E.get('fxeDe').value || null, fixModel: E.get('fxeFm').value, fixEffort: E.get('fxeFe').value || null, ...(it.base === 'node' ? {} : { send: sendEl ? sendEl.value : 'node' }) }
+      : { text, at, includeFrame: E.get('fxePic').checked, ...(it.base === 'node' ? { end } : { send: atRaw ? (sendEl ? sendEl.value : 'node') : 'all' }) };
     const r = await fxCall('api/fixlist/' + encodeURIComponent(id), 'PUT', body); if (r) { fxs.edit = null; host.replaceChildren(); await loadFx(); }
   } else if (act === 'del') { const r = await fxCall('api/fixlist/' + encodeURIComponent(id), 'DELETE'); if (r) await loadFx(); }
   else if (act === 'clearfin' || act === 'clearall') {
@@ -859,6 +1475,79 @@ function toggleImprove(m, node) {
   const w = E.get('impWrap'); const home = E.get('improveBar').parentNode; const slot = impNode ? document.querySelector(`.chap[data-node="${impNode}"] .ch-imp`) : null;
   (slot || home).appendChild(w); renderImprove(); if (impMode) E.get('improvePanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
+/* ---- Instant Auto Fix: no questions. The frame the video is on is reviewed by a detector model (Sonnet) and fixed by the node's scene agent (Opus).
+   "Accumulative Instant Auto Fix" only collects the frames (with their time) in the shared fix list; "Fix List" then reviews and fixes them one by one. ---- */
+const ia = (() => { const d = { dm: 'sonnet', de: '', fm: 'opus', fe: '', scope: 'node' }; try { return { ...d, ...JSON.parse(localStorage.getItem('sc-ia') || '{}') }; } catch (e) { return d; } })();
+const iaSave = () => { try { localStorage.setItem('sc-ia', JSON.stringify(ia)); } catch (e) { /* storage blocked */ } };
+function renderIaSettings(P, I) {
+  const ef = [['', 'Default effort'], ...I.efforts];
+  P.innerHTML = `<h3>Instant Auto Fix settings</h3><p>Instant Auto Fix takes the frame the video is on, a detector model reviews it, and the scene agent fixes what it finds. It never asks you anything. Choose the models it uses (kept in this browser).</p>
+    <div class="grid2"><label class="f">Detect with<select class="in" id="iaDm">${opt(I.models, ia.dm, cap)}</select></label><label class="f">Detect effort<select class="in" id="iaDe">${opt(ef, ia.de)}</select></label>
+      <label class="f">Fix with<select class="in" id="iaFm">${opt(I.models, ia.fm, cap)}</select></label><label class="f">Fix effort<select class="in" id="iaFe">${opt(ef, ia.fe)}</select></label></div>
+    ${impNode ? '' : `<label class="f">Fix in<select class="in" id="iaScope"><option value="node"${ia.scope === 'all' ? '' : ' selected'}>Only the node showing that frame (cheaper)</option><option value="all"${ia.scope === 'all' ? ' selected' : ''}>Every node</option></select></label>`}
+    <div class="row"><button class="btn alt sm" type="button" id="iaReset">Back to Sonnet detects, Opus fixes</button></div>`;
+  const bindIa = (id, k) => { const el = E.get(id); if (el) el.onchange = () => { ia[k] = el.value; iaSave(); }; };
+  bindIa('iaDm', 'dm'); bindIa('iaDe', 'de'); bindIa('iaFm', 'fm'); bindIa('iaFe', 'fe'); bindIa('iaScope', 'scope');
+  E.get('iaReset').onclick = () => { Object.assign(ia, { dm: 'sonnet', de: '', fm: 'opus', fe: '', scope: 'node' }); iaSave(); P.dataset.key = ''; renderImprove(); };
+}
+function renderAccum(P) {
+  P.innerHTML = `<h3>Accumulative Instant Auto Fix</h3><p>${impNode ? 'Play this node and add every frame that has a problem. Times count from the start of this node.' : 'Play the video and add every frame that has a problem.'} Each frame is saved with its time. When you have collected them all, press <b>Fix list</b>: every frame is reviewed (${esc(cap(ia.dm))}) and fixed (${esc(cap(ia.fm))}), one after the other. The models are in the ⚙ of Instant Auto Fix.</p>
+    <div class="row"><button class="btn alt sm" type="button" id="iaAddHere">Add the current frame</button></div><div class="fxl-wrap" id="fxList"></div>`;
+  E.get('iaAddHere').onclick = () => accumGo(impNode);
+  renderFxList(); loadFx();
+}
+function focusWrap(node) { // the message area and panel of the scope (the whole video or one chapter) the button belongs to
+  const sc = node || null; if ((impNode || null) !== sc) impMode = null;
+  impNode = sc; E.get('impMsgs').replaceChildren();
+  const slot = sc ? document.querySelector(`.chap[data-node="${sc}"] .ch-imp`) : null; (slot || E.get('improveBar').parentNode).appendChild(E.get('impWrap'));
+}
+const playheadOf = (node) => playheadTime(node ? document.querySelector(`.chap[data-node="${node}"] iframe`) : null);
+async function iaAdd(node, host, t0) { // adds the frame the video is on (or was on at the first click of the confirmation) to the list -> { item, t } | null
+  const t = t0 != null ? t0 : playheadOf(node);
+  if (t == null) { msg(host, 'err', 'The preview is not loaded yet: wait until the video shows, then try again.'); return null; }
+  const body = { kind: 'autofix', at: t, detectModel: ia.dm, fixModel: ia.fm, ...(ia.de ? { detectEffort: ia.de } : {}), ...(ia.fe ? { fixEffort: ia.fe } : {}), ...(node ? { base: 'node', node } : { base: 'video', send: ia.scope === 'all' ? 'all' : 'node' }) };
+  const r = await call('api/fixlist', { method: 'POST', body: JSON.stringify(body) });
+  if (r.body && r.body.ok) return { item: r.body.item, t };
+  msg(host, 'err', (r.body && r.body.error) || 'That did not work.'); return null;
+}
+async function instantGo(node, t0) {
+  focusWrap(node); renderImprove(); const host = E.get('impMsgs');
+  if (working || busy) return msg(host, 'err', 'Something is already running: wait for it to finish.');
+  busy = true; applyBusy(); let added = null;
+  try {
+    added = await iaAdd(node, host, t0);
+    if (added) {
+      const r = await call('api/fixlist/run', { method: 'POST', body: JSON.stringify({ ids: [added.item.id], how: 'instant', ...(node ? { node } : {}) }) }).catch((e) => { call('api/fixlist/' + encodeURIComponent(added.item.id), { method: 'DELETE' }).catch(() => {}); throw e; });
+      if (r.body && r.body.ok) { msg(host, 'ok', `Instant Auto Fix started on the frame at ${showTime(added.t)}: ${cap(ia.dm)} reviews it and ${cap(ia.fm)} fixes what it finds. The preview updates by itself when it is done.`); poll(); }
+      else { await call('api/fixlist/' + encodeURIComponent(added.item.id), { method: 'DELETE' }).catch(() => {}); msg(host, 'err', (r.body && r.body.error) || 'That did not work.'); }
+    }
+  } catch (e) { msg(host, 'err', e.message); if (e.fatal) gate('Unavailable', e.message); }
+  busy = false; applyBusy(); if (E.get('fxList')) loadFx();
+}
+async function accumGo(node, t0) {
+  focusWrap(node); const host = E.get('impMsgs'); busy = true; applyBusy();
+  try {
+    const a = await iaAdd(node, host, t0);
+    if (a) { const fps = fxs.list.fps; if (impMode !== 'accum') impMode = 'accum'; P_reset(); msg(host, 'ok', `Added the frame at ${showTime(a.t)}${fps ? ' (frame ' + Math.round(a.t * fps) + ')' : ''} to the list. Add more, then press “Fix list”.`); await loadFx(); }
+  } catch (e) { msg(host, 'err', e.message); if (e.fatal) gate('Unavailable', e.message); }
+  busy = false; applyBusy();
+}
+const P_reset = () => { E.get('improvePanel').dataset.key = ''; renderImprove(); const p = E.get('improvePanel'); if (!p.hidden) p.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
+/* Instant Auto Fix and Accumulative Instant Auto Fix start something: the first click only arms the button (it asks to click again, for a few seconds), the second confirms.
+   The frame is the one the video was on at the FIRST click. */
+let armedBtn = null, armedTimer = null;
+function disarm() { if (!armedBtn) return; const b = armedBtn; armedBtn = null; clearTimeout(armedTimer); b.classList.remove('armed'); delete b.dataset.t; const sp = b.querySelector('span'); if (sp && b.dataset.label) sp.textContent = b.dataset.label; }
+function arm(b, t) { disarm(); armedBtn = b; b.dataset.t = String(t); const sp = b.querySelector('span'); b.dataset.label = sp.textContent; sp.textContent = 'Click again to confirm'; b.classList.add('armed'); armedTimer = setTimeout(disarm, 4000); }
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('[data-act]');
+  if (armedBtn && b !== armedBtn) disarm(); // any other click cancels the question
+  if (!b) return; const node = b.closest('.chap')?.dataset.node || null; const a = b.dataset.act;
+  if (a === 'instantset') return toggleImprove('iaset', node);
+  if (a !== 'instant' && a !== 'accum') return;
+  if (armedBtn === b) { const t = Number(b.dataset.t); disarm(); return a === 'instant' ? instantGo(node, Number.isFinite(t) ? t : undefined) : accumGo(node, Number.isFinite(t) ? t : undefined); }
+  const t = playheadOf(node); if (t == null) { focusWrap(node); renderImprove(); return msg(E.get('impMsgs'), 'err', 'The preview is not loaded yet: wait until the video shows, then try again.'); }
+  arm(b, t);
+});
 E.get('bSuggest').onclick = () => toggleImprove('suggest'); E.get('bFix').onclick = () => toggleImprove('fix');
 
 /* ================= Home: activity + video ================= */
@@ -869,14 +1558,17 @@ function renderStatus(s) {
   const wasWorking = working; working = !!s.busy; E.get('navLive').hidden = !working;
   if (working) {
     setPill('busy', 'Working');
+    setDot('busy');
     const j0 = jobs[0] || {}; const p = typeof j0.progress === 'number' ? Math.max(3, Math.min(100, j0.progress <= 1 ? j0.progress * 100 : j0.progress)) : null;
     act.className = 'act-chip busy';
     act.innerHTML = `<span class="orb"></span><span class="at"><b>Working…</b><small title="${esc(jobs.map((j) => j.label).join(' · '))}">${esc(j0.label || 'In progress')}${jobs.length > 1 ? ` +${jobs.length - 1} more` : ''}</small></span><span class="abar"><b class="${p != null ? 'det' : ''}" ${p != null ? `style="width:${p}%"` : ''}></b></span>`;
   } else {
     setPill('idle', 'Ready');
+    const L = s.last; setDot(!L ? null : L.status === 'done' ? 'ok' : L.status === 'stopped' ? 'stopped' : 'fail');
     act.className = 'act-chip';
-    act.innerHTML = `<span class="orb"></span><span class="at"><b>${wasWorking ? 'Finished' : 'Idle'}</b><small>${wasWorking ? 'The last job is done' : 'Nothing is running'}</small></span>`;
+    act.innerHTML = `<span class="orb"></span><span class="at"><b>${L && L.status === 'failed' ? 'Did not finish' : wasWorking ? 'Finished' : 'Idle'}</b><small${L && L.error ? ` title="${esc(L.error)}"` : ''}>${L && L.status === 'failed' ? esc(L.error ? L.error.slice(0, 70) : 'The last job failed') : wasWorking ? 'The last job is done' : 'Nothing is running'}</small></span>`;
   }
+  if (s.fixes !== undefined && s.fixes !== fxh.stamp) { fxh.stamp = s.fixes; loadFixes(); } // a fix was saved (or removed): refresh "Fixes made"
   lastStatus = s; paintVideo(false);
 }
 // One player at a time: the Preview tab (the last draft render of the whole timeline) or the Render tab (the last full render).
@@ -907,7 +1599,7 @@ function renderChapters(box) {
   if (!list.length) { box.innerHTML = `<div class="empty">${ICON_FILM}<div>No video nodes yet.</div><div class="hint">Each video node of the project shows up here as its own chapter.</div></div>`; return; }
   const I = cfg.improve; if (!list.some((c) => c.id === liveSel)) liveSel = list[0].id;
   const num = (i) => String(i + 1).padStart(2, '0');
-  const secs = list.map((c, i) => `<section class="chap" data-node="${esc(c.id)}"${c.id === liveSel ? '' : ' hidden'}><h3 data-n="${num(i)}">${esc(c.title)}</h3><div class="vid live"><div class="ph">Loading…</div></div>${I ? `<div class="actbar"><button class="btn alt ch-sg" type="button" aria-expanded="false">Suggest Changes</button><button class="btn alt ch-fx" type="button" aria-expanded="false">Auto Fix</button></div><div class="ch-imp"></div>` : ''}</section>`).join('');
+  const secs = list.map((c, i) => `<section class="chap" data-node="${esc(c.id)}"${c.id === liveSel ? '' : ' hidden'}><h3 data-n="${num(i)}">${esc(c.title)}</h3><div class="vstick"><div class="vid live"><div class="ph">Loading…</div></div></div>${I ? `<div class="actbar">${actbarHtml(false)}</div><div class="ch-imp"></div>` : ''}</section>`).join('');
   const side = list.map((c, i) => `<button class="lc" type="button" data-node="${esc(c.id)}" aria-current="${c.id === liveSel}"><b>${num(i)}</b><span>${esc(c.title)}</span></button>`).join('');
   box.innerHTML = `<div class="live-wrap"><div class="live-main">${secs}</div><nav class="live-list" aria-label="Chapters"><h4>Chapters<i>${list.length}</i></h4>${side}</nav></div>`;
   const load = (sec) => { const v = sec.querySelector('.vid'); if (v.querySelector('iframe')) return; v.innerHTML = `<iframe title="${esc(sec.querySelector('h3').textContent)}" allow="fullscreen" allowfullscreen src="player/?reverse_proxy=${encodeURIComponent(token)}&node=${encodeURIComponent(sec.dataset.node)}"></iframe>`; };
@@ -943,6 +1635,64 @@ async function poll() {
   try { const r = await getStatus(); if (r.body) renderStatus(r.body); await refreshConfig(); await refreshOutputs(false).catch((e) => { if (e.fatal) throw e; }); if (E.get('fxList')) await loadFx(); }
   catch (e) { if (e.fatal) { setPill('off', 'Unavailable'); gate('Unavailable', e.message); return; } setPill('off', 'Offline'); }
   timer = setTimeout(poll, working ? 2000 : 10000);
+}
+
+/* ---- Fixes made: every fix that finished successfully, with its frame and exact moment; a click jumps the player there ---- */
+const fxh = { items: [], fps: null, stamp: null, armed: false };
+const FH_KIND = { suggest: 'Suggest Changes', autofix: 'Auto Fix', instant: 'Instant Auto Fix', accum: 'Accumulative Instant Auto Fix' };
+const fhUrl = (it) => 'api/fixes/' + encodeURIComponent(it.id) + '/frame?reverse_proxy=' + encodeURIComponent(token);
+async function loadFixes() {
+  try { const r = await call('api/fixes'); if (r.body && r.body.ok) { fxh.items = r.body.items || []; fxh.fps = r.body.fps || null; renderFixes(); } }
+  catch (e) { if (e.fatal) throw e; }
+}
+function renderFixes() {
+  const box = E.get('fixesBox'); box.hidden = !(cfg && cfg.improve);
+  E.get('fhCount').textContent = fxh.items.length;
+  const when = (it) => { if (it.at == null) return 'general'; const fps = it.fps || fxh.fps; return showTime(it.at) + (it.end > it.at ? '–' + showTime(it.end) : '') + (fps && !(it.end > it.at) ? ' · frame ' + Math.round(it.at * fps) : ''); };
+  E.get('fhList').innerHTML = fxh.items.length ? fxh.items.map((it) => {
+    const th = it.frame ? `<img src="${fhUrl(it)}" alt="" loading="lazy">` : 'no frame';
+    const body = it.kind === 'suggest' ? esc(it.text || '') : (it.detail ? `<small>Fixed:</small> ${esc(it.detail)}` : esc(it.text || 'The problems the reviewer found in this frame'));
+    const models = it.detect || it.fix ? ` · ${esc(cap(it.detect || 'sonnet'))} → ${esc(cap(it.fix || 'opus'))}` : '';
+    const go = it.at != null;
+    return `<li data-id="${esc(it.id)}"><button type="button" class="fh-go" data-fh="go" data-id="${esc(it.id)}"${go ? ' title="Jump the player to this moment"' : ' disabled title="This fix is not tied to a moment in the video"'}><div class="fh-th">${th}</div>
+      <div class="fh-m"><div class="fh-meta"><span class="fh-k">${esc(FH_KIND[it.kind] || it.kind)}</span><span class="fh-t">${go ? '▶ ' : ''}${esc(when(it))}</span>${it.base === 'node' && it.nodeTitle ? `<span>in ${esc(it.nodeTitle)}</span>` : it.nodeTitle ? `<span>${esc(it.nodeTitle)}</span>` : ''}<span>${esc(ago(it.doneAt))}${models}</span></div><div class="fh-x">${body}</div></div></button>
+      <button type="button" class="fh-del" data-fh="del" data-id="${esc(it.id)}" title="Remove from this list" aria-label="Remove from this list">✕</button></li>`;
+  }).join('') : '<li class="hint">Nothing yet: fixes that finish successfully appear here.</li>';
+  E.get('fhFoot').innerHTML = fxh.items.length ? `<small class="hint">Newest first</small><button class="btn alt sm" type="button" data-fh="clear">${fxh.armed ? 'Really clear the list?' : 'Clear the list'}</button>` : '';
+}
+async function gotoFix(it) {
+  const host = E.get('fhMsgs'); host.replaceChildren(); if (it.at == null) return;
+  const inNode = it.base === 'node';
+  if (inNode && !(cfg.chapters || []).some((c) => c.id === it.node)) return msg(host, 'err', 'That node does not exist any more.');
+  const box = E.get('video');
+  if (inNode) { liveSel = it.node; if (vtab === 'nodes' && box.dataset.kind === 'nodes') box.querySelector(`.lc[data-node="${it.node}"]`)?.click(); else { vtab = 'nodes'; paintVideo(true); } }
+  else if (vtab !== 'preview') { vtab = 'preview'; paintVideo(true); }
+  document.getElementById('paneVideo').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const t0 = Date.now();
+  while (Date.now() - t0 < 12000) { // the player may still be loading
+    const f = inNode ? document.querySelector(`.chap[data-node="${it.node}"] iframe`) : document.querySelector('#video > .vid iframe');
+    try { if (f && f.contentWindow.__sfSeek && f.contentWindow.__sfSeek(it.at)) return msg(host, 'ok', `The player is at ${showTime(it.at)}${inNode && it.nodeTitle ? ' in ' + it.nodeTitle : ''}.`); } catch (e) { /* not ready */ }
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  msg(host, 'err', 'The player could not jump there: its preview is not loaded (does that node have a scene yet?).');
+}
+E.get('fixesBox').addEventListener('click', async (ev) => {
+  const b = ev.target.closest && ev.target.closest('[data-fh]'); if (!b) return; const act = b.dataset.fh; const host = E.get('fhMsgs');
+  if (act === 'go') { const it = fxh.items.find((x) => x.id === b.dataset.id); if (it) gotoFix(it); }
+  else if (act === 'del') { try { const r = await call('api/fixes/' + encodeURIComponent(b.dataset.id), { method: 'DELETE' }); if (r.body && r.body.ok) await loadFixes(); else msg(host, 'err', (r.body && r.body.error) || 'That did not work.'); } catch (e) { msg(host, 'err', e.message); } }
+  else if (act === 'clear') {
+    if (!fxh.armed) { fxh.armed = true; renderFixes(); setTimeout(() => { if (fxh.armed) { fxh.armed = false; renderFixes(); } }, 3000); return; }
+    fxh.armed = false; try { const r = await call('api/fixes/clear', { method: 'POST', body: '{}' }); if (r.body && r.body.ok) await loadFixes(); } catch (e) { msg(host, 'err', e.message); }
+  }
+});
+
+/* ---- the left navigation can be minimized to its icons (and the status dot) ---- */
+{
+  const shell = E.get('shell'), tg = E.get('sideToggle');
+  const setSide = (mini, keep) => { shell.classList.toggle('mini', mini); tg.setAttribute('aria-expanded', String(!mini)); const lab = mini ? 'Expand the menu' : 'Minimize the menu'; tg.title = lab; tg.setAttribute('aria-label', lab); if (!keep) { try { localStorage.setItem('sc-side', mini ? '1' : '0'); } catch (e) { /* storage blocked */ } } };
+  let mini = false; try { mini = localStorage.getItem('sc-side') === '1'; } catch (e) { /* storage blocked */ }
+  setSide(mini, true); tg.onclick = () => setSide(!shell.classList.contains('mini'));
+  document.querySelectorAll('.nav-i').forEach((b) => { b.title = (b.querySelector('span') || {}).textContent || ''; }); // the name as a tooltip when only the icon shows
 }
 
 /* ================= boot ================= */

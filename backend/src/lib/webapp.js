@@ -10,6 +10,9 @@
 //   GET  /webapp/<project>/<node>/api/status          what the project is doing now + the latest video
 //   GET  /webapp/<project>/<node>/api/video           the latest rendered video (add ?download=1 to download)
 //   GET  /webapp/<project>/<node>/player/             the LIVE preview of the whole project (the editor's own player; nothing is rendered), with api/bundle + media/ behind it
+//   GET  /webapp/<project>/<node>/api/graph          the Progress Graph tab: the workflow and the state of its latest pass (read-only). ?since=<stamp> answers
+//                                                    { same: true } when nothing changed; ?have=<layoutKey> leaves out the picture the page already has;
+//                                                    ?wait=1 holds the answer until something changes (at most 25 s)
 //   POST /webapp/<project>/<node>/api/improve        Home page "Suggest Changes" / "Auto Fix" on the whole video (the Video section's whole-video change / frame fix), then optionally a render
 // Every request carries the node's token: "Authorization: Bearer <token>" or "?reverse_proxy=<token>" (the page's link has it; the old "?token=" still works).
 //
@@ -31,6 +34,9 @@ import { nodeTitle } from './graph.js';
 import { orderNodes } from './compose.js';
 import { agentFitsNode } from './engines.js';
 import * as fixlist from './fixlist.js';
+import * as fixhistory from './fixhistory.js';
+import { graphOf, graphWait } from './progressgraph.js';
+import zlib from 'node:zlib';
 import { latestVideo } from './placeholders.js';
 import { slug } from './fsx.js';
 import { mountPlayer } from './player.js';
@@ -173,11 +179,28 @@ export async function improve(pid, node, body) {
     spec = { kind: mode === 'framefix' ? 'framefix' : 'pipeline', node: target.id, label: `${mode === 'framefix' ? 'Auto Fix' : 'Suggest Changes'} · ${nodeTitle(target)}`, params: nodeParams }; exec = executors[spec.kind];
   }
   const { meta, done } = startRunFull(pid, spec, exec);
+  done.then((m) => { // a fix that finished successfully (and changed something) is kept in "Fixes made", with the frame and its moment
+    if (m.status !== 'done' || m.clean) return;
+    const ids = [meta.id, ...listRuns(pid).filter((r) => r.parent === meta.id).map((r) => r.id)];
+    fixhistory.record(pid, { kind: mode === 'framefix' ? 'autofix' : 'suggest', from: 'web', text: mode === 'suggest' ? feedback : params.note, detail: mode === 'framefix' ? fixhistory.titlesOf(pid, m.findings) : undefined,
+      at: secs, base: target ? 'node' : 'video', node: target?.id, nodeTitle: target ? nodeTitle(target) : undefined, frameFrom: secs !== null ? fixhistory.findFrame(pid, ids) : null,
+      detect: mode === 'framefix' ? params.detectModel : undefined, fix: mode === 'framefix' ? params.fixModel : undefined, runId: meta.id });
+  }).catch(() => {});
   note(pid, `${node.data?.title || 'Web Interface'}: ${mode === 'framefix' ? 'Auto Fix' : 'Suggest Changes'}`, 'Started from the web page.');
   return { status: 200, body: { ok: true, run: meta.id } };
 }
 
 // The fix list (Suggest Changes in its Accumulative mode) from the page: the same list the editor shows. method/sub: GET '' | POST '' (add) | POST reorder | POST clear | POST run | PUT <item> | DELETE <item>
+// "Fixes made" for the page: GET '' | DELETE <id> | POST clear. The frame of an entry is served by its own route (an <img> cannot send the token header).
+export function fixesApi(pid, node, method, sub) {
+  if (node.data?.improve === false) return { status: 403, body: { ok: false, error: 'Changing the video from this page is switched off.' } };
+  try {
+    if (method === 'GET' && !sub) return { status: 200, body: { ok: true, items: fixhistory.list(pid), fps: fixhistory.fpsOf(pid) } };
+    if (method === 'POST' && sub === 'clear') { fixhistory.clear(pid); return { status: 200, body: { ok: true, items: [] } }; }
+    if (method === 'DELETE' && sub) return fixhistory.remove(pid, sub) ? { status: 200, body: { ok: true } } : { status: 404, body: { ok: false, error: 'That fix does not exist (any more).' } };
+  } catch (e) { return { status: e.status || 500, body: { ok: false, error: String(e.message || e) } }; }
+  return { status: 404, body: { ok: false, error: 'No such request.' } };
+}
 export async function fixlistApi(pid, node, method, sub, body) {
   if (node.data?.improve === false) return { status: 403, body: { ok: false, error: 'Changing the video from this page is switched off.' } };
   const b = body && typeof body === 'object' ? body : {};
@@ -190,9 +213,10 @@ export async function fixlistApi(pid, node, method, sub, body) {
       if (listRuns(pid, { status: 'running' }).some((r) => r.kind !== 'webapp' && r.kind !== 'delay')) return { status: 409, body: { ok: false, error: 'Something is already running: wait for it to finish.' } };
       const only = b.node ? getProject(pid).nodes.find((n) => n.id === String(b.node) && (n.type === 'video' || n.type === 'scene')) : null;
       if (b.node && !only) return { status: 404, body: { ok: false, error: 'That video node does not exist (any more).' } };
-      if (!fixlist.todo(pid, { node: only?.id }).length) return { status: 422, body: { ok: false, error: 'There is nothing to fix: add a change to the list first.' } };
+      const ids = Array.isArray(b.ids) ? b.ids.map(String).slice(0, 200) : undefined; // only these items (Instant Auto Fix runs the one frame it just added)
+      if (!fixlist.todo(pid, { node: only?.id, ids }).length) return { status: 422, body: { ok: false, error: 'There is nothing to fix: add a change to the list first.' } };
       const { executors } = await import('./executors/index.js'); const { startRun } = await import('./runs.js'); // lazy: the executors import this file
-      const meta = startRun(pid, { kind: 'fixlist', node: only?.id, label: 'Fix List', params: { ...(only ? { node: only.id } : {}) } }, executors.fixlist);
+      const meta = startRun(pid, { kind: 'fixlist', node: only?.id, label: 'Fix List', params: { ...(only ? { node: only.id } : {}), ...(ids ? { ids } : {}), ...(b.how === 'instant' ? { how: 'instant' } : {}) } }, executors.fixlist);
       note(pid, `${node.data?.title || 'Web Interface'}: Fix List`, 'Started from the web page.');
       return { status: 200, body: { ok: true, run: meta.id } };
     }
@@ -203,13 +227,19 @@ export async function fixlistApi(pid, node, method, sub, body) {
 }
 
 // What the project is doing and the latest video: the page polls this while something runs.
+// Quick helper runs (logic nodes, checks, the page's own runs): they say nothing about whether the video got made
+const MINOR_RUNS = new Set(['webapp', 'delay', 'compare', 'arithmetic', 'randomnumber', 'setvalue', 'strtransform', 'fishhealth', 'strsplit']);
 export function statusOf(pid) {
-  const running = listRuns(pid, { status: 'running' }).filter((r) => r.kind !== 'webapp' && r.kind !== 'delay').map((r) => ({ id: r.id, kind: r.kind, label: r.label || r.kind, progress: typeof r.progress === 'number' ? r.progress : undefined }));
+  const all = listRuns(pid);
+  const running = all.filter((r) => r.status === 'running' && r.kind !== 'webapp' && r.kind !== 'delay').map((r) => ({ id: r.id, kind: r.kind, label: r.label || r.kind, progress: typeof r.progress === 'number' ? r.progress : undefined }));
   const pick = (v) => (v ? { name: v.name, size: v.size, mime: v.mime, at: v.at, runId: v.runId } : null);
   let rev = 0; try { rev = getProject(pid).rev || 0; } catch { /* unreadable project */ }
   // stamp changes whenever the project or a finished run could have changed what the live preview shows (the player re-reads the bundle then)
-  const ended = listRuns(pid).reduce((m, r) => Math.max(m, r.status === 'running' ? 0 : r.endedAt || 0), 0);
-  return { busy: running.length > 0, running, video: pick(latestVideo(pid)), stamp: `${rev}:${ended}` };
+  const ended = all.reduce((m, r) => Math.max(m, r.status === 'running' ? 0 : r.endedAt || 0), 0);
+  // how the last real job (not a step of another one) ended: the page shows it as a green / red dot in the browser tab
+  const l = all.filter((r) => r.status !== 'running' && r.endedAt && !r.parent && !MINOR_RUNS.has(r.kind)).sort((a, b) => b.endedAt - a.endedAt)[0];
+  const last = l ? { status: l.status === 'done' ? 'done' : l.status === 'cancelled' ? 'stopped' : 'failed', label: l.label || l.kind, at: l.endedAt, ...(l.error ? { error: String(l.error).slice(0, 200) } : {}) } : null;
+  return { busy: running.length > 0, running, video: pick(latestVideo(pid)), stamp: `${rev}:${ended}`, last, fixes: fixhistory.stamp(pid) };
 }
 
 // ---- the page and its API on the webhook listener. auth = the listener's token check; receive = webhookin.js receive()
@@ -275,6 +305,24 @@ export function mountWebapp(app, { auth, receive, json }) {
     app.post(`${base}/api/fixlist/run`, auth, gate, json, fx('POST', 'run'));
     app.put(`${base}/api/fixlist/:item`, auth, gate, json, fx('PUT', (q) => String(q.params.item)));
     app.delete(`${base}/api/fixlist/:item`, auth, gate, fx('DELETE', (q) => String(q.params.item)));
+    app.get(`${base}/api/graph`, auth, gate, wrap(async (q, res) => { // the Progress Graph tab: read-only
+      res.set('Cache-Control', 'no-store'); const since = String(q.query.since || ''), have = String(q.query.have || '');
+      const ac = new AbortController(); res.on('close', () => ac.abort()); // the page went away while it waited
+      const g = q.query.wait === '1' && since ? await graphWait(q.params.project, q.params.node, since, ac.signal) : graphOf(q.params.project, q.params.node);
+      if (res.writableEnded || res.destroyed) return;
+      const out = since && g.stamp === since ? { ok: true, same: true, stamp: g.stamp } : have && have === g.layoutKey ? { ...g, nodes: undefined, edges: undefined, geo: undefined, slim: true } : g;
+      const json = JSON.stringify({ ...out, now: Date.now() });
+      if (json.length > 8192 && /\bgzip\b/.test(q.headers['accept-encoding'] || '')) { res.set({ 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' }); res.type('application/json').send(zlib.gzipSync(json)); } else res.type('application/json').send(json);
+    }));
+    const fh = (method, sub) => wrap(async (q, res) => { const r = fixesApi(q.params.project, q.webapp.node, method, typeof sub === 'function' ? sub(q) : sub); res.set('Cache-Control', 'no-store'); res.status(r.status).json(r.body); });
+    app.get(`${base}/api/fixes`, auth, gate, fh('GET', ''));
+    app.post(`${base}/api/fixes/clear`, auth, gate, fh('POST', 'clear'));
+    app.delete(`${base}/api/fixes/:item`, auth, gate, fh('DELETE', (q) => String(q.params.item)));
+    app.get(`${base}/api/fixes/:item/frame`, auth, gate, (q, res) => { // the frame saved with a fix
+      if (q.webapp.node.data?.improve === false) return res.sendStatus(403);
+      let f = null; try { f = fixhistory.frameFile(q.params.project, String(q.params.item)); } catch { /* unknown */ }
+      if (!f) return res.sendStatus(404); res.sendFile(f, { dotfiles: 'allow', headers: { 'Cache-Control': 'no-cache' } });
+    });
     app.get(`${base}/api/fixlist/:item/frame`, auth, gate, (q, res) => { // the picture taken when the item was added
       if (q.webapp.node.data?.improve === false) return res.sendStatus(403);
       let f = null; try { f = fixlist.frameFile(q.params.project, String(q.params.item)); } catch { /* unknown */ }

@@ -83,11 +83,9 @@ const describeNode = (project, n, { transcript = true, timeline = true, agent, l
   if (isTransition(n)) lines.push(`Style: ${d.style || 'fade'}${d.direction ? ` (${d.direction})` : ''}, ${d.durationSec ?? 1}s`);
   if (timeline && d.in != null && d.out != null) lines.push(`Timeline: ${fmt(d.in)} → ${fmt(d.out)} of ${d.videoFile || 'video'}`);
   const t = transcript ? transcriptFor(project, d) : null; // some agents (Narrator) must not see what the source audio already says
-  const CAP = 24000; // a whole-file transcript can be huge: keep the start and say so
-  if (t?.exact && t.segments.length) {
-    let used = 0; const kept = []; for (const s of t.segments) { const l = `[${fmt(s.start)} → ${fmt(s.end)}] ${s.text}`; if (used + l.length > CAP) break; used += l.length + 1; kept.push(l); }
-    lines.push(`Transcript (timed cues${d.in == null || d.out == null ? ', whole file' : ''}):\n${kept.join('\n')}${kept.length < t.segments.length ? `\n[… transcript cut here to save tokens: ${t.segments.length - kept.length} more cues, up to ${fmt(t.segments[t.segments.length - 1].end)}]` : ''}`);
-  } else if (t?.text) lines.push(`Transcript (approximate timing${d.in == null || d.out == null ? ', whole file' : ''}): "${t.text.slice(0, CAP)}${t.text.length > CAP ? ' […cut to save tokens]' : ''}"`);
+  // The whole transcript goes to the agents, however long it is (a long lesson needs every cue to stay in sync with the audio).
+  if (t?.exact && t.segments.length) lines.push(`Transcript (timed cues${d.in == null || d.out == null ? ', whole file' : ''}):\n${t.segments.map((s) => `[${fmt(s.start)} → ${fmt(s.end)}] ${s.text}`).join('\n')}`);
+  else if (t?.text) lines.push(`Transcript (approximate timing${d.in == null || d.out == null ? ', whole file' : ''}): "${t.text}"`);
   const prompt = effective(project, n, agent, lean).prompt; if (prompt) lines.push(`Intent: ${prompt}`); // this node's own prompt only (Start-node prompts are sent once, separately)
   return lines.join('\n');
 };

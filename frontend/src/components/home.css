@@ -265,10 +265,6 @@
 
 /* ---- the backdrop: static layers, one of them follows the pointer ---- */
 .hm-bg { position:fixed; inset:48px 0 0 0; z-index:0; pointer-events:none; overflow:hidden; background:radial-gradient(1200px 700px at 50% -10%, #17132e, transparent 70%); }
-.hm-aura i { position:absolute; border-radius:50%; }
-.hm-aura i:nth-child(1) { width:900px; height:900px; left:-260px; top:-380px; background:radial-gradient(closest-side,#6a4cff4d,transparent); }
-.hm-aura i:nth-child(2) { width:820px; height:820px; right:-240px; top:8%; background:radial-gradient(closest-side,#22d3ee26,transparent); }
-.hm-aura i:nth-child(3) { width:760px; height:760px; left:34%; bottom:-420px; background:radial-gradient(closest-side,#d946ef26,transparent); }
 .hm-gridlines { position:absolute; inset:0; background-image:linear-gradient(#ffffff09 1px,transparent 1px),linear-gradient(90deg,#ffffff09 1px,transparent 1px); background-size:64px 64px; -webkit-mask-image:radial-gradient(ellipse 75% 60% at 50% 0%,#000 12%,transparent 78%); mask-image:radial-gradient(ellipse 75% 60% at 50% 0%,#000 12%,transparent 78%); }
 .hm-grain { position:absolute; inset:0; opacity:.05; background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .9 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
 
@@ -415,3 +411,173 @@
   .hm-glint { display:none; }
   .hm-feat { transform:none !important; }
 }
+
+/* =====================================================================================================================
+   Home, glow layer (style only, same look as the web interface page). Still no light on the page background that follows the
+   pointer and no blur. What loops forever is either small (a dot, a button glow) or moved by transform / opacity only; the light
+   that runs around an edge runs only on the card under the pointer or in focus.
+   ===================================================================================================================== */
+.hm { --edge:linear-gradient(135deg,#8b6cffcc,#22d3ee66 45%,#d946ef55 75%,#8b6cff99); }
+.hm::-webkit-scrollbar-thumb { background:linear-gradient(180deg,#7c5cff99,#22d3ee66); border-radius:8px; border:2px solid transparent; background-clip:padding-box; }
+.hm::-webkit-scrollbar-thumb:hover { background:linear-gradient(180deg,#8b6cff,#22d3eeaa); background-clip:padding-box; }
+.hm ::selection { background:#7c5cff66; color:#fff; }
+
+/* ---- backdrop: a fine grid of dots breathes (the moving lights are further down) ---- */
+.hm-bg::after { content:''; position:absolute; inset:0; background-image:radial-gradient(#a99cff38 1px,transparent 1.4px); background-size:26px 26px; -webkit-mask-image:radial-gradient(ellipse 70% 55% at 50% 0%,#000 10%,transparent 75%); mask-image:radial-gradient(ellipse 70% 55% at 50% 0%,#000 10%,transparent 75%); opacity:.35; animation:hm-breathe 7s ease-in-out infinite; }
+@keyframes hm-breathe { 50% { opacity:.8; } }
+
+/* ---- hero: a slow light passes through the greeting, the eyebrow glows, the live dot breathes ---- */
+/* the title: two colours only (violet → cyan, carried across both words), no white, no hover effect */
+.hm-hero h1 { width:fit-content; cursor:default; }
+.hm-w > span, .hm-w:nth-child(2) > span { background:linear-gradient(100deg,var(--g1) 0%,var(--g2) 100%) !important; -webkit-background-clip:text !important; background-clip:text !important; -webkit-text-fill-color:transparent; }
+.hm-w:nth-child(1) > span { --g1:#8b6cff; --g2:#56a0f6; }
+.hm-w:nth-child(2) > span { --g1:#56a0f6; --g2:#22d3ee; }
+.hm-eyebrow { position:relative; box-shadow:0 0 0 1px #7c5cff1a, 0 0 22px #7c5cff26, inset 0 1px 0 #ffffff12; }
+.hm-dot { position:relative; }
+.hm-dot::after { content:''; position:absolute; inset:-4px; border-radius:50%; background:#34d39955; animation:hm-orb 2.4s ease-out infinite; }
+@keyframes hm-orb { 0% { transform:scale(.4); opacity:.9; } 100% { transform:scale(2.2); opacity:0; } }
+
+/* ---- buttons: the main ones breathe a soft glow, a sheen crosses every button on hover, a flash when pressed ---- */
+.hm-btn, .hm-web-go, .hm-jump, .hm-feat-web { position:relative; isolation:isolate; overflow:hidden; }
+.hm-btn.primary::before, .hm-web-go:not(:disabled)::before { content:''; position:absolute; inset:0; z-index:-1; border-radius:inherit; pointer-events:none; background:radial-gradient(120% 140% at 50% 120%,#a5f3fc66,transparent 60%); opacity:0; animation:hm-btn-breathe 3.6s ease-in-out infinite; }
+@keyframes hm-btn-breathe { 50% { opacity:1; } }
+.hm-btn::after, .hm-web-go::after, .hm-jump::after, .hm-feat-web::after { content:''; position:absolute; top:0; bottom:0; left:0; width:60%; z-index:1; pointer-events:none; background:linear-gradient(100deg,transparent,#ffffff40 50%,transparent); transform:translate3d(-180%,0,0) skewX(-18deg); }
+.hm-btn:hover:not(:disabled)::after, .hm-web-go:hover:not(:disabled)::after, .hm-jump:hover::after, .hm-feat-web:hover:not(:disabled)::after { transform:translate3d(260%,0,0) skewX(-18deg); transition:transform .8s var(--ease); }
+.hm-btn:active:not(:disabled), .hm-web-go:active:not(:disabled) { filter:brightness(1.25); transition-duration:.05s; }
+.hm-btn:not(.primary):hover:not(:disabled) { border-color:#7c5cffaa; box-shadow:0 0 0 1px #7c5cff33, 0 10px 30px #6a4cff33, inset 0 1px 0 #ffffff14; }
+.hm-btn.primary { box-shadow:0 8px 26px #6a4cff66, 0 0 0 1px #a594ff55, inset 0 1px 0 #ffffff40; }
+.hm-ic:hover:not(:disabled), .hm-ic.on { box-shadow:0 0 18px #7c5cff66; }
+.hm-ic.star.on { box-shadow:0 0 16px #fbbf2455; }
+
+/* ---- search: a soft edge at rest, the spinning edge on focus stays ---- */
+.hm-search, .hm-jump { box-shadow:0 10px 36px #0006, 0 0 0 1px #7c5cff14, inset 0 1px 0 #ffffff12; }
+.hm-search:focus-within { box-shadow:0 10px 36px #0006, 0 0 0 4px #7c5cff22, 0 0 40px #7c5cff40; }
+.hm-search > svg { transition:filter .3s, color .3s; } .hm-search:focus-within > svg { color:#c4b5fd; filter:drop-shadow(0 0 6px #8b6cff); }
+
+/* ---- surfaces: a gradient ring on every card, a light that runs around the edge of the one you point at ---- */
+.hm-card::after, .hm-web::after, .hm-feat::after, .hm-mini::after, .hm-stat::after, .hm-actp::after, .hm-empty::after { content:''; position:absolute; inset:0; z-index:6; border-radius:inherit; padding:1px; pointer-events:none;
+  background:linear-gradient(135deg,hsl(var(--h,262) 90% 72% / .55),#22d3ee26 45%,transparent 60%,hsl(var(--h,262) 90% 66% / .35));
+  -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite:xor; mask-composite:exclude; opacity:.55; transition:opacity .35s; }
+.hm-empty { position:relative; }
+.hm-card:is(:hover,:focus-visible,:focus-within)::after, .hm-web:is(:hover,:focus-visible,:focus-within)::after, .hm-feat:is(:hover,:focus-visible)::after, .hm-mini:is(:hover,:focus-visible)::after, .hm-stat:hover::after, .hm-actp:hover::after {
+  padding:1.5px; opacity:1; background:conic-gradient(from var(--ang), hsl(var(--h,262) 95% 72%), #22d3ee, #d946ef 45%, transparent 60%, hsl(var(--h,262) 95% 72%)); animation:hm-spin 3.4s linear infinite; }
+.hm-card, .hm-web, .hm-mini, .hm-stat, .hm-actp { box-shadow:0 8px 24px #0006, inset 0 1px 0 #ffffff0d; }
+.hm-card:hover, .hm-card:focus-visible, .hm-web:hover, .hm-web:focus-visible { box-shadow:0 26px 60px #000b, 0 0 0 1px hsl(var(--h) 85% 62% / .3), 0 0 56px hsl(var(--h) 85% 58% / .28), inset 0 1px 0 #ffffff14; }
+.hm-mini:hover, .hm-mini:focus-visible { box-shadow:0 12px 30px #0008, 0 0 34px hsl(var(--h) 85% 58% / .24); }
+.hm-stat:hover, .hm-actp:hover { border-color:#3a4468; box-shadow:0 14px 34px #0008, 0 0 30px #7c5cff22; }
+.hm-card.run::after, .hm-web.run::after, .hm-feat.run::after, .hm-mini.run::after { background:linear-gradient(135deg,#34d399aa,#22d3ee33 45%,transparent 60%,#34d39966); opacity:.9; }
+.hm-card.run, .hm-web.run { box-shadow:0 8px 24px #0006, 0 0 40px #22c55e26; }
+
+/* covers and titles */
+.hm-card:hover .hm-title, .hm-card:focus-visible .hm-title, .hm-mini:hover .hm-mini-t b { color:#fff; text-shadow:0 0 18px hsl(var(--h) 90% 70% / .55); }
+.hm-title, .hm-mini-t b { transition:color .25s, text-shadow .3s; }
+.hm-cover::after { content:''; position:absolute; inset:0; z-index:1; pointer-events:none; background:linear-gradient(100deg,transparent 30%,#ffffff1f 50%,transparent 70%); transform:translate3d(-100%,0,0); }
+.hm-card:hover .hm-cover::after { transform:translate3d(100%,0,0); transition:transform 1.1s var(--ease); }
+.hm-open { box-shadow:0 6px 18px #6a4cff77, 0 0 22px #8b6cff66; }
+.hm-chip.cont { box-shadow:0 4px 14px #6a4cff66, 0 0 16px #8b6cff55; }
+.hm-chip.live { box-shadow:0 0 14px #22c55e44; }
+.hm-prog i { box-shadow:0 0 10px #22c55eaa; }
+
+/* the big card: glowing HUD corners, a breathing glow behind it */
+.hm-feat { box-shadow:0 20px 64px #000a, 0 0 60px hsl(var(--h) 85% 58% / .14); }
+.hm-hud { filter:drop-shadow(0 0 4px hsl(var(--h) 90% 70% / .9)); animation:hm-hud 3.2s ease-in-out infinite; }
+.hm-feat:hover .hm-hud { animation:none; }
+@keyframes hm-hud { 50% { opacity:1; } }
+.hm-feat-meta > span { box-shadow:inset 0 1px 0 #ffffff10; }
+
+/* web interface cards: the window glows in the project's colour, buttons in it shine */
+.hm-win { box-shadow:0 10px 30px #0007, 0 0 0 1px hsl(var(--h) 70% 60% / .08); transition:transform .35s cubic-bezier(.22,1,.36,1), box-shadow .35s; }
+.hm-web:hover .hm-win, .hm-web:focus-visible .hm-win { box-shadow:0 14px 36px #0009, 0 0 32px hsl(var(--h) 85% 58% / .22); }
+.hm-web-state.on i { animation:hm-dot-breathe 2.4s ease-in-out infinite; }
+@keyframes hm-dot-breathe { 50% { opacity:.45; } }
+
+/* ---- section heads: glowing icons and counters, the underline sweeps in ---- */
+.hm-sec h2 svg, .hm-side h2 svg { filter:drop-shadow(0 0 6px #22d3ee99); }
+.hm-count { color:#d9ceff; background:linear-gradient(135deg,#7c5cff33,#22d3ee1a); border-color:#8b78ff55; box-shadow:0 0 12px #7c5cff33; }
+.hm-sec > .hm-tools::after { opacity:.9; transform-origin:0 50%; }
+.hm-sec.rv[data-in] > .hm-tools::after { animation:hm-line 1.2s .2s var(--ease) backwards; }
+@keyframes hm-line { from { transform:scaleX(0); } }
+
+/* ---- filters and the grid / list switch: the sliding highlight glows ---- */
+.hm-slide[data-ind]::before { box-shadow:0 0 22px #7c5cff55, inset 0 1px 0 #ffffff22; animation:hm-ind 3.2s ease-in-out infinite; }
+@keyframes hm-ind { 50% { border-color:#22d3eeaa; } }
+.hm-filters button:hover:not(.on), .hm-ic.txt:hover { box-shadow:0 0 18px #7c5cff33; border-color:#7c5cff88; }
+.hm-sort select:hover, .hm-sort select:focus { border-color:#7c5cff88; box-shadow:0 0 16px #7c5cff33; outline:none; }
+
+/* ---- overview: icons glow and lift, numbers carry a light, the bars glow ---- */
+.hm-stat .ico { transition:transform .4s var(--spring), box-shadow .3s; box-shadow:inset 0 1px 0 #ffffff33, 0 6px 18px #0006; }
+.hm-stat:hover .ico { transform:translateY(-2px) scale(1.06); box-shadow:inset 0 1px 0 #ffffff44, 0 0 22px #8b6cff88; }
+.hm-stat b { background:linear-gradient(100deg,#fff 30%,#cfc4ff 70%,#9ad8ff); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent; }
+.hm-stat b em { -webkit-text-fill-color:#7c859b; }
+.hm-bars i { box-shadow:0 0 10px #8b6cff44; } .hm-bars i.now { box-shadow:0 0 14px #22d3ee88; }
+
+/* ---- empty state and the jump palette ---- */
+.hm-empty { box-shadow:0 0 60px #7c5cff1a inset; }
+.hm-pal { position:relative; }
+.hm-pal::after { content:''; position:absolute; inset:0; border-radius:inherit; padding:1.5px; pointer-events:none; background:conic-gradient(from var(--ang), #8b6cff, #22d3ee, #d946ef 45%, transparent 60%, #8b6cff); -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite:xor; mask-composite:exclude; animation:hm-spin 4s linear infinite; }
+.hm-pal-it.on { box-shadow:0 0 22px #7c5cff33, inset 0 1px 0 #ffffff12; }
+.hm-pal-it.on .hm-pal-ic { box-shadow:inset 0 1px 0 #ffffff33, 0 0 16px #8b6cff88; }
+.hm-pop { box-shadow:0 20px 52px #000c, 0 0 0 1px #7c5cff22, 0 0 40px #6a4cff22; }
+
+/* the header Home button glows while you are on Home */
+.home-btn.on { box-shadow:0 0 0 1px #7c5cff44, 0 0 22px #7c5cff55; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hm-bg::after { animation:none !important; }
+  .hm-w > span { animation:none !important; transform:none; translate:none !important; }
+  .hm-card::after, .hm-web::after, .hm-feat::after, .hm-mini::after, .hm-stat::after, .hm-actp::after, .hm-pal::after { animation:none !important; }
+}
+
+/* ---- no entrance animation for the projects: sections and cards are simply there when Home opens (it read as slow) ---- */
+.hm:not([data-motion="off"]) .rv:not([data-in]) { opacity:1; transform:none; }
+.hm .rv[data-in] { animation:none; }
+.hm-sec.rv[data-in] > .hm-tools::after { animation:none; }
+
+/* ---- project pictures: a still frame of the newest preview video, or a plain coloured cover with a film mark (no node drawing) ---- */
+.hm-thumb { position:absolute; inset:0; display:block; overflow:hidden; }
+.hm-thumb img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; animation:hm-fade2 .5s ease backwards; transition:transform .8s var(--ease); }
+.hm-card:hover .hm-thumb img, .hm-card:focus-visible .hm-thumb img, .hm-feat:hover .hm-thumb img { transform:scale(1.05); }
+.hm-feat .hm-thumb img { transform:translate3d(var(--gx,0px),0,0) scale(1.03); transition:transform .7s var(--ease); }
+.hm-feat:hover .hm-thumb img { transform:translate3d(var(--gx,0px),0,0) scale(1.07); }
+.hm-feat[data-hot] .hm-thumb img { transition:transform .16s ease-out; }
+.hm-ph { position:absolute; left:50%; top:50%; display:grid; place-items:center; width:58px; height:58px; margin:-29px 0 0 -29px; border-radius:18px; color:#fff;
+  background:linear-gradient(135deg,hsl(var(--h,262) 80% 62% / .55),hsl(calc(var(--h,262) + 40) 80% 50% / .3)); border:1px solid #ffffff2e; box-shadow:inset 0 1px 0 #ffffff40, 0 10px 30px #0006, 0 0 34px hsl(var(--h,262) 90% 60% / .35); transition:transform .45s var(--spring); }
+.hm-ph svg { filter:drop-shadow(0 0 6px #ffffff88); }
+.hm-card:hover .hm-ph { transform:translateY(-3px) scale(1.08); }
+.hm-feat .hm-ph { left:auto; right:16%; width:96px; height:96px; margin:-48px 0 0; border-radius:28px; }
+.hm-mini-th .hm-ph { width:30px; height:30px; margin:-15px 0 0 -15px; border-radius:10px; }
+.hm-mini-th .hm-ph svg { width:14px; height:14px; }
+.hm-feat .hm-thumb.has + .hm-feat-fade, .hm-feat-cover:has(.hm-thumb.has) .hm-feat-fade { background:linear-gradient(90deg,#090c13f2 0%,#090c13cc 32%,#090c1355 64%,#090c1310 100%), linear-gradient(0deg,#090c13d9,transparent 50%); }
+@media (max-width:1060px) { .hm-feat .hm-ph { right:8%; opacity:.6; } }
+
+/* =====================================================================================================================
+   Home without the top bar: the brand is the big title, the greeting follows it, the bell sits with the hero buttons.
+   ===================================================================================================================== */
+.hm-bg { inset:0; }
+.hm-wrap { padding-top:36px; }
+.hm-brandrow { display:flex; align-items:center; gap:clamp(12px,1.6vw,20px); margin:16px 0 4px; }
+.hm-brandrow h1 { margin:0; }
+.hm-logo { position:relative; flex:none; display:grid; place-items:center; width:clamp(48px,5.2vw,66px); height:clamp(48px,5.2vw,66px); padding:0; border:0; border-radius:18px; background:transparent; cursor:pointer; animation:hm-fade .8s .1s var(--ease) backwards; }
+.hm-logo img { width:100%; height:100%; border-radius:inherit; display:block; box-shadow:0 8px 30px #5636e888, 0 0 0 1px #ffffff1f; transition:transform .45s var(--spring), box-shadow .3s; }
+.hm-logo::after { content:''; position:absolute; inset:-6px; border-radius:22px; pointer-events:none; background:radial-gradient(closest-side,#8b6cff66,transparent); opacity:.5; animation:hm-btn-breathe 4s ease-in-out infinite; z-index:-1; }
+.hm-logo:hover img, .hm-logo:focus-visible img { transform:rotate(-6deg) scale(1.08); box-shadow:0 12px 40px #7c5cffbb, 0 0 0 1px #ffffff33; }
+.hm-logo:focus-visible { outline:2px solid #a78bfa; outline-offset:4px; }
+.hm-greet { margin:2px 0 8px; font-size:clamp(19px,2.1vw,26px); font-weight:650; letter-spacing:-.02em; color:#c9c2ef; opacity:0; animation:hm-fade .8s .45s var(--ease) forwards; }
+.hm-greet i { font-style:normal; color:#22d3ee; }
+.hm-bell { display:inline-flex; }
+.hm-bell > button { display:grid; place-items:center; width:44px; height:44px; padding:0; border-radius:13px; border:1px solid #2f3856; background:#1b2133; color:#c4c9d8; cursor:pointer; transition:background .2s, border-color .2s, box-shadow .25s, color .2s; }
+.hm-bell > button:hover, .hm-bell > button.on { border-color:#7c5cffaa; color:#fff; box-shadow:0 0 0 1px #7c5cff33, 0 0 20px #7c5cff55; background:#232b44; }
+.hm-bell > button svg { width:17px; height:17px; }
+@media (max-width:640px) { .hm-hero-act .hm-bell { display:none; } .hm-wrap { padding-top:22px; } }
+
+.hm-bg { background:radial-gradient(1200px 700px at 50% -10%, #17132e, transparent 70%), radial-gradient(900px 600px at 100% 100%, #0b1d2a, transparent 70%), #0d0f14; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hm-greet { opacity:1; animation:none !important; }
+}
+
+/* the group tabs sit right under the search bar */
+.hm-filters.hm-filters-top { margin:0 0 28px; }
+
+/* ---- the backdrop: the silk canvas (see Silk in Home.jsx), stretched over the whole page; the browser's smoothing does the softening ---- */
+.hm-silk { position:absolute; inset:0; width:100%; height:100%; display:block; image-rendering:auto; }

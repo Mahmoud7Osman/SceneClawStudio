@@ -1,6 +1,9 @@
 # syntax=docker/dockerfile:1
 # SceneClaw Studio: one container with the backend (:9899), the production-built frontend (:9898),
-# Remotion (+ headless Chrome), ffmpeg, the Claude Code CLI, transcription (Cohere Transcribe 2 Nano, GPU or CPU), Manim and Blender (GLB Maker).
+# Remotion (+ headless Chrome), ffmpeg, the Claude Code CLI, Manim and transcription (Cohere Transcribe 2 Nano, on the CPU).
+# Two optional parts are OFF by default (turn them on with --build-arg):
+#   CUDA for transcription on an NVIDIA GPU (PyTorch's CUDA build, ~4 GB more): --build-arg WITH_CUDA=1
+#   Blender (GLB Maker, ~0.6 GB):                                                --build-arg WITH_BLENDER=1
 # Voicebox is NOT in this image: set VOICEBOX_URL in .env to point at your Voicebox server.
 # Fish Audio (cloud text to speech / voice cloning) needs nothing in the image except the `fish-audio` npm package (installed with the backend below) and
 # internet access to api.fish.audio. The API key comes from FISH_API_KEY in .env, or is pasted in a Fish Audio node and saved in /data/fish.json
@@ -42,7 +45,11 @@
 #
 # First run, if you did not put ANTHROPIC_API_KEY / CLAUDE_CODE_OAUTH_TOKEN in .env:  docker exec -it sceneclaw claude login
 
-FROM node:24-trixie-slim
+# Pinned base: Node 24.22.3 on Debian trixie (the Node version SceneClaw is developed and tested on), by digest. A floating tag such as
+# node:24-trixie-slim moves whenever the Node image is republished, and every layer below (PyTorch included) would then be rebuilt
+# and re-pulled by everyone using the Docker Hub image. Bump this line on purpose (new version + digest) to take Node / Debian security fixes.
+#   digest of a tag:  docker buildx imagetools inspect node:<version>-trixie-slim
+FROM node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4
 
 ARG MANIM_VERSION=0.22.1
 # Transcription stack, pinned to the versions tested locally (resolve on Debian trixie's Python 3.13).
@@ -52,12 +59,13 @@ ARG HF_HUB_VERSION=2.4.0
 ARG NUMPY_VERSION=2.5.1
 # Build-time switch for LibreOffice (Presentation Parser -> Video Nodes slide pictures, ~0.5 GB). Set to 0 to skip it.
 ARG WITH_PPTX=1
-# Build-time switch for the transcription tools (Cohere Transcribe 2 Nano on PyTorch: ~5 GB with the CUDA libraries). Set to 0 to skip it.
-ARG WITH_TRANSCRIPTION=1
+# Build-time switch for CUDA (transcription on an NVIDIA GPU). OFF by default: transcription is always installed and runs on the CPU with PyTorch's
+# CPU build (~1 GB). Set to 1 for PyTorch's standard build with the CUDA libraries (~5 GB): then --gpus makes transcription use the GPU.
+ARG WITH_CUDA=0
 # Build-time switch for Manim (Manim nodes: Python animations; ~0.3 GB). Set to 0 to skip it. Text/shapes only: no LaTeX, so MathTex needs a TeX Live added by you.
 ARG WITH_MANIM=1
-# Build-time switch for Blender (GLB Maker, runs headless as `blender -b`; ~0.6 GB). Set to 0 to skip it.
-ARG WITH_BLENDER=1
+# Build-time switch for Blender (GLB Maker, runs headless as `blender -b`; ~0.6 GB). OFF by default: set to 1 to include it.
+ARG WITH_BLENDER=0
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -70,7 +78,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 #  poppler-utils          pdftoppm: PDF pages -> PNG (Presentation Parser -> Video Nodes slide pictures)
 #  libreoffice-impress    PowerPoint -> PDF (WITH_PPTX=1, about 0.5 GB; without it, upload a PDF export next to the .pptx)
 #  blender                GLB Maker (WITH_BLENDER=1): the agent's script runs as `blender -b`, no GPU or display needed
-#  python3 + cairo/pango  Manim (WITH_MANIM=1) and the transcription tool; the compilers are only installed to build pycairo, then removed
+#  python3 + cairo/pango  the transcription tool and Manim (WITH_MANIM=1); the compilers are only installed to build pycairo, then removed
 #  tini/curl/git/tar/...  init, healthcheck, claude CLI needs git, skill packs are downloaded as tarballs
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl git tar gzip tini procps \
@@ -81,7 +89,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libvulkan1 vulkan-tools \
       fonts-liberation fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji \
  && if [ "$WITH_PPTX" = "1" ]; then apt-get install -y --no-install-recommends libreoffice-impress; fi \
- && if [ "$WITH_TRANSCRIPTION" = "1" ] || [ "$WITH_MANIM" = "1" ]; then apt-get install -y --no-install-recommends python3 python3-venv python3-pip; fi \
+ && apt-get install -y --no-install-recommends python3 python3-venv python3-pip \
  && if [ "$WITH_BLENDER" = "1" ]; then apt-get install -y --no-install-recommends blender; fi \
  && rm -rf /var/lib/apt/lists/*
 
@@ -98,13 +106,17 @@ RUN npm install -g @anthropic-ai/claude-code@latest && npm cache clean --force
 
 # ---- Transcription (core/transcribe.sh and core/tools/transcribe-words.sh use TRANSCRIBE_PYTHON) ---------------------------
 # Cohere Transcribe 2 Nano (CohereLabs/cohere-transcribe-2.0-nano, 450M, Apache-2.0) through Hugging Face Transformers. Word timestamps are the
-# model's own (torchaudio's forced_align reads its timing heads: no separate alignment model). The standard PyTorch wheels carry CUDA 13: with
-# --gpus and a host driver >= 580 the model runs on the GPU, otherwise on the CPU (slower; the scripts fall back by themselves). The weights (~1 GB) download on first use into HF_HOME (on /data, so once).
-RUN if [ "$WITH_TRANSCRIPTION" = "1" ]; then \
-      python3 -m venv /opt/transcribe \
-   && /opt/transcribe/bin/pip install --no-cache-dir torch==${TORCH_VERSION} torchaudio==${TORCH_VERSION} \
-        transformers==${TRANSFORMERS_VERSION} huggingface_hub==${HF_HUB_VERSION} numpy==${NUMPY_VERSION} ; \
-    fi
+# model's own (torchaudio's forced_align reads its timing heads: no separate alignment model). By default PyTorch's CPU build is installed (from
+# download.pytorch.org/whl/cpu, no CUDA libraries). WITH_CUDA=1 installs the standard wheels, which carry CUDA 13: with --gpus and a host driver
+# >= 580 the model then runs on the GPU, otherwise still on the CPU (the scripts fall back by themselves). The weights (~1 GB) download on first use
+# into HF_HOME (on /data, so once).
+RUN python3 -m venv /opt/transcribe \
+ && if [ "$WITH_CUDA" = "1" ]; then \
+      /opt/transcribe/bin/pip install --no-cache-dir torch==${TORCH_VERSION} torchaudio==${TORCH_VERSION} ; \
+    else \
+      /opt/transcribe/bin/pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==${TORCH_VERSION} torchaudio==${TORCH_VERSION} ; \
+    fi \
+ && /opt/transcribe/bin/pip install --no-cache-dir transformers==${TRANSFORMERS_VERSION} huggingface_hub==${HF_HUB_VERSION} numpy==${NUMPY_VERSION}
 
 # ---- Manim (Manim nodes). A private venv; the backend finds it through MANIM_BIN. pycairo and manimpango have no Python 3.13 wheels,
 # so they are built here against the cairo/pango -dev packages; the compilers are removed again afterwards. ----

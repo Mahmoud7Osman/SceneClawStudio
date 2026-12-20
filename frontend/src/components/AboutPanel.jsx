@@ -28,7 +28,5 @@ export default function AboutPanel() {
         </div>
       </div>
     </section>
-
-    <div className="about-built"><span>Built with</span>{['React', 'Remotion', 'Node.js', 'Claude Code'].map((t) => <b key={t}>{t}</b>)}</div>
   </div>);
 }

@@ -6,27 +6,87 @@ import Modal, { useEscLayer } from './Modal.jsx';
 import ProjectMenu from './ProjectMenu.jsx';
 import SharePackageDialog from './SharePackage.jsx';
 import { api, importPackage } from '../lib/api.js';
-import { toast } from '../lib/notify.jsx';
+import { toast, NotifyToggle } from '../lib/notify.jsx';
 import { videoLink } from '../lib/links.js';
 import { usePointerFx, useReveal, useCountUp, useFlip, useIndicator, useStuck, reducedMotion } from '../lib/homeFx.js';
-import { useHomeDetails, requestDetails, forgetDetails, colorOf, hueOf, ago, when, bytesText, getPins, setPins, getRecent, getOpened, getView, setView, openWeb, copyWeb, DAYS } from '../lib/homeData.js';
+import { useHomeDetails, requestDetails, forgetDetails, hueOf, ago, when, bytesText, getPins, setPins, getRecent, getOpened, getView, setView, openWeb, copyWeb, DAYS } from '../lib/homeData.js';
 
 const UNGROUPED = '__ungrouped';
 const SORTS = [['activity', 'Last activity'], ['edited', 'Last edited'], ['name', 'Name A → Z'], ['videos', 'Most videos']];
 
-// ---------- a project drawn as its own node graph (used when it has no preview video yet) ----------
-function Sketch({ g }) {
-  if (!g?.nodes?.length) return null;
-  const H = 70; let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  g.nodes.forEach((n) => { x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x + n.w); y1 = Math.max(y1, n.y + H); });
-  const W = 320, Ht = 180, pad = 24; const s = Math.min((W - 2 * pad) / (x1 - x0 || 1), (Ht - 2 * pad) / (y1 - y0 || 1), 0.4);
-  const ox = (W - (x1 - x0) * s) / 2, oy = (Ht - (y1 - y0) * s) / 2;
-  const pos = g.nodes.map((n) => ({ x: (n.x - x0) * s + ox, y: (n.y - y0) * s + oy, w: n.w * s, h: H * s, c: colorOf(n.g) }));
-  return (<svg className="hm-sketch" viewBox={`0 0 ${W} ${Ht}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-    {g.edges.map(([a, b], k) => { const A = pos[a], B = pos[b]; const x1e = A.x + A.w, y1e = A.y + A.h / 2, x2e = B.x, y2e = B.y + B.h / 2; const dx = Math.max(10, Math.abs(x2e - x1e) * 0.45);
-      return <path key={k} d={`M${x1e},${y1e} C${x1e + dx},${y1e} ${x2e - dx},${y2e} ${x2e},${y2e}`} className="hm-sk-edge" />; })}
-    {pos.map((p, k) => <rect key={k} x={p.x} y={p.y} width={p.w} height={p.h} rx={Math.max(1.6, 7 * s)} fill={p.c} fillOpacity=".82" stroke="#fff" strokeOpacity=".28" strokeWidth=".6" />)}
-  </svg>);
+// ---------- a project's picture: one still frame of its newest preview video (no node drawing) ----------
+// Frames are taken one video at a time, only for covers near the screen, drawn small into a JPEG and kept: in memory for this session and in
+// localStorage per project, so the next visit shows it at once. A project with no preview video gets a plain coloured cover with a film mark.
+const FRAMES = new Map(); const waiting = new Map(); let busy = Promise.resolve();
+const frameKey = (c) => (c ? `${c.url}?v=${Math.round(c.v)}` : '');
+const stored = (pid, key) => { try { const j = JSON.parse(localStorage.getItem(`hm.thumb.${pid}`) || 'null'); return j?.k === key ? j.d : null; } catch { return null; } };
+const store = (pid, key, d) => { try { localStorage.setItem(`hm.thumb.${pid}`, JSON.stringify({ k: key, d })); } catch { /* full: it stays in memory */ } };
+function grab(src) {
+  return new Promise((done) => {
+    const v = document.createElement('video'); let over = false;
+    const end = (d) => { if (over) return; over = true; clearTimeout(t); v.removeAttribute('src'); try { v.load(); } catch { /* gone */ } done(d); };
+    const t = setTimeout(() => end(null), 15000);
+    v.muted = true; v.playsInline = true; v.preload = 'auto';
+    v.onloadedmetadata = () => { try { v.currentTime = v.duration > 1 ? Math.min(v.duration * 0.3, 12) : 0; } catch { end(null); } };
+    v.onseeked = () => { try { const w = Math.min(480, v.videoWidth || 480); const h = Math.round(w * ((v.videoHeight || 270) / (v.videoWidth || 480))); const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(v, 0, 0, w, h); end(c.toDataURL('image/jpeg', 0.8)); } catch { end(null); } };
+    v.onerror = () => end(null); v.src = src;
+  });
+}
+function frameOf(pid, cover) {
+  const key = frameKey(cover); if (!key) return Promise.resolve(null);
+  if (FRAMES.has(key)) return Promise.resolve(FRAMES.get(key));
+  const kept = stored(pid, key); if (kept) { FRAMES.set(key, kept); return Promise.resolve(kept); }
+  if (!waiting.has(key)) waiting.set(key, (busy = busy.then(() => grab(key)).then((d) => { FRAMES.set(key, d); waiting.delete(key); if (d) store(pid, key, d); return d; })));
+  return waiting.get(key);
+}
+function useFrame(ref, pid, cover) {
+  const key = frameKey(cover); const [img, setImg] = useState(() => (key ? FRAMES.get(key) || stored(pid, key) : null));
+  useEffect(() => {
+    if (!key) { setImg(null); return undefined; } const known = FRAMES.get(key) || stored(pid, key); if (known) { setImg(known); return undefined; }
+    let live = true; const el = ref.current; if (!el || typeof IntersectionObserver === 'undefined') { frameOf(pid, cover).then((d) => live && setImg(d)); return () => { live = false; }; }
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); frameOf(pid, cover).then((d) => live && setImg(d)); } }, { rootMargin: '400px' });
+    io.observe(el); return () => { live = false; io.disconnect(); };
+  }, [key, pid]); // eslint-disable-line react-hooks/exhaustive-deps
+  return img;
+}
+function Thumb({ pid, d, big }) {
+  const ref = useRef(); const img = useFrame(ref, pid, d?.cover);
+  return (<span ref={ref} className={`hm-thumb ${img ? 'has' : ''}`} aria-hidden="true">
+    {img ? <img src={img} alt="" draggable={false} /> : d ? <span className="hm-ph"><Icon name="film" size={big ? 30 : 20} /></span> : <span className="hm-skel hm-cover-skel" />}
+  </span>);
+}
+
+// ---------- the page background: smooth folds of light that flow and keep changing colour (violet → blue → cyan → magenta) ----------
+// Drawn into a tiny canvas (96 x 54) and stretched by the browser, which makes it smooth: a few thousand pixels a frame, about 30 frames a second,
+// paused while the tab is hidden. It never follows the pointer. With reduced motion it draws one still frame.
+const SILK = [[262, 80, 62], [228, 85, 60], [190, 90, 55], [292, 80, 60]];
+const rgbOf = (h, s, l) => { s /= 100; l /= 100; const k = (n) => (n + h / 30) % 12; const a = s * Math.min(l, 1 - l); const f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))); return [f(0) * 255, f(8) * 255, f(4) * 255]; };
+function silkColour(t, v) {
+  const p = ((((v + t * 0.18) % 1) + 1) % 1) * SILK.length; const i = Math.floor(p), f = p - i; const a = SILK[i], b = SILK[(i + 1) % SILK.length];
+  let d = b[0] - a[0]; if (Math.abs(d) > 180) d -= Math.sign(d) * 360; return rgbOf(a[0] + d * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f);
+}
+function Silk() {
+  const ref = useRef();
+  useEffect(() => {
+    const c = ref.current; const x = c?.getContext('2d'); if (!x) return undefined;
+    const W = 96, H = 54; const img = x.createImageData(W, H); let raf = 0, last = 0; const t0 = performance.now();
+    const draw = (t) => {
+      let o = 0;
+      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+        const u = i / W, v = j / H;
+        const w = Math.sin(u * 5.2 + t * 0.55 + Math.sin(v * 3.1 - t * 0.4) * 1.6) + Math.sin(v * 6.3 - t * 0.35 + Math.cos(u * 4.2 + t * 0.3) * 1.4) * 0.8;
+        const band = Math.max(0, Math.sin(w * 1.7 + t * 0.25)) ** 3; // folds of light with dark valleys between them
+        const [r, g, b] = silkColour(t, (w + 2) / 6); const k = band * (Math.max(0, 1 - v * 1.15) * 0.55 + 0.07);
+        img.data[o++] = 11 + r * k; img.data[o++] = 13 + g * k; img.data[o++] = 18 + b * k; img.data[o++] = 255;
+      }
+      x.putImageData(img, 0, 0);
+    };
+    if (reducedMotion()) { draw(4); return undefined; }
+    const frame = (now) => { raf = requestAnimationFrame(frame); if (document.hidden || now - last < 33) return; last = now; draw((now - t0) / 1000); };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  return <canvas ref={ref} className="hm-silk" width={96} height={54} aria-hidden="true" />;
 }
 
 // ---------- a small portal menu (cards scroll and clip, so menus live on <body>) ----------
@@ -46,8 +106,8 @@ function Pop({ icon, label, title, className = '', children, align = 'right' }) 
   </>);
 }
 
-// the light that follows the pointer inside an element: a soft glint, and a bright spot that shows only on the 1px rim (both are moved with transform)
-const Fx = () => <><i className="hm-glint" aria-hidden="true" /><i className="hm-rim" aria-hidden="true"><span /></i></>;
+// the light that follows the pointer: a bright spot that shows only on the 1px rim (moved with transform)
+const Fx = () => <i className="hm-rim" aria-hidden="true"><span /></i>; // only the bright spot on the 1px rim: no light circle inside the card
 const webTitle = (w, p) => w.appName || p.name;
 async function downloadLatest(p) {
   const url = videoLink(p.id, 'latest');
@@ -62,7 +122,7 @@ function Cover({ p, d, hue, hov }) { // the preview video only exists while the 
   useEffect(() => { if (!hov) setReady(false); }, [hov]);
   return (<div className="hm-cover" style={{ '--h': hue }}>
     <div className="hm-cover-bg" />
-    {d ? <Sketch g={d.sketch} /> : <div className="hm-skel hm-cover-skel" />}
+    <Thumb pid={p.id} d={d} />
     {hov && d?.cover && <video className={`hm-vid ${ready ? 'on' : ''}`} src={`${d.cover.url}?v=${Math.round(d.cover.v)}`} muted loop playsInline autoPlay preload="metadata" tabIndex={-1}
       onLoadedMetadata={(e) => { try { const v = e.currentTarget; if (v.duration > 1) v.currentTime = Math.min(v.duration * 0.3, 12); } catch { /* not seekable yet */ } }} onPlaying={() => setReady(true)} />}
     <div className="hm-cover-fade" />
@@ -161,7 +221,7 @@ function Featured({ p, d, why, at, group, pinned, onOpen, onPin }) {
     onClick={(e) => { if (e.currentTarget.contains(e.target)) onOpen(p.id); }} onKeyDown={clickKey(() => onOpen(p.id))}
     onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)} onFocus={() => setHov(true)} onBlur={() => setHov(false)}>
     <Fx /><i className="hm-hud tl" aria-hidden="true" /><i className="hm-hud tr" aria-hidden="true" /><i className="hm-hud bl" aria-hidden="true" /><i className="hm-hud br" aria-hidden="true" />
-    <div className="hm-feat-cover"><div className="hm-cover-bg" />{d ? <Sketch g={d.sketch} /> : <div className="hm-skel hm-cover-skel" />}
+    <div className="hm-feat-cover"><div className="hm-cover-bg" /><Thumb pid={p.id} d={d} big />
       {hov && d?.cover && <video className={`hm-vid ${ready ? 'on' : ''}`} src={`${d.cover.url}?v=${Math.round(d.cover.v)}`} muted loop playsInline autoPlay preload="metadata" tabIndex={-1}
         onLoadedMetadata={(e) => { try { const v = e.currentTarget; if (v.duration > 1) v.currentTime = Math.min(v.duration * 0.3, 12); } catch { /* not seekable yet */ } }} onPlaying={() => setReady(true)} />}
       <div className="hm-feat-fade" /></div>
@@ -190,7 +250,7 @@ function Featured({ p, d, why, at, group, pinned, onOpen, onPin }) {
 function Mini({ p, d, at, i = 0, onOpen }) {
   const n = d?.webs?.length || 0;
   return (<button type="button" className={`hm-mini rv ${d?.running ? 'run' : ''}`} data-fx="glow" style={{ '--h': hueOf(p.name), '--i': i }} onClick={() => onOpen(p.id)} title={`Open ${p.name}`}>
-    <Fx /><span className="hm-mini-th"><span className="hm-cover-bg" />{d ? <Sketch g={d.sketch} /> : <span className="hm-skel hm-cover-skel" />}</span>
+    <Fx /><span className="hm-mini-th"><span className="hm-cover-bg" /><Thumb pid={p.id} d={d} /></span>
     <span className="hm-mini-t"><b>{p.name}</b><small>{ago(at) ? `Touched ${ago(at)}` : 'Not touched yet'}{d?.running > 0 ? ' · running' : ''}</small></span>
     {n > 0 && <span className="hm-mini-w" title={`${n} web ${n === 1 ? 'interface' : 'interfaces'}`}><Icon name="globe" size={12} />{n}</span>}
     <Icon name="chevron" size={14} />
@@ -275,7 +335,7 @@ function Activity({ days }) {
 
 
 // ---------- the page ----------
-export default function Home({ projects, gdata, onOpen, onChanged, onDeleted, onCreated }) {
+export default function Home({ projects, gdata, onAbout, onOpen, onChanged, onDeleted, onCreated }) {
   const details = useHomeDetails(); const searchRef = useRef(); const pick = useRef();
   const [view, setViewState] = useState(getView); const [q, setQ] = useState(''); const [pins, setPinsState] = useState(getPins); const [dlg, setDlg] = useState(null); const [pct, setPct] = useState(null);
   const [tick, setTick] = useState(0); // re-renders the "x minutes ago" labels
@@ -358,19 +418,24 @@ export default function Home({ projects, gdata, onOpen, onChanged, onDeleted, on
   ];
 
   const hour = new Date().getHours(); const dateText = new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
-  const loading = projects === null; const greet = greeting(hour).split(' ');
+  const loading = projects === null;
   const total = (f) => list.reduce((a, p) => a + (f(details.get(p.id)) || 0), 0);
   return (<div className={`hm ${leaving ? 'leaving' : ''}`} data-testid="home" ref={rootRef}>
-    <div className="hm-bg" aria-hidden="true"><div className="hm-aura"><i /><i /><i /></div><div className="hm-gridlines" /><div className="hm-grain" /></div>
+    <div className="hm-bg" aria-hidden="true"><Silk /><div className="hm-gridlines" /><div className="hm-grain" /></div>
     <input ref={pick} type="file" accept=".zip,application/zip" hidden onChange={(e) => doImport(e.target.files?.[0])} />
     <div className="hm-wrap">
       <section className="hm-hero">
         <div className="hm-hero-copy">
-          <div className="hm-eyebrow"><i className="hm-dot" /><span>SceneClaw</span><b>Home</b><em>{dateText}</em></div>
-          <h1 aria-label={`${greeting(hour)}.`}>{greet.map((w, k) => <span className="hm-w" key={k} aria-hidden="true"><span style={{ '--k': k }}>{w}</span></span>)}<span className="hm-w period" aria-hidden="true"><span style={{ '--k': greet.length }}>.</span></span></h1>
+          <div className="hm-eyebrow"><i className="hm-dot" /><b>Home</b><em>{dateText}</em></div>
+          <div className="hm-brandrow">
+            <button type="button" className="hm-logo" onClick={onAbout} title="What is SceneClaw Studio? Click for a short animated tour" aria-label="About SceneClaw Studio"><img src="/logo.svg" alt="" width="64" height="64" /></button>
+            <h1 aria-label="SceneClaw Studio">{['SceneClaw', 'Studio'].map((w, k) => <span className="hm-w" key={k} aria-hidden="true"><span style={{ '--k': k }}>{w}</span></span>)}</h1>
+          </div>
+          <div className="hm-greet">{greeting(hour)}<i>.</i></div>
           <p>{loading ? 'Loading your projects…' : list.length ? <>{plural(list.length, 'project')}{groups.length ? ` in ${plural(groups.length, 'group')}` : ''}{runningNow > 0 ? <> · <b className="hm-live">{runningNow} running right now</b></> : week > 0 && done ? ` · ${week} touched this week` : ''}.</> : 'Nothing here yet. Your projects will live on this page.'}</p>
         </div>
         <div className="hm-hero-act">
+          <span className="hm-bell"><NotifyToggle /></span>
           <button type="button" className="hm-btn" data-fx="magnet" onClick={() => pick.current?.click()} disabled={pct != null} title="Import a project or group ZIP made by “Share as ZIP”"><Icon name="upload" size={15} />{pct != null ? `Importing ${Math.round(pct * 100)}%` : 'Import ZIP'}</button>
           <button type="button" className="hm-btn primary" data-fx="magnet" onClick={() => setDlg({ kind: 'new' })}><Icon name="plus" size={15} />New project</button>
         </div>
@@ -385,6 +450,21 @@ export default function Home({ projects, gdata, onOpen, onChanged, onDeleted, on
         </div>
         <button type="button" className="hm-jump" onClick={() => setPal(true)} title="Jump to a project, a web interface or an action"><Icon name="spark" size={15} /><span>Jump to…</span><kbd>{IS_MAC ? '⌘' : 'Ctrl'}</kbd><kbd>K</kbd></button>
       </div>
+
+      {/* the groups, right under the search: pick one without scrolling past the web interfaces */}
+      {list.length > 0 && <div className="hm-filters hm-filters-top hm-slide" role="tablist" aria-label="Groups" ref={filtersRef}>
+        <button type="button" role="tab" aria-selected={filter === 'all'} className={filter === 'all' ? 'on' : ''} onClick={() => setV({ filter: 'all' })}>All<em>{counts.all}</em></button>
+        {groups.map((g) => <button type="button" role="tab" aria-selected={filter === g.id} key={g.id} className={filter === g.id ? 'on' : ''} onClick={() => setV({ filter: g.id })}>{g.name}<em>{counts[g.id]}</em></button>)}
+        <button type="button" role="tab" aria-selected={filter === UNGROUPED} className={filter === UNGROUPED ? 'on' : ''} onClick={() => setV({ filter: UNGROUPED })}>Ungrouped<em>{counts[UNGROUPED]}</em></button>
+        <span className="grow" />
+        <button type="button" className="hm-chipbtn" onClick={() => setDlg({ kind: 'group' })}><Icon name="plus" size={13} />New group</button>
+        {cur && <Pop icon="settings" label="Group options" title={`Options for the group “${cur.name}”`} className="txt">{(close) => (<>
+          <button className="menu-item" role="menuitem" onClick={() => { close(); setDlg({ kind: 'rename', g: cur }); }}>Rename group…</button>
+          <button className="menu-item" role="menuitem" onClick={() => { close(); setDlg({ kind: 'share', g: cur }); }}>Share group as ZIP…</button>
+          <button className="menu-item danger-text" role="menuitem" onClick={() => { close(); setDlg({ kind: 'delgroup', g: cur }); }}>Delete group (keeps projects)</button>
+        </>)}</Pop>}
+      </div>}
+
 
       {feat && !flat && <div className={`hm-top rv ${side.length ? '' : 'solo'}`}>
         <Featured p={feat} d={details.get(feat.id)} why={touch(feat).why} at={touch(feat).at} group={gname(feat.id)} pinned={pins.includes(feat.id)} onOpen={open} onPin={togglePin} />
@@ -423,19 +503,6 @@ export default function Home({ projects, gdata, onOpen, onChanged, onDeleted, on
             <button type="button" className={view.mode === 'list' ? 'on' : ''} title="List" aria-label="List" aria-pressed={view.mode === 'list'} onClick={() => setV({ mode: 'list' })}><Icon name="list" size={15} /></button>
           </div>
         </div>}
-        {list.length > 0 && <div className="hm-filters hm-slide" role="tablist" aria-label="Groups" ref={filtersRef}>
-          <button type="button" role="tab" aria-selected={filter === 'all'} className={filter === 'all' ? 'on' : ''} onClick={() => setV({ filter: 'all' })}>All<em>{counts.all}</em></button>
-          {groups.map((g) => <button type="button" role="tab" aria-selected={filter === g.id} key={g.id} className={filter === g.id ? 'on' : ''} onClick={() => setV({ filter: g.id })}>{g.name}<em>{counts[g.id]}</em></button>)}
-          <button type="button" role="tab" aria-selected={filter === UNGROUPED} className={filter === UNGROUPED ? 'on' : ''} onClick={() => setV({ filter: UNGROUPED })}>Ungrouped<em>{counts[UNGROUPED]}</em></button>
-          <span className="grow" />
-          <button type="button" className="hm-chipbtn" onClick={() => setDlg({ kind: 'group' })}><Icon name="plus" size={13} />New group</button>
-          {cur && <Pop icon="settings" label="Group options" title={`Options for the group “${cur.name}”`} className="txt">{(close) => (<>
-            <button className="menu-item" role="menuitem" onClick={() => { close(); setDlg({ kind: 'rename', g: cur }); }}>Rename group…</button>
-            <button className="menu-item" role="menuitem" onClick={() => { close(); setDlg({ kind: 'share', g: cur }); }}>Share group as ZIP…</button>
-            <button className="menu-item danger-text" role="menuitem" onClick={() => { close(); setDlg({ kind: 'delgroup', g: cur }); }}>Delete group (keeps projects)</button>
-          </>)}</Pop>}
-        </div>}
-
         {loading ? <div className={`hm-grid ${view.mode}`}>{[0, 1, 2, 3, 4, 5].map((k) => <div key={k} className="hm-card ghost" style={{ '--i': k }}><div className="hm-cover"><div className="hm-skel hm-cover-skel" /></div><div className="hm-body"><span className="hm-skel w3" /><span className="hm-skel w1" /></div></div>)}</div>
           : ordered.length ? <div className={`hm-grid ${view.mode}`} ref={gridRef}>{ordered.map((p, i) => card(p, i))}</div>
           : list.length === 0 ? (<div className="hm-empty">

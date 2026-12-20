@@ -689,7 +689,7 @@ aside label.check .badge-os { display:inline-block; width:auto; margin:0 0 0 8px
 .creator-gh { display:inline-flex; align-items:center; gap:10px; margin-top:6px; padding:9px 16px; border-radius:12px; color:#fff; font-weight:650; font-size:14.5px; text-decoration:none; background:#ffffff10; border:1px solid #ffffff22; transition:all .2s; }
 .creator-gh i { font-style:normal; color:#a78bfa; transition:transform .2s; }
 .creator-gh:hover { background:#7c5cff30; border-color:#7c5cffaa; box-shadow:0 0 24px #7c5cff55; transform:translateY(-1px); } .creator-gh:hover i { transform:translate(2px,-2px); }
-.about-built { display:flex; align-items:center; flex-wrap:wrap; gap:8px; font-size:12.5px; color:#8a92ad; } .about-built b { padding:3px 11px; border-radius:999px; font-weight:650; color:#c6cce6; background:#ffffff0d; border:1px solid #ffffff16; }
+
 
 /* ---- Web capture review ---- */
 

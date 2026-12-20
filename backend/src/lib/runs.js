@@ -113,7 +113,20 @@ function orphaned(projectId, file, m) {
   }
   return m;
 }
+// READ-ONLY list for pages that keep asking (the Progress Graph): it never writes (a run the server lost while it ran is reported as interrupted,
+// its file is left as it is), and the files are read again only when the folder changed (a run's file is always replaced, which changes the folder).
+const peeked = new Map(); // project -> { key, list }
+export function peekRuns(projectId) {
+  let key; try { const st = fs.statSync(dir(projectId)); key = `${st.mtimeMs}:${st.size}`; } catch { return []; }
+  let c = peeked.get(projectId);
+  if (!c || c.key !== key) {
+    const list = []; for (const f of fs.readdirSync(dir(projectId))) if (f.endsWith('.json')) { const m = readJson(path.join(dir(projectId), f)); if (m?.id) list.push(m); }
+    c = { key, list }; peeked.set(projectId, c); if (peeked.size > 40) peeked.delete(peeked.keys().next().value);
+  }
+  return c.list.map((m) => { const l = live.get(m.id); return l ? { ...l.meta } : m.status === 'running' ? { ...m, status: 'interrupted' } : m; }).sort((a, b) => b.startedAt - a.startedAt);
+}
 export const getRun = (pid, id) => (live.has(id) ? { ...live.get(id).meta } : orphaned(pid, metaFile(pid, id), readJson(metaFile(pid, id))));
+export const isLive = (id) => live.has(id); // (Progress Graph: a traced "running" step whose run is gone)
 export const hasLiveRuns = (pid) => [...live.values()].some((c) => c.meta.projectId === pid && c.meta.kind !== 'delay'); // (a Comparison is instant) // a waiting Delay (maybe forever, in a loop) does not use the project's files
 export const cancelRun = (id) => { const c = live.get(id); if (c) c.ac.abort(); return !!c; };
 // Cancel every live run of a project (deleting the project: a waiting Delay would otherwise keep writing into it).

@@ -720,14 +720,14 @@ export default function App() {
   const tabs = tabIds.map((pid) => byId[pid]).filter(Boolean);
   const place = async (pid, after) => { if (activeGroup !== NONE) await api.assignProject(pid, activeGroup, after).catch(() => {}); await load(); };
   return (<div className="app">
-    <header><button className={`home-btn ${id ? '' : 'on'}`} onClick={() => setId(null)} title="Home: all your projects" aria-label="Home" aria-current={id ? undefined : 'page'}><Icon name="home" /><span>Home</span></button><span className="home-sep" aria-hidden="true" />
+    {id && <header><button className={`home-btn ${id ? '' : 'on'}`} onClick={() => setId(null)} title="Home: all your projects" aria-label="Home" aria-current={id ? undefined : 'page'}><Icon name="home" /><span>Home</span></button><span className="home-sep" aria-hidden="true" />
       <button className="brand" onClick={() => setAbout(true)} title="What is SceneClaw Studio? Click for a short animated tour" aria-label="About SceneClaw Studio"><img src="/logo.svg" alt="" width="26" height="26" /><span className="brand-text">SceneClaw <em>Studio</em></span></button>
       {id && <GroupPicker data={gdata} active={activeGroup} setActive={setGroup} projectId={id} onChanged={load} onImported={(r) => r.projects[0] && setId(r.projects[0].id)} />}
-      <span className="grow" /><span ref={setToolSlot} className="tool-slot" /><NotifyToggle /></header>
+      <span className="grow" /><span ref={setToolSlot} className="tool-slot" /><NotifyToggle /></header>} {/* Home has no top bar: its own title carries the brand, the bell sits in its hero */}
     {id && <ProjectTabs projects={tabs} activeId={id} onSelect={setId} onRename={async (pid, name) => { await api.saveProject(pid, { name }); await load(); if (pid === id) reloadOpen(); toast('Project renamed', name); }} more={(p) => <ProjectMenu project={p} onChanged={(pid) => { load(); if (pid === id) reloadOpen(); }} onDeleted={(pid) => { if (pid === id) setId(null); load(); }} onOpen={async (pid) => { await place(pid, id); setId(pid); }} />} after={<NewProject onCreated={async (p) => { await place(p.id); setId(p.id); }} />} />}
     <Toasts />
     {about && <Suspense fallback={null}><AboutStudio onClose={() => setAbout(false)} /></Suspense>}
     {id ? <ReactFlowProvider key={`${id}|${reload}`}><Editor projectId={id} onMissing={missing} onProject={setCurrent} toolSlot={toolSlot} reopened={reloadFor === id} /></ReactFlowProvider>
-      : <Home projects={projects} gdata={gdata} onOpen={setId} onChanged={load} onDeleted={() => load()} onCreated={(p) => setId(p.id)} />}
+      : <Home projects={projects} gdata={gdata} onAbout={() => setAbout(true)} onOpen={setId} onChanged={load} onDeleted={() => load()} onCreated={(p) => setId(p.id)} />}
   </div>);
 }

@@ -8,6 +8,8 @@
 //          nodeAt?: seconds inside `node` (base 'video': where that moment is inside its node; later changes to OTHER nodes cannot move it)
 //          send: 'node' | 'all'   'node' = only the node showing the moment (cheap); 'all' = every node's scene agent (a global change)
 //          includeFrame, frame?: 'outputs/frames/....png', frameState: 'none' | 'pending' | 'ready' | 'failed', fps?, frameNo?,
+//          kind?: 'autofix'     an INSTANT AUTO FIX frame (no text to write): the runner has a detector model look at the frame at `at` and the node's own
+//                               scene agent fix what it finds (executors/framefix.js / globalfix.js). detectModel/detectEffort/fixModel/fixEffort belong to it
 //          status: 'waiting' | 'running' | 'done' | 'failed', error?, runId?, from: 'canvas' | 'web', createdAt, updatedAt }
 // A picture of the moment is taken when the item is ADDED (in the background): it shows what the user saw, even after earlier items changed the scenes,
 // and it tells which node shows that moment. Times in the list are seconds (the UIs show the frame number beside them).
@@ -19,8 +21,11 @@ import { readJson, writeJson } from './fsx.js';
 import { listRuns } from './runs.js';
 import { renderVideoStill, renderFrameStill } from './frameStill.js';
 import { logEvent } from './log.js';
+import { EFFORTS } from './claude.js';
 
 export const MAX_ITEMS = 200; export const MAX_TEXT = 8000;
+const MODELS = ['haiku', 'sonnet', 'opus'];
+export const AUTOFIX_DEFAULTS = { detectModel: 'sonnet', fixModel: 'opus' }; // Instant Auto Fix: Sonnet looks, Opus fixes
 const fileOf = (pid) => path.join(projectDir(pid), 'fixlist.json');
 const bad = (status, message) => Object.assign(new Error(message), { status });
 const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
@@ -80,7 +85,10 @@ export async function framed(pid, id, signal, timeoutMs = 180000) {
 
 // ---- reading
 function settle(pid, data) { // items "running" for a run that is gone (server restart, cancelled): back to waiting
-  const live = new Set(listRuns(pid, { status: 'running', kind: 'fixlist' }).map((r) => r.id)); let changed = false;
+  let changed = false; if (!data.items.some((it) => it.status === 'running')) return;
+  const live = new Set(listRuns(pid, { status: 'running', kind: 'fixlist' }).map((r) => r.id));
+  const gone = data.items.filter((it) => it.status === 'running' && it.instant && !live.has(it.runId)); // an Instant Auto Fix stopped by a restart: it was never part of the list
+  if (gone.length) { for (const it of gone) dropFrame(pid, it); data.items = data.items.filter((it) => !gone.includes(it)); changed = true; }
   for (const it of data.items) if (it.status === 'running' && !live.has(it.runId)) { it.status = 'waiting'; it.error = 'The run that was fixing this stopped before it finished.'; delete it.runId; changed = true; }
   if (changed) save(pid, data);
 }
@@ -96,16 +104,24 @@ export const frameFile = (pid, id) => { const it = get(pid, id); const f = it?.f
 // what "Fix List" will do: items still waiting or failed, in list order; node = only that node's items
 export function todo(pid, { node, ids } = {}) {
   const want = Array.isArray(ids) && ids.length ? new Set(ids.map(String)) : null;
-  return load(pid).items.filter((i) => (i.status === 'waiting' || i.status === 'failed') && (!want || want.has(i.id)) && (!node || (i.send === 'node' && i.node === node)));
+  const data = load(pid); settle(pid, data); // an item left "running" by a restart is fixed again
+  return data.items.filter((i) => (i.status === 'waiting' || i.status === 'failed') && (!want || want.has(i.id)) && (!node || (i.send === 'node' && i.node === node)));
 }
 
 // ---- writing
 function clean(pid, body, { forUpdate = false, old } = {}) {
   const b = body && typeof body === 'object' ? body : {};
   const out = {};
-  if (!forUpdate || b.text !== undefined) { const t = String(b.text ?? '').trim(); if (!t) throw bad(422, 'Describe the change.'); out.text = t.slice(0, MAX_TEXT); }
+  const auto = forUpdate ? old.kind === 'autofix' : b.kind === 'autofix';
+  if (auto) { // an Instant Auto Fix frame: nothing to write, only a moment and the models
+    if (!forUpdate) out.kind = 'autofix';
+    for (const k of ['detectModel', 'fixModel']) if (!forUpdate || b[k] !== undefined) out[k] = MODELS.includes(b[k]) ? b[k] : AUTOFIX_DEFAULTS[k];
+    for (const k of ['detectEffort', 'fixEffort']) if (!forUpdate || b[k] !== undefined) out[k] = EFFORTS.includes(b[k]) ? b[k] : undefined;
+    if (!forUpdate || b.text !== undefined) { const t = String(b.text ?? '').trim(); out.text = (t || 'Instant Auto Fix: find and fix the problems in this frame').slice(0, MAX_TEXT); }
+  } else if (!forUpdate || b.text !== undefined) { const t = String(b.text ?? '').trim(); if (!t) throw bad(422, 'Describe the change.'); out.text = t.slice(0, MAX_TEXT); }
   const base = forUpdate ? old.base : b.base === 'node' ? 'node' : 'video';
   if (!forUpdate) { out.base = base; }
+  if (auto && (!forUpdate ? num(b.at) === null : b.at !== undefined && num(b.at) === null)) throw bad(422, 'Instant Auto Fix needs the moment (a time) of the frame.');
   if (!forUpdate || b.at !== undefined) { const at = num(b.at); if (at !== null && (!Number.isFinite(at) || at < 0)) throw bad(422, 'Pick a valid time in the video.'); out.at = at; }
   const at = out.at !== undefined ? out.at : old?.at;
   if (!forUpdate || b.end !== undefined || b.at !== undefined) {
@@ -116,7 +132,8 @@ function clean(pid, body, { forUpdate = false, old } = {}) {
     if (!n) throw bad(404, 'That video node does not exist (any more).'); out.node = n.id; out.send = 'node';
   }
   if (base === 'video' && (!forUpdate || b.send !== undefined)) out.send = b.send === 'all' || at == null ? 'all' : 'node';
-  if (!forUpdate || b.includeFrame !== undefined) out.includeFrame = b.includeFrame === undefined ? base === 'video' : !!b.includeFrame;
+  if (auto) out.includeFrame = true; // the picture is also its thumbnail
+  else if (!forUpdate || b.includeFrame !== undefined) out.includeFrame = b.includeFrame === undefined ? base === 'video' : !!b.includeFrame;
   return out;
 }
 export function add(pid, body, from = 'canvas') {
@@ -160,6 +177,10 @@ export function clear(pid, which) { // 'finished' = the done ones; 'all' = every
 }
 
 // ---- the runner's side (executors/fixlist.js)
+export function drop(pid, id) { // remove an item whatever its state (the run that owned it is ending)
+  const data = load(pid); const it = data.items.find((i) => i.id === id); if (!it) return false;
+  dropFrame(pid, it); data.items = data.items.filter((i) => i.id !== id); save(pid, data); return true;
+}
 export function mark(pid, id, patch) {
   const data = load(pid); const it = data.items.find((i) => i.id === id); if (!it) return null;
   for (const [k, v] of Object.entries(patch)) { if (v === undefined) delete it[k]; else it[k] = v; }

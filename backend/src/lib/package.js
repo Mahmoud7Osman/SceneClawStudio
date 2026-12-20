@@ -30,7 +30,7 @@ const downloads = new Map(); // token -> { file, filename, dir }
 // Same exclusions as duplicateProject (paths relative to the project folder, "/" separated).
 const skip = (rel) => {
   const top = rel.split('/')[0];
-  return ['.runs', 'node_modules', 'public'].includes(top) || /^outputs\/(\.?(render|master)-.*\.(mp4|webm|gif|mp3|m4a)|previews)/.test(rel) || /\.(part|tmp)$/.test(rel) || /\.before-attachment-nodes$/.test(rel);
+  return ['.runs', 'node_modules', 'public', '.fired.json'].includes(top) || /^outputs\/(\.?(render|master)-.*\.(mp4|webm|gif|mp3|m4a)|previews)/.test(rel) || /\.(part|tmp)$/.test(rel) || /\.before-attachment-nodes$/.test(rel);
 };
 // The content kinds the Share dialog can leave out. Each project file belongs to one (or to "core": project.json, code, skills, always shared).
 export const CATS = ['videos', 'transcripts', 'assets', 'examples', 'outputs', 'history', 'globals', 'clips'];

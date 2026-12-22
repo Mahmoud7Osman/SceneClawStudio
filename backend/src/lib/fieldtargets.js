@@ -60,6 +60,7 @@ export async function choicesFor(pid, opt) {
   if (opt.source === 'voices') { const v = await voices(); return { values: v.list ? ['default', ...v.list] : null, map: (x) => (x === 'default' ? '' : x), note: v.note }; }
   if (opt.source === 'tones') { const t = tones(pid); return { values: ['neutral', ...t.keys()], map: (x) => (x === 'neutral' ? '' : t.get(x) ?? x), note: t.size ? undefined : 'No Saved Speech Instructions yet: save some in the VoiceBox panel to offer them here.' }; }
   if (opt.source === 'efforts') return { values: EFFORTS };
+  if (opt.source === 'template-engines') return { values: ['remotion', 'hyperframes'] };
   if (opt.source === 'fish-models') return { values: FISH_MODELS };
   if (opt.source === 'fish-voices') { const v = await voiceChoices(); return { values: v.values, map: fishVoiceId, note: v.note }; } // your Fish Audio voices (GET /model?self=true): shown by title, stored as the voice ID
   if (opt.source === 'ratios') return { values: START_RATIOS, map: (x) => (x === 'source' ? '' : x) };
@@ -71,7 +72,7 @@ export async function choicesFor(pid, opt) {
 export async function specOf(pid, t, mode = 'upload') {
   if (t.kind === 'option') {
     const o = t.opt; const c = await choicesFor(pid, o);
-    const schema = o.kind === 'boolean' ? { type: 'boolean' } : o.kind === 'number' ? { type: 'number', ...(o.min != null ? { minimum: o.min } : {}), ...(o.max != null ? { maximum: o.max } : {}) } : { type: 'string', ...(c.values ? { enum: c.values } : {}) };
+    const schema = o.kind === 'boolean' ? { type: 'boolean' } : o.kind === 'number' ? { type: o.integer ? 'integer' : 'number', ...(o.min != null ? { minimum: o.min } : {}), ...(o.max != null ? { maximum: o.max } : {}) } : { type: 'string', ...(c.values ? { enum: c.values } : {}) };
     // A Variable keeps the DISPLAY value ("default", a tone's name): syncVariables maps it (mapChoice) when it reaches the real option.
     // Mapping here too would store "" for "default" (which the sync skips) or a tone's whole instruction text (not in the Variable's list).
     return { kind: 'option', valueKind: o.kind, schema, allowed: c.values || null, note: c.note, about: `${o.label} of ${t.node.data?.title || t.node.type}: ${o.hint || ''}`.trim(), choices: t.node.type === 'variable' ? { ...c, map: undefined } : c };
@@ -103,7 +104,7 @@ export function checkValue(spec, v, name) {
   if (spec.kind === 'option') {
     const o = spec.choices; const k = spec.valueKind;
     if (k === 'boolean') return typeof v === 'boolean' ? { value: v } : { error: `“${name}” must be true or false` };
-    if (k === 'number') { const s = spec.schema; if (typeof v !== 'number' || !Number.isFinite(v)) return { error: `“${name}” must be a number` }; if ((s.minimum != null && v < s.minimum) || (s.maximum != null && v > s.maximum)) return { error: `“${name}” must be between ${s.minimum} and ${s.maximum}` }; return { value: v }; }
+    if (k === 'number') { const s = spec.schema; if (typeof v !== 'number' || !Number.isFinite(v)) return { error: `“${name}” must be a number` }; if (s.type === 'integer' && !Number.isInteger(v)) return { error: `“${name}” must be a whole number` }; if ((s.minimum != null && v < s.minimum) || (s.maximum != null && v > s.maximum)) return { error: `“${name}” must be between ${s.minimum} and ${s.maximum}` }; return { value: v }; }
     if (typeof v !== 'string' || (k === 'text' && !v.trim())) return { error: `“${name}” must be a ${k === 'text' ? 'non-empty ' : ''}string` };
     if (k === 'enum' && o.values && !o.values.includes(v)) return { error: `“${name}” must be one of: ${o.values.join(', ')}` };
     return { value: k === 'enum' && o.map ? o.map(v) : v };
@@ -136,7 +137,7 @@ const nameOf = (n) => n?.data?.title || n?.type;
 // what an input port asks of a Variable: { type, key (two inputs with one key take the same values), source, opt, fmt, split, label }, or null when it is not a typed input
 export function inputInfo(dst, handle) {
   const h = String(handle || ''); const label = (x) => `${nameOf(dst)} → ${x}`;
-  if (h.startsWith(OPT_PREFIX)) { const o = optionOf(dst.type, h.slice(OPT_PREFIX.length)); if (!o) return null; const type = o.kind === 'enum' ? 'choice' : o.kind; return { type, key: type === 'choice' ? `choice:${o.source || ''}` : type, source: o.source, opt: o, label: label(o.label) }; }
+  if (h.startsWith(OPT_PREFIX)) { const o = optionOf(dst.type, h.slice(OPT_PREFIX.length)); if (!o) return null; const type = o.kind === 'enum' ? 'choice' : o.kind; return { type, key: type === 'choice' ? `choice:${o.source || ''}` : o.integer ? 'integer' : type, ...(o.integer ? { integer: true } : {}), source: o.source, opt: o, label: label(o.label) }; }
   if (dst.type === 'outwebhook' && h.startsWith('in:')) { const i = (dst.data?.inputs || []).find((x) => `in:${x.id}` === h); if (!i) return null; const type = i.type === 'file' || i.type === 'number' || i.type === 'boolean' ? i.type : 'text'; return { type, key: type === 'file' ? 'file:*' : type, label: label(i.name) }; }
   if (dst.type === 'randomnumber' && (h === 'in:min' || h === 'in:max')) return { type: 'number', key: 'integer', integer: true, label: label(h === 'in:min' ? 'min' : 'max') };
   if (dst.type === 'framepuller' && h === 'in:percent') return { type: 'number', key: 'integer', integer: true, label: label('percent') }; // Single-Frame Puller: whole number 0-100
@@ -203,7 +204,7 @@ export function syncVariables(project, touch = () => {}) {
       const before = JSON.stringify(dst.data);
       if (info.opt) {
         const o = info.opt; let stored;
-        if (o.kind === 'number') { const x = Number(s); if (!s.trim() || !Number.isFinite(x)) continue; stored = o.min != null && x < o.min ? o.min : o.max != null && x > o.max ? o.max : x; }
+        if (o.kind === 'number') { const x = Number(s); if (!s.trim() || !Number.isFinite(x)) continue; stored = o.integer ? x : o.min != null && x < o.min ? o.min : o.max != null && x > o.max ? o.max : x; } // a whole-number input keeps the value as it is (2.5, 0): the tool refuses it with a clear message instead of silently rounding or clamping it
         else if (o.kind === 'boolean') stored = raw === true || s === 'true';
         else if (!s.trim()) continue; else stored = o.kind === 'enum' ? mapChoice(project.id, o, s) : s;
         applyValue(dst, { kind: 'option' }, o, stored);

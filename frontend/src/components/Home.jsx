@@ -57,36 +57,105 @@ function Thumb({ pid, d, big }) {
 }
 
 // ---------- the page background: smooth folds of light that flow and keep changing colour (violet → blue → cyan → magenta) ----------
-// Drawn into a tiny canvas (96 x 54) and stretched by the browser, which makes it smooth: a few thousand pixels a frame, about 30 frames a second,
-// paused while the tab is hidden. It never follows the pointer. With reduced motion it draws one still frame.
+// Drawn into a tiny canvas (128 x 72) and stretched by the browser, which makes it smooth: a few thousand pixels a frame, about 40 frames a second,
+// paused while the tab is hidden. Moving the mouse (no click needed) stirs the fluid: the folds are pushed along the pointer's path and settle back,
+// and where it passes the colours shift for a moment (a trail that fades, no added light). With reduced motion it draws one still frame and ignores the pointer.
 const SILK = [[262, 80, 62], [228, 85, 60], [190, 90, 55], [292, 80, 60]];
 const rgbOf = (h, s, l) => { s /= 100; l /= 100; const k = (n) => (n + h / 30) % 12; const a = s * Math.min(l, 1 - l); const f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))); return [f(0) * 255, f(8) * 255, f(4) * 255]; };
 function silkColour(t, v) {
   const p = ((((v + t * 0.18) % 1) + 1) % 1) * SILK.length; const i = Math.floor(p), f = p - i; const a = SILK[i], b = SILK[(i + 1) % SILK.length];
   let d = b[0] - a[0]; if (Math.abs(d) > 180) d -= Math.sign(d) * 360; return rgbOf(a[0] + d * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f);
 }
+const HAS_GL = (() => { try { return !!document.createElement('canvas').getContext('webgl'); } catch { return false; } })();
+// the same folds as the 2D fallback below, per screen pixel (aN = palette colour N as hue / saturation / lightness)
+const SILK_FS = `precision highp float; uniform float uT; uniform vec2 uR; uniform sampler2D uF;
+vec3 hsl(float h, float s, float l){ s/=100.; l/=100.; float a=s*min(l,1.-l); vec3 k=mod(vec3(0.,8.,4.)+h/30.,12.); return l-a*max(vec3(-1.),min(min(k-3.,9.-k),vec3(1.))); }
+vec3 pal(int i){ if(i==0) return vec3(262.,80.,62.); if(i==1) return vec3(228.,85.,60.); if(i==2) return vec3(190.,90.,55.); return vec3(292.,80.,60.); }
+vec3 silk(float t, float v){ float p=fract(v+t*.18)*4.; int i=int(floor(p)); float f=p-float(i); vec3 a=pal(i); vec3 b=pal(i==3?0:i+1); float d=b.x-a.x; if(abs(d)>180.) d-=sign(d)*360.; return hsl(a.x+d*f, mix(a.y,b.y,f), mix(a.z,b.z,f)); }
+void main(){ vec2 uv=vec2(gl_FragCoord.x/uR.x, 1.-gl_FragCoord.y/uR.y); vec3 fd=texture2D(uF, uv).rgb; float t=uT;
+  float u=uv.x+(fd.r-.5), v=uv.y+(fd.g-.5)*1.4; float hh=fd.b*1.6;
+  float w=sin(u*5.2+t*.55+sin(v*3.1-t*.4)*1.6)+sin(v*6.3-t*.35+cos(u*4.2+t*.3)*1.4)*.8;
+  float w2=sin(u*8.4-t*.45+w*1.3)*.5+sin((u+v)*5.1+t*.3)*.4;
+  float s1=max(0.,sin(w*1.7+t*.25)), s2=max(0.,sin((w+w2)*1.5-t*.2));
+  float band=min(1.,s1*s1*(3.-2.*s1)*.85+s2*s2*.55);
+  vec3 c=silk(t,(w+2.)/6.+hh*.22); float k=band*(max(0.,1.-v*1.05)*.62+.12);
+  vec3 col=vec3(11.,13.,18.)/255.+c*k;
+  float n=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453); // a hair of noise, so the dark gradients never show steps
+  gl_FragColor=vec4(col+(n-.5)/255.,1.); }`;
 function Silk() {
   const ref = useRef();
   useEffect(() => {
-    const c = ref.current; const x = c?.getContext('2d'); if (!x) return undefined;
-    const W = 96, H = 54; const img = x.createImageData(W, H); let raf = 0, last = 0; const t0 = performance.now();
-    const draw = (t) => {
-      let o = 0;
+    const c = ref.current; if (!c) return undefined;
+    const gl = HAS_GL ? c.getContext('webgl', { antialias: false, alpha: false, depth: false, powerPreference: 'low-power' }) : null; // WebGL: drawn per screen pixel, so it is truly smooth
+    const x = gl ? null : c.getContext('2d'); if (!gl && !x) return undefined;
+    const W = 128, H = 72; const img = x ? x.createImageData(W, H) : null; let raf = 0, last = 0; const t0 = performance.now();
+    // the stir: a displacement field (how far each cell of the fluid is pushed) that the mouse feeds and that fades and spreads out on its own
+    let fx = new Float32Array(W * H), fy = new Float32Array(W * H), gx = new Float32Array(W * H), gy = new Float32Array(W * H);
+    let hot = new Float32Array(W * H), hot2 = new Float32Array(W * H); // heat: where the mouse has been lately (changes the colour there), fades slowly
+    const ptr = { x: 0, y: 0, vx: 0, vy: 0, on: false, px: 0, py: 0, has: false };
+    const onMove = (e) => {
+      const nx = e.clientX / innerWidth, ny = e.clientY / innerHeight;
+      if (ptr.has) { ptr.vx += Math.max(-0.12, Math.min(0.12, nx - ptr.px)); ptr.vy += Math.max(-0.12, Math.min(0.12, ny - ptr.py)); }
+      ptr.px = ptr.x = nx; ptr.py = ptr.y = ny; ptr.has = true; ptr.on = true;
+    };
+    const stir = () => {
+      if (ptr.on && (ptr.vx || ptr.vy)) { // push the cells around the pointer the way it moved
+        const R = 0.13, asp = W / H;
+        for (let j = 0; j < H; j++) { const dv = j / H - ptr.y; if (Math.abs(dv) > R) continue;
+          for (let i = 0; i < W; i++) { const du = (i / W - ptr.x) * asp / 1.78; const d2 = (du * du + dv * dv * 0.31) / (R * R); if (d2 > 1.6) continue; const k = Math.exp(-d2 * 2.2) * 1.5; fx[j * W + i] += ptr.vx * k; fy[j * W + i] += ptr.vy * k; hot[j * W + i] = Math.min(1.6, hot[j * W + i] + Math.min(1, Math.hypot(ptr.vx, ptr.vy) * 14) * k * 0.35); } }
+      }
+      ptr.vx = ptr.vy = 0; ptr.on = false;
+      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { // spread a little (so it swirls softly) and fade (so it settles back)
+        const o = j * W + i, l = i ? o - 1 : o, r = i < W - 1 ? o + 1 : o, u = j ? o - W : o, d = j < H - 1 ? o + W : o;
+        gx[o] = ((fx[l] + fx[r] + fx[u] + fx[d]) * 0.25 * 0.6 + fx[o] * 0.4) * 0.955; gy[o] = ((fy[l] + fy[r] + fy[u] + fy[d]) * 0.25 * 0.6 + fy[o] * 0.4) * 0.955;
+        hot2[o] = ((hot[l] + hot[r] + hot[u] + hot[d]) * 0.25 * 0.7 + hot[o] * 0.3) * 0.975;
+      }
+      [fx, gx] = [gx, fx]; [fy, gy] = [gy, fy]; [hot, hot2] = [hot2, hot];
+    };
+    const draw2d = (t) => {
+      stir(); let o = 0;
       for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-        const u = i / W, v = j / H;
+        const o2 = j * W + i; const u = i / W + fx[o2], v = j / H + fy[o2] * 1.4;
         const w = Math.sin(u * 5.2 + t * 0.55 + Math.sin(v * 3.1 - t * 0.4) * 1.6) + Math.sin(v * 6.3 - t * 0.35 + Math.cos(u * 4.2 + t * 0.3) * 1.4) * 0.8;
-        const band = Math.max(0, Math.sin(w * 1.7 + t * 0.25)) ** 3; // folds of light with dark valleys between them
-        const [r, g, b] = silkColour(t, (w + 2) / 6); const k = band * (Math.max(0, 1 - v * 1.15) * 0.55 + 0.07);
-        img.data[o++] = 11 + r * k; img.data[o++] = 13 + g * k; img.data[o++] = 18 + b * k; img.data[o++] = 255;
+        const w2 = Math.sin(u * 8.4 - t * 0.45 + w * 1.3) * 0.5 + Math.sin((u + v) * 5.1 + t * 0.3) * 0.4; // a second, finer layer of folds
+        const s1 = Math.max(0, Math.sin(w * 1.7 + t * 0.25)), s2 = Math.max(0, Math.sin((w + w2) * 1.5 - t * 0.2));
+        const band = Math.min(1, s1 * s1 * (3 - 2 * s1) * 0.85 + s2 * s2 * 0.55); // soft, overlapping folds with gentler valleys (smoothstep, not a hard cube)
+        const hh = hot[o2], [r, g, b] = silkColour(t, (w + 2) / 6 + hh * 0.22); // where the mouse has been the colours shift along the palette
+        const k = band * (Math.max(0, 1 - v * 1.05) * 0.62 + 0.12); // brightness is not touched by the mouse
+        img.data[o++] = Math.min(255, 11 + r * k); img.data[o++] = Math.min(255, 13 + g * k); img.data[o++] = Math.min(255, 18 + b * k); img.data[o++] = 255;
       }
       x.putImageData(img, 0, 0);
     };
-    if (reducedMotion()) { draw(4); return undefined; }
-    const frame = (now) => { raf = requestAnimationFrame(frame); if (document.hidden || now - last < 33) return; last = now; draw((now - t0) / 1000); };
+    let draw = draw2d, cleanupGL = () => {};
+    if (gl) {
+      const sh = (type, src) => { const q = gl.createShader(type); gl.shaderSource(q, src); gl.compileShader(q); return q; };
+      const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }'));
+      gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, SILK_FS)); gl.linkProgram(pr);
+      if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return undefined;
+      gl.useProgram(pr); const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+      const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      const bytes = new Uint8Array(W * H * 4); const uT = gl.getUniformLocation(pr, 'uT'), uR = gl.getUniformLocation(pr, 'uR');
+      let cw = 0, ch = 0;
+      draw = (t) => {
+        stir(); // the field goes up as a small texture; the GPU smooths it between its cells
+        for (let o = 0, q = 0; o < W * H; o++) { bytes[q++] = Math.max(0, Math.min(255, (fx[o] + 0.5) * 255)); bytes[q++] = Math.max(0, Math.min(255, (fy[o] + 0.5) * 255)); bytes[q++] = Math.max(0, Math.min(255, hot[o] / 1.6 * 255)); bytes[q++] = 255; }
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+        const w = Math.max(2, Math.round(c.clientWidth * 0.6)), h = Math.max(2, Math.round(c.clientHeight * 0.6)); // the folds are soft, so 60% resolution looks the same and is lighter
+        if (w !== cw || h !== ch) { cw = c.width = w; ch = c.height = h; gl.viewport(0, 0, w, h); }
+        gl.uniform1f(uT, t); gl.uniform2f(uR, w, h); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      };
+      cleanupGL = () => { gl.deleteTexture(tex); gl.deleteBuffer(buf); gl.deleteProgram(pr); };
+    }
+    if (reducedMotion()) { draw(4); return cleanupGL; }
+    const frame = (now) => { raf = requestAnimationFrame(frame); if (document.hidden || now - last < 24) return; last = now; draw((now - t0) / 1000); };
     raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
+    addEventListener('pointermove', onMove, { passive: true });
+    return () => { cancelAnimationFrame(raf); removeEventListener('pointermove', onMove); cleanupGL(); };
   }, []);
-  return <canvas ref={ref} className="hm-silk" width={96} height={54} aria-hidden="true" />;
+  return <canvas ref={ref} className="hm-silk" width={128} height={72} aria-hidden="true" />;
 }
 
 // ---------- a small portal menu (cards scroll and clip, so menus live on <body>) ----------
@@ -178,9 +247,9 @@ function Card({ p, d, i, list, big, pinned, group, groups, label, onOpen, onPin,
   </article>);
 }
 
-// ---------- a web interface: drawn like the page it opens, so you know what is behind the click ----------
+// ---------- a web interface: a poster in the project's colour (name, description, what it holds), so you know what is behind the click ----------
 function WebCard({ p, w, i, idx, total, running, onOpenProject }) {
-  const hue = hueOf(p.name); const title = webTitle(w, p); const fields = w.fields.slice(0, w.description ? 1 : 2); const buttons = w.buttons.slice(0, 3); // one field when there is a description (it takes the room of one), else two
+  const hue = hueOf(p.name); const title = webTitle(w, p);
   const empty = !w.buttons.length && !w.fields.length && !w.shows.length;
   const open = () => { if (!w.on) return toast('This web interface is switched off', 'Open the project and turn on “Serve this web interface” in the node’s side panel.'); openWeb(p.id, w.id, title); };
   return (<article className={`hm-web rv ${w.on ? '' : 'off'} ${running ? 'run' : ''}`} data-fx="glow" data-flip={`${p.id}/${w.id}`} style={{ '--h': hue, '--i': Math.min(i, 10) }} tabIndex={0} role="link" aria-label={`Open the web interface ${title} of ${p.name}`}
@@ -192,15 +261,18 @@ function WebCard({ p, w, i, idx, total, running, onOpenProject }) {
       <span className={`hm-web-state ${w.on ? 'on' : ''}`}><i />{w.on ? 'Serving' : 'Off'}</span>
     </div>
     <div className="hm-win" aria-hidden="true">
-      <div className="hm-win-bar"><i /><i /><i /><span><Icon name="globe" size={10} />{location.host}/webapp/{p.id}</span></div>
-      <div className="hm-win-body">
+      <div className="hm-win-art"><i /><i /><i /></div>
+      <span className="hm-win-mark"><Icon name="globe" size={150} /></span>
+      <div className="hm-win-top"><span className="hm-win-url"><Icon name="globe" size={11} />{location.host}/webapp/{p.id}</span></div>
+      <div className="hm-win-main">
         <div className="hm-win-h">{title}</div>
         {w.description && <div className="hm-win-d">{w.description}</div>}
-        {empty ? <div className="hm-win-empty">Nothing is wired to this page yet</div> : <>
-          {fields.length > 0 && <div className="hm-win-fs">{fields.map((f, k) => <div className="hm-win-f" key={k}><span>{f}</span><b /></div>)}</div>}
-          {w.fields.length > fields.length && <div className="hm-win-more">+{w.fields.length - fields.length} more {w.fields.length - fields.length === 1 ? 'field' : 'fields'}</div>}
-          {buttons.length > 0 && <div className="hm-win-btns">{buttons.map((b, k) => <span className="hm-win-b" key={k}>{b}</span>)}{w.buttons.length > buttons.length && <span className="hm-win-b ghost">+{w.buttons.length - buttons.length}</span>}</div>}
-          {w.shows.length > 0 && <div className="hm-win-shows"><Icon name="eye" size={11} />Shows {w.shows.slice(0, 2).join(' · ')}{w.shows.length > 2 ? ` +${w.shows.length - 2}` : ''}</div>}
+      </div>
+      <div className="hm-win-chips">
+        {empty ? <span className="hm-win-chip">Nothing wired yet</span> : <>
+          {w.fields.length > 0 && <span className="hm-win-chip"><Icon name="type" size={12} />{plural(w.fields.length, 'input')}</span>}
+          {w.buttons.length > 0 && <span className="hm-win-chip"><Icon name="play" size={12} />{plural(w.buttons.length, 'action')}</span>}
+          {w.shows.length > 0 && <span className="hm-win-chip"><Icon name="eye" size={12} />{plural(w.shows.length, 'output')}</span>}
         </>}
       </div>
     </div>
@@ -421,9 +493,9 @@ export default function Home({ projects, gdata, onAbout, onOpen, onChanged, onDe
   const loading = projects === null;
   const total = (f) => list.reduce((a, p) => a + (f(details.get(p.id)) || 0), 0);
   return (<div className={`hm ${leaving ? 'leaving' : ''}`} data-testid="home" ref={rootRef}>
-    <div className="hm-bg" aria-hidden="true"><Silk /><div className="hm-gridlines" /><div className="hm-grain" /></div>
     <input ref={pick} type="file" accept=".zip,application/zip" hidden onChange={(e) => doImport(e.target.files?.[0])} />
     <div className="hm-wrap">
+      <div className="hm-bg" aria-hidden="true"><Silk /><div className="hm-gridlines" /><div className="hm-grain" /></div>
       <section className="hm-hero">
         <div className="hm-hero-copy">
           <div className="hm-eyebrow"><i className="hm-dot" /><b>Home</b><em>{dateText}</em></div>

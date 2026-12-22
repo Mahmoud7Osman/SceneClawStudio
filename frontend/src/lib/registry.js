@@ -12,12 +12,14 @@ import AttachmentsSection from '../components/sections/AttachmentsSection.jsx';
 import ContextSection from '../components/sections/ContextSection.jsx';
 import GlbMakerSection from '../components/sections/GlbMakerSection.jsx';
 import ToolNode from '../components/ToolNode.jsx';
+import AgentNodeSection from '../components/sections/AgentNodeSection.jsx';
 import MediaSection from '../components/sections/MediaSection.jsx';
 import StartFormatSection from '../components/sections/StartFormatSection.jsx';
 import BrandSection from '../components/sections/BrandSection.jsx';
 import TranscriptSplitSection from '../components/sections/TranscriptSplitSection.jsx';
 import MediaMergeSection from '../components/sections/MediaMergeSection.jsx';
 import MediaInjectSection from '../components/sections/MediaInjectSection.jsx';
+import TransModSection from '../components/sections/TransModSection.jsx';
 import PreviewScreenSection from '../components/sections/PreviewScreenSection.jsx';
 import { FramePullerSection, Base64EncSection, Base64DecSection } from '../components/sections/FrameBase64Sections.jsx';
 import PreviewScreenNode from '../components/PreviewScreenNode.jsx';
@@ -56,7 +58,7 @@ import { transitionTitle } from './graph.js';
 export const nodeTypes = {
   video: VideoNode, transition: TransitionNode, start: TerminalNode, finish: TerminalNode, scene: VideoNode /* legacy */,
   prompt: AttachNode, examples: AttachNode, assets: AttachNode, skill: AttachNode, context: AttachNode, music: AttachNode, sfx: AttachNode,
-  setvalue: ToolNode, randomnumber: ToolNode, framepuller: ToolNode, base64enc: ToolNode, base64dec: ToolNode, chromakey: ToolNode, previewscreen: PreviewScreenNode, scriptwriter: ToolNode, voicebox: ToolNode, fishprofile: ToolNode, fishclone: ToolNode, fishscript: ToolNode, strtransform: ToolNode, fishhealth: ToolNode, listiter: ToolNode, mapiter: ToolNode, repeat: ToolNode, strsplit: ToolNode, transcribe: ToolNode, research: ToolNode, autocut: ToolNode, webcontext: ToolNode, pptx: ToolNode, pptemplate: ToolNode, recorder: ToolNode, templategen: ToolNode, glbmaker: ToolNode, inwebhook: WebhookInNode, webapp: WebAppNode, outwebhook: ToolNode, shellcmd: ToolNode, delay: ToolNode, startup: ToolNode, variable: ToolNode, compare: ToolNode, arithmetic: ToolNode, mediasplit: ToolNode, mediamerge: ToolNode, transcriptsplit: ToolNode, mediainject: ToolNode, mcpserver: McpServerNode, mcptool: McpToolNode,
+  transmod: ToolNode, agentnode: ToolNode, setvalue: ToolNode, randomnumber: ToolNode, framepuller: ToolNode, base64enc: ToolNode, base64dec: ToolNode, chromakey: ToolNode, previewscreen: PreviewScreenNode, scriptwriter: ToolNode, voicebox: ToolNode, fishprofile: ToolNode, fishclone: ToolNode, fishscript: ToolNode, strtransform: ToolNode, fishhealth: ToolNode, listiter: ToolNode, mapiter: ToolNode, repeat: ToolNode, strsplit: ToolNode, transcribe: ToolNode, research: ToolNode, autocut: ToolNode, webcontext: ToolNode, pptx: ToolNode, pptemplate: ToolNode, recorder: ToolNode, templategen: ToolNode, glbmaker: ToolNode, inwebhook: WebhookInNode, webapp: WebAppNode, outwebhook: ToolNode, shellcmd: ToolNode, delay: ToolNode, startup: ToolNode, variable: ToolNode, compare: ToolNode, arithmetic: ToolNode, mediasplit: ToolNode, mediamerge: ToolNode, transcriptsplit: ToolNode, mediainject: ToolNode, mcpserver: McpServerNode, mcptool: McpToolNode,
   media: AttachNode, transcript: AttachNode, brand: AttachNode, template: AttachNode,
 };
 // Node types whose contents never reach the live preview (App.jsx structOf): every tool-style node except the Chroma Key, which keys footage.
@@ -77,7 +79,7 @@ export const defaultNodeData = {
   webcontext: { title: 'Web Context Agent', model: '', url: '', width: 1280, height: 720, maxSteps: 12 },
   pptx: { title: 'Presentation Parser → Video Nodes', file: '' },
   pptemplate: { title: 'Presentation as Template', file: '' },
-  templategen: { title: 'Template Generator Agent', durationSec: 5 },
+  templategen: { title: 'Template Generator Agent', durationSec: 5, engine: 'remotion' },
   glbmaker: { title: 'GLB Agent', durationSec: 5, model: '' },
   inwebhook: { title: 'Incoming Webhook', outputs: [] },
   webapp: { title: 'Web Interface', enabled: true, appName: '', description: '', inputs: [], outputs: [] },
@@ -85,6 +87,7 @@ export const defaultNodeData = {
   transcriptsplit: { title: 'Transcript Splitter Agent', file: '', splits: [] },
   mediamerge: { title: 'Media Merger', gap: 1, inputs: [{ id: 'a' }, { id: 'b' }] },
   mediainject: { title: 'Media Injector Agent', auto: false, prompt: '', model: '', media: '' },
+  transmod: { title: 'Transcript One-Way Modulator', modulation: 2, mergeLeftover: false },
   previewscreen: { title: 'Preview Screen' },
   framepuller: { title: 'Single-Frame Puller', percent: 50 },
   base64enc: { title: 'Base64 Encoder' },
@@ -115,9 +118,10 @@ export const defaultNodeData = {
   fishprofile: { title: 'Fish Voice Profile', voiceName: '', enhance: true, inputs: [{ id: 'a' }] },
   fishclone: { title: 'Fish Voice Clone', script: '', voice: '', model: 's3-pro', format: 'mp3', srt: false },
   fishscript: { title: 'Fish Scripting Agent', script: '', instructions: '', model: '' },
+  agentnode: { title: 'Agent', task: '', model: '', effort: '' },
   sfx: { pack: 'sensory-ui/crisp', volume: 0.5 }, // a sound PACK: the agents choose the individual sounds from it
 };
-export const nodeKindLabel = (n) => (n?.data?.engine === 'three' && (n.type === 'video' || n.type === 'scene') ? 'ThreeD Video node' : n?.data?.engine === 'hyperframes' && (n.type === 'video' || n.type === 'scene') ? 'Hyperframe Video node' : n?.data?.engine === 'manim' && (n.type === 'video' || n.type === 'scene') ? 'Manim node' : ({ transition: 'Transition node', start: 'Start node', finish: 'Finish node', prompt: 'Prompt node', examples: 'Examples node', assets: 'Assets node', skill: 'Skill node', context: 'Context node', music: 'Background Track node', sfx: 'Sound Pack node', recorder: 'ToolBox · Recorder', inwebhook: 'ToolBox · Incoming Webhook', webapp: 'ToolBox · Web Interface', outwebhook: 'ToolBox · Outgoing Webhook', shellcmd: 'ToolBox · Run Shell Command', delay: 'ToolBox · Delay', startup: 'ToolBox · Startup Trigger', variable: 'ToolBox · Variable', compare: 'ToolBox · Comparison Operator', arithmetic: 'ToolBox · Arithmetic Operator', mediasplit: 'ToolBox · Media Splitter', mediamerge: 'ToolBox · Media Merger', mediainject: 'Agent · Media Injector Agent', transcriptsplit: 'Agent · Transcript Splitter Agent', mcpserver: 'ToolBox · MCP Server', mcptool: 'MCP Tool node', glbmaker: 'Agent · GLB Agent', templategen: 'Agent · Template Generator Agent', template: 'Template node', scriptwriter: 'Agent · Script Writer Agent', voicebox: 'ToolBox · VoiceBox', strtransform: 'ToolBox · String Transformer', fishhealth: 'Fish Audio · Health Check', listiter: 'Logic · List Iterator', repeat: 'Logic · Repeat', strsplit: 'Logic · String Splitter', mapiter: 'Logic · Map Iterator', fishprofile: 'Fish Audio · Voice Profile', fishclone: 'Fish Audio · Voice Clone', fishscript: 'Fish Audio · Agent · Fish Scripting Agent', transcribe: 'ToolBox · Transcribe', research: 'Agent · Research Agent', autocut: 'Agent · Autocut Agent', webcontext: 'Agent · Web Context Agent', pptx: 'ToolBox · Presentation Parser → Video Nodes', pptemplate: 'ToolBox · Presentation as Template', media: 'Media node', transcript: 'Transcript node', brand: 'Brand node', filter: 'Filter node' }[n.type] || 'Video node'));
+export const nodeKindLabel = (n) => (n?.data?.engine === 'three' && (n.type === 'video' || n.type === 'scene') ? 'ThreeD Video node' : n?.data?.engine === 'hyperframes' && (n.type === 'video' || n.type === 'scene') ? 'Hyperframe Video node' : n?.data?.engine === 'manim' && (n.type === 'video' || n.type === 'scene') ? 'Manim node' : ({ transition: 'Transition node', start: 'Start node', finish: 'Finish node', prompt: 'Prompt node', examples: 'Examples node', assets: 'Assets node', skill: 'Skill node', context: 'Context node', music: 'Background Track node', sfx: 'Sound Pack node', recorder: 'ToolBox · Recorder', inwebhook: 'ToolBox · Incoming Webhook', webapp: 'ToolBox · Web Interface', outwebhook: 'ToolBox · Outgoing Webhook', shellcmd: 'ToolBox · Run Shell Command', delay: 'ToolBox · Delay', startup: 'ToolBox · Startup Trigger', variable: 'ToolBox · Variable', compare: 'ToolBox · Comparison Operator', arithmetic: 'ToolBox · Arithmetic Operator', mediasplit: 'ToolBox · Media Splitter', mediamerge: 'ToolBox · Media Merger', mediainject: 'Agent · Media Injector Agent', transcriptsplit: 'Agent · Transcript Splitter Agent', mcpserver: 'ToolBox · MCP Server', mcptool: 'MCP Tool node', glbmaker: 'Agent · GLB Agent', templategen: 'Agent · Template Generator Agent', template: 'Template node', scriptwriter: 'Agent · Script Writer Agent', voicebox: 'ToolBox · VoiceBox', strtransform: 'ToolBox · String Transformer', fishhealth: 'Fish Audio · Health Check', listiter: 'Logic · List Iterator', repeat: 'Logic · Repeat', strsplit: 'Logic · String Splitter', mapiter: 'Logic · Map Iterator', fishprofile: 'Fish Audio · Voice Profile', fishclone: 'Fish Audio · Voice Clone', fishscript: 'Fish Audio · Agent · Fish Scripting Agent', agentnode: 'Agent · Agent', transcribe: 'ToolBox · Transcribe', research: 'Agent · Research Agent', autocut: 'Agent · Autocut Agent', webcontext: 'Agent · Web Context Agent', pptx: 'ToolBox · Presentation Parser → Video Nodes', pptemplate: 'ToolBox · Presentation as Template', media: 'Media node', transcript: 'Transcript node', brand: 'Brand node', filter: 'Filter node' }[n.type] || 'Video node'));
 
 // Settings sections shown per node type, in order. Each gets { project, node, update, selectNode, addAttachment }.
 export const settingsSections = {
@@ -146,6 +150,7 @@ export const settingsSections = {
   strtransform: [{ id: 'strtransform', title: 'String Transformer', Component: StringTransformSection }],
   fishprofile: [{ id: 'fishprofile', title: 'Fish Voice Profile', Component: FishProfileSection }],
   fishclone: [{ id: 'fishclone', title: 'Fish Voice Clone', Component: FishCloneSection }],
+  agentnode: [{ id: 'agentnode', title: 'Agent', Component: AgentNodeSection }, { id: 'attach', title: 'Instructions and skills (attached nodes)', Component: AttachmentsSection }],
   fishscript: [{ id: 'fishscript', title: 'Fish Scripting Agent', Component: FishScriptSection }],
   transcribe: [{ id: 'transcribe', title: 'Transcribe', Component: TranscribeSection }, { id: 'attach', title: 'Inputs (attached nodes)', Component: AttachmentsSection }],
   glbmaker: [{ id: 'glbmaker', title: 'GLB Maker', Component: GlbMakerSection }, { id: 'attach', title: 'Inputs (attached nodes)', Component: AttachmentsSection }],
@@ -169,6 +174,7 @@ export const settingsSections = {
   transcriptsplit: [{ id: 'transcriptsplit', title: 'Transcript Splitter', Component: TranscriptSplitSection }, { id: 'attach', title: 'Inputs (attached Transcript / Prompt)', Component: AttachmentsSection }],
   mediamerge: [{ id: 'mediamerge', title: 'Media Merger', Component: MediaMergeSection }],
   mediainject: [{ id: 'mediainject', title: 'Media Injector', Component: MediaInjectSection }],
+  transmod: [{ id: 'transmod', title: 'Transcript One-Way Modulator', Component: TransModSection }],
   framepuller: [{ id: 'framepuller', title: 'Single-Frame Puller', Component: FramePullerSection }],
   base64enc: [{ id: 'base64enc', title: 'Base64 Encoder', Component: Base64EncSection }],
   base64dec: [{ id: 'base64dec', title: 'Base64 Decoder', Component: Base64DecSection }],

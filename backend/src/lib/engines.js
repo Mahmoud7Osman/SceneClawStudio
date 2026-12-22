@@ -7,6 +7,9 @@ export const SCENE_ENGINES = ['manim', 'three', 'hyperframes'];
 export const nodeEngine = (n) => (SCENE_ENGINES.includes(n?.data?.engine) ? n.data.engine : 'remotion');
 export const agentEngine = (a) => (SCENE_ENGINES.includes(a?.engine) ? a.engine : 'remotion');
 export const isThreeNode = (n) => nodeEngine(n) === 'three';
+// Template Generator: its own choice (data.engine): 'remotion' (default) or 'hyperframes'. The planners (Visual Design Agent…) run first, then the
+// scene agent of that engine.
+export const templateAgents = (agents, engine) => agents.filter((a) => a.enabled !== false && agentEngine(a) === (a.producesScene && engine === 'hyperframes' ? 'hyperframes' : 'remotion')).sort((a, b) => (a.stage ?? 9) - (b.stage ?? 9));
 export const agentFitsNode = (a, n) => !a?.producesScene || agentEngine(a) === nodeEngine(n);
 // Auto Fix (frame fix) worker: the ONE scene agent of an engine (the built-in one first: Remotion Agent, ThreeD Agent, Manim Agent).
 // Auto Fix never offers a choice and never involves a non-scene agent (the Visual Design Agent never takes part in a fix).

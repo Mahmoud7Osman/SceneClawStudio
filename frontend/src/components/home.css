@@ -10,7 +10,7 @@
 .home-sep { width:1px; height:22px; background:linear-gradient(180deg,transparent,#3a4262,transparent); margin:0 4px 0 2px; flex:none; }
 
 .hm { position:relative; flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; scroll-behavior:smooth; }
-.hm-wrap { position:relative; z-index:1; max-width:1280px; margin:0 auto; padding:44px 40px 110px; }
+.hm-wrap { position:relative; z-index:auto; max-width:1280px; margin:0 auto; padding:44px 40px 110px; }
 
 /* hero */
 .hm-hero { display:flex; align-items:flex-end; justify-content:space-between; gap:24px; flex-wrap:wrap; margin-bottom:26px; animation:hm-in .6s cubic-bezier(.22,1,.36,1) backwards; }
@@ -364,11 +364,8 @@
 .hm-bars i:hover { filter:none; background:linear-gradient(180deg,#c4b5fd,#6d5af0); }
 .hm-actp-f { display:flex; justify-content:space-between; font:500 10.5px ui-monospace,monospace; color:#5f6a8c; }
 
-/* ---- hero scrolls away softly (compositor-driven, where the browser can) ---- */
-@supports (animation-timeline: scroll()) {
-  .hm-hero-copy { animation:hm-hero-out linear both; animation-timeline:scroll(nearest); animation-range:0px 360px; }
-  @keyframes hm-hero-out { to { opacity:.12; transform:translate3d(0,-30px,0) scale(.975); } }
-}
+/* (the hero used to fade and shrink as the page scrolled; that animation made it a separate layer, so the title could not blend with the fluid: removed) */
+
 
 /* ---- opening a project: the page eases out before the canvas shows ---- */
 .hm-wrap { transition:opacity .19s ease, transform .19s ease; }
@@ -581,3 +578,101 @@
 
 /* ---- the backdrop: the silk canvas (see Silk in Home.jsx), stretched over the whole page; the browser's smoothing does the softening ---- */
 .hm-silk { position:absolute; inset:0; width:100%; height:100%; display:block; image-rendering:auto; }
+
+/* The title is transparent text: the letters show the inverted fluid behind them (a white 'difference' blend, a little see-through).
+   It only works because the background is sticky inside the scroller (below) and the page wrapper has no z-index. */
+.hm-w > span, .hm-w:nth-child(n) > span { background:none !important; color:#fff; -webkit-text-fill-color:#fff !important; mix-blend-mode:difference; opacity:.92; }
+/* the background is sticky inside the scroller (it used to be position:fixed, outside the scroller's layer): the title can only blend with it from inside.
+   It lives in the wrapper, which is as tall as the whole page, so it stays on screen all the way down (the top and bottom padding are moved out of the
+   wrapper's padding, because a sticky box cannot leave its parent's content area). */
+.hm-wrap { --pt:36px; --pb:110px; padding-top:0; padding-bottom:0; }
+.hm-wrap::before { content:''; display:block; height:var(--pt); }
+.hm-wrap::after { content:''; display:block; height:var(--pb); }
+.hm .hm-bg { position:sticky; inset:auto; top:0; width:100vw; margin-left:calc(50% - 50vw); height:100vh; margin-top:calc(-1 * var(--pt)); margin-bottom:-100vh; }
+@media (max-width:640px) { .hm-wrap { --pt:22px; --pb:90px; } }
+/* the title gives off a soft light: a blurred violet-to-cyan glow behind the letters that slowly breathes (it sits under the text, so the text still blends with it) */
+@keyframes hm-title-glow { 0%,100% { opacity:.3; transform:scale(.97); } 50% { opacity:.55; transform:scale(1.03); } }
+.hm-hero h1 { position:relative; }
+.hm-hero h1::before { content:''; position:absolute; inset:-24% -5%; border-radius:50%; pointer-events:none; background:linear-gradient(100deg,#8b6cff,#56a0f6 55%,#22d3ee); filter:blur(36px); opacity:.4; animation:hm-title-glow 5s ease-in-out infinite; }
+@media (prefers-reduced-motion:reduce) { .hm-hero h1::before { animation:none; } }
+/* the primary button keeps its violet gradient on hover (the generic .hm-btn:hover rule used to paint it solid grey-blue) */
+.hm-btn.primary:hover:not(:disabled), .hm-btn.primary:focus-visible { background:linear-gradient(135deg,#9d82ff,#7b5cff 60%,#6b7bff); color:#fff; }
+
+/* ---- web interface card: a poster, not a mock-up of the page (no fields or buttons) ---- */
+@keyframes hm-art-a { 50% { transform:translate3d(14%,10%,0) scale(1.15); } } @keyframes hm-art-b { 50% { transform:translate3d(-12%,-14%,0) scale(1.1); } } @keyframes hm-art-c { 50% { transform:translate3d(-8%,12%,0) scale(1.2); } }
+.hm-win { position:relative; isolation:isolate; min-height:190px; padding:16px 18px 16px; justify-content:space-between; gap:12px; border:1px solid hsl(var(--h) 70% 65% / .22); background:#0d1019;
+  box-shadow:0 10px 30px #0007, inset 0 1px 0 #ffffff14; }
+.hm-win-art { position:absolute; inset:0; z-index:-2; overflow:hidden; }
+.hm-win-art i { position:absolute; border-radius:50%; filter:blur(34px); opacity:.85; }
+.hm-win-art i:nth-child(1) { width:70%; height:90%; left:-12%; top:-30%; background:hsl(var(--h) 85% 58% / .75); animation:hm-art-a 11s ease-in-out infinite; }
+.hm-win-art i:nth-child(2) { width:60%; height:80%; right:-14%; bottom:-34%; background:hsl(calc(var(--h) + 55) 85% 56% / .7); animation:hm-art-b 13s ease-in-out infinite; }
+.hm-win-art i:nth-child(3) { width:40%; height:55%; left:38%; top:20%; background:hsl(calc(var(--h) - 45) 90% 62% / .38); animation:hm-art-c 15s ease-in-out infinite; }
+.hm-win::before { content:''; position:absolute; inset:0; z-index:-1; pointer-events:none; background:linear-gradient(180deg,#0d101900 20%,#0b0e16d9), radial-gradient(#ffffff1c 1px,transparent 1.3px) 0 0/18px 18px; -webkit-mask-image:linear-gradient(180deg,#000 55%,transparent); mask-image:linear-gradient(180deg,#000 55%,transparent); }
+.hm-win::before { background:linear-gradient(180deg,#0d101900 15%,#0b0e16e6); }
+.hm-win-mark { position:absolute; right:-18px; bottom:-26px; z-index:-1; color:#fff; opacity:.09; transform:rotate(-14deg); pointer-events:none; transition:transform .6s cubic-bezier(.22,1,.36,1), opacity .4s; }
+.hm-web:hover .hm-win-mark { transform:rotate(-4deg) scale(1.08); opacity:.15; }
+.hm-win-top { display:flex; }
+.hm-win-url { display:inline-flex; align-items:center; gap:6px; max-width:100%; padding:4px 11px; border-radius:999px; font-size:10.5px; color:#e6e9f5; background:#0b0e1666; border:1px solid #ffffff22; backdrop-filter:blur(8px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.hm-win-url svg { flex:none; opacity:.85; }
+.hm-win-main { display:flex; flex-direction:column; gap:6px; margin-top:auto; }
+.hm-win-h { font-size:24px; font-weight:800; letter-spacing:-.025em; line-height:1.12; color:#fff; white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; text-shadow:0 2px 18px #0008; }
+.hm-win-d { font-size:12.5px; line-height:1.45; color:#d4d9ea; opacity:.88; -webkit-line-clamp:2; }
+.hm-win-chips { display:flex; flex-wrap:wrap; gap:7px; }
+.hm-win-chip { display:inline-flex; align-items:center; gap:6px; padding:5px 11px; border-radius:999px; font-size:11px; font-weight:650; color:#f1f3fb; background:#ffffff14; border:1px solid #ffffff26; backdrop-filter:blur(10px); }
+.hm-win-chip svg { opacity:.85; }
+.hm-web:hover .hm-win-art i { filter:blur(30px); opacity:1; }
+@media (prefers-reduced-motion:reduce) { .hm-win-art i { animation:none !important; } }
+
+/* ---- glass: every card / panel / bar background on Home is frosted glass (blurred, see-through) instead of flat grey; the things inside them are unchanged ---- */
+.hm { --glass:linear-gradient(150deg,#ffffff1f,#ffffff08 45%,#ffffff0f), #0e1222; --glass-bg:linear-gradient(150deg,#ffffff1f,#ffffff08 45%,#ffffff0f); --glass-line:#ffffff24; --glass-blur:blur(18px) saturate(1.7); }
+.hm-btn:not(.primary), .hm-bell > button, .hm-search, .hm-jump, .hm-filters button, .hm-ic.txt, .hm-sort select, .hm-seg, .hm-card, .hm-web, .hm-mini, .hm-stat, .hm-actp, .hm-empty {
+  background-color:#0e12225c; background-image:var(--glass-bg); border-color:var(--glass-line);
+  -webkit-backdrop-filter:var(--glass-blur); backdrop-filter:var(--glass-blur);
+  box-shadow:0 10px 34px #0000004d, inset 0 1px 0 #ffffff2e, inset 0 0 0 1px #ffffff08; }
+.hm-btn:not(.primary):hover:not(:disabled), .hm-bell > button:hover, .hm-bell > button.on, .hm-jump:hover, .hm-filters button:hover:not(.on), .hm-ic.txt:hover, .hm-seg button:hover:not(.on) { background-color:#ffffff1c; }
+.hm-btn:not(.primary):hover:not(:disabled), .hm-bell > button:hover { background-image:var(--glass-bg); }
+.hm-filters button.on { background-color:transparent; background-image:none; -webkit-backdrop-filter:none; backdrop-filter:none; box-shadow:none; }
+.hm-search { background-color:#0e12225c; } .hm-search:focus-within { background-color:#0e122280; }
+.hm-seg button:hover:not(.on) { background:#ffffff14; }
+.hm-search kbd, .hm-jump kbd { background:#ffffff14; border-color:#ffffff30; }
+.hm-card, .hm-web { background-color:#0e122252; }
+.hm-card:hover, .hm-card:focus-visible, .hm-web:hover, .hm-web:focus-visible, .hm-mini:hover, .hm-stat:hover, .hm-actp:hover { background-color:#141a3066; }
+.hm-empty { background-image:radial-gradient(600px 220px at 50% 0%, #7c5cff22, transparent 70%), var(--glass-bg); border-style:dashed; border-color:#ffffff30; }
+.hm-searchrow.stuck::before { background:#0b0e1a55; -webkit-backdrop-filter:blur(16px) saturate(1.5); backdrop-filter:blur(16px) saturate(1.5); -webkit-mask-image:linear-gradient(180deg,#000 70%,transparent); mask-image:linear-gradient(180deg,#000 70%,transparent); }
+/* stronger frost: the glass blurs what is behind it a lot more */
+.hm { --glass-blur:blur(34px) saturate(1.9); }
+.hm-searchrow.stuck::before { -webkit-backdrop-filter:blur(30px) saturate(1.7); backdrop-filter:blur(30px) saturate(1.7); }
+/* ... and the fluid seen through the glass is a little brighter */
+.hm { --glass-blur:blur(34px) saturate(1.9) brightness(1.3); }
+.hm-searchrow.stuck::before { -webkit-backdrop-filter:blur(30px) saturate(1.7) brightness(1.2); backdrop-filter:blur(30px) saturate(1.7) brightness(1.2); }
+.hm { --glass-blur:blur(34px) saturate(2) brightness(1.55); }
+.hm-searchrow.stuck::before { -webkit-backdrop-filter:blur(30px) saturate(1.8) brightness(1.4); backdrop-filter:blur(30px) saturate(1.8) brightness(1.4); }
+.hm { --glass-blur:blur(34px) saturate(2.1) brightness(1.9); }
+.hm-searchrow.stuck::before { -webkit-backdrop-filter:blur(30px) saturate(1.9) brightness(1.7); backdrop-filter:blur(30px) saturate(1.9) brightness(1.7); }
+/* the fluid itself is dimmer, the fluid seen through the glass is brighter than before */
+.hm-silk { opacity:.58; }
+.hm { --glass-blur:blur(34px) saturate(2.2) brightness(3); }
+.hm-searchrow.stuck::before { -webkit-backdrop-filter:blur(30px) saturate(2) brightness(2.6); backdrop-filter:blur(30px) saturate(2) brightness(2.6); }
+/* the search text is transparent-inverting and bold: it flips against whatever fluid is behind the glass, so it never disappears */
+.hm-search input { color:#fff; font-weight:700; mix-blend-mode:difference; }
+.hm-search input::placeholder { color:#fff; opacity:.92; font-weight:700; }
+.hm-search > svg { mix-blend-mode:difference; color:#fff; }
+/* the fluid is dimmer again; the glass brightness is raised by the same factor (0.58 / 0.42), so the glass looks exactly as before */
+.hm-silk { opacity:.42; }
+.hm { --glass-blur:blur(34px) saturate(2.2) brightness(4.15); }
+.hm-searchrow.stuck::before { -webkit-backdrop-filter:blur(30px) saturate(2) brightness(3.6); backdrop-filter:blur(30px) saturate(2) brightness(3.6); }
+/* more room above the page, and no full-width band behind the sticky search row */
+.hm-wrap { --pt:60px; }
+.hm .hm-bg { margin-bottom:calc(var(--pt) - 100vh); } /* the content starts below the top gap (it used to start at the very top, the gap was eaten by the background's negative margin) */
+@media (max-width:640px) { .hm-wrap { --pt:38px; } }
+.hm-searchrow.stuck::before { display:none; }
+/* a little more colour through the glass */
+.hm { --glass-blur:blur(34px) saturate(2.7) brightness(4.15); }
+/* even more colour through the glass */
+.hm { --glass-blur:blur(34px) saturate(3.6) brightness(4.15); }
+.hm-searchrow.stuck::before { -webkit-backdrop-filter:blur(30px) saturate(3) brightness(3.6); backdrop-filter:blur(30px) saturate(3) brightness(3.6); }
+
+/* Glass: take up the fluid's COLOUR instead of washing it out. Brightness 4.15 pushed every channel toward white and the white sheen on top added more.
+   Now: much stronger saturation, moderate brightness, a slight contrast lift to keep the hue deep, and the sheen is a faint colour-neutral edge light only. */
+.hm { --glass-blur:blur(34px) saturate(7) brightness(2.3) contrast(1.12); --glass-bg:linear-gradient(150deg,#ffffff0d,#ffffff00 45%,#ffffff06); --glass-line:#ffffff2e; }
+.hm-btn:not(.primary), .hm-bell > button, .hm-search, .hm-jump, .hm-filters button, .hm-ic.txt, .hm-sort select, .hm-seg, .hm-card, .hm-web, .hm-mini, .hm-stat, .hm-actp, .hm-empty { background-color:#0a0e1c66; }

@@ -21,7 +21,7 @@ export async function writeTemplateScene(dir, project, sceneId, t) {
 export function templateCode(t) {
   try {
     const st = isStaticTemplate(t); const tag = st ? ' (static: base visual look only)' : '';
-    if (t.mode === 'code') return t.code?.trim() ? { label: (t.madeBy ? 'Generated example template' : 'Pasted Remotion code') + tag, code: t.code.trim(), static: st } : null;
+    if (t.mode === 'code') { const html = t.lang === 'html'; return t.code?.trim() ? { label: (t.madeBy ? 'Generated example template' : `Pasted ${html ? 'HyperFrames composition' : 'Remotion code'}`) + (html ? ' (a HyperFrames composition: HTML, CSS and GSAP)' : '') + tag, code: t.code.trim(), static: st, ...(html ? { lang: 'html' } : {}) } : null; }
     const clip = t.clipId && getClip(t.clipId); if (!clip) return null;
     if (clip.engine === 'hyperframes') return { label: `SceneFlow clip “${clip.name}” (a HyperFrames composition: HTML, CSS and GSAP — port its look and motion)${tag}`, code: fs.readFileSync(path.join(clipsDir(), path.basename(clip.id), 'scene.html'), 'utf8'), static: st, lang: 'html' };
     return { label: `SceneFlow clip “${clip.name}”${tag}`, code: fs.readFileSync(path.join(clipsDir(), path.basename(clip.id), 'scene.tsx'), 'utf8'), static: st };

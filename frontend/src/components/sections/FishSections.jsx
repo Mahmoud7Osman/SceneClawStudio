@@ -3,6 +3,7 @@ import Icon from '../Icon.jsx';
 import EffortSelect from '../EffortSelect.jsx';
 import { api, mediaUrl } from '../../lib/api.js';
 import { nodeTitle, OPT_PREFIX } from '../../lib/graph.js';
+import NumberField from './NumberField.jsx';
 
 // The three Fish Audio nodes (https://docs.fish.audio):
 //   Fish Voice Profile    audio samples (Media nodes) in  → a voice on the Fish Audio account → its ID, as a text Variable
@@ -141,7 +142,7 @@ export function FishCloneSection({ project, node, update, runs, startRun, openRu
   const delVoice = async () => { setDelMsg(null); try { await api.fishDeleteVoice(voice); setDelMsg({ text: 'Voice deleted from your Fish Audio account.' }); update({ voice: '' }); loadMine(); } catch (e) { setDelMsg({ bad: true, text: e.message }); } finally { setConfirmDel(false); } };
   const runs_ = (runs || []).filter((r) => r.node === node.id && r.kind === 'fishclone'); const live = runs_.some((r) => r.status === 'running'); const last = runs_[0];
   const voice = (d.voice || '').trim(); const voiceLabelShown = !voiceWire && d.voiceLabel && d.voiceLabelId === voice; // the name of a voice picked from the library (not shown once the ID is edited)
-  const go = async () => { setErr(''); try { await startRun(node.id, { kind: 'fishclone', node: node.id, text: script.trim(), voice, model, format: d.format || 'mp3', fileName: (d.mediaName || '').trim(), srt: d.srt === true }); } catch (e) { setErr(e.message); } };
+  const go = async () => { setErr(''); try { await startRun(node.id, { kind: 'fishclone', node: node.id, text: script.trim(), voice, model, format: d.format || 'mp3', fileName: (d.mediaName || '').trim(), srt: d.srt === true, temperature: d.temperature, topP: d.topP }); } catch (e) { setErr(e.message); } };
   return (<>
     <div className="muted small">Speaks a script in a voice that already exists on your Fish Audio account: the one a <b>Fish Voice Profile</b> made, or any voice ID. The audio is saved in Files → Media and delivered as a <b>Media</b> node. Wire the script to <b>Script</b> and the voice ID to <b>Voice ID</b> on the left.</div>
     <FishKeyBox />
@@ -174,6 +175,12 @@ export function FishCloneSection({ project, node, update, runs, startRun, openRu
       <div className="row">
         <select value={model} onChange={(e) => update({ model: e.target.value })} title="Fish Audio text-to-speech model">{Object.entries(MODEL_NOTE).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
         <select value={d.format || 'mp3'} onChange={(e) => update({ format: e.target.value })} title="Audio file format"><option value="mp3">mp3</option><option value="wav">wav</option></select></div>
+      <div className="row" style={{ gap: 10 }}>
+        {[['temperature', 'Temperature', 'How expressive the speech is: higher = more varied, lower = more consistent'], ['topP', 'Top P', 'Diversity of the speech (nucleus sampling). Change this or Temperature, rarely both']].map(([k, label, tip]) => { const w = wiredTo(project, node, k); return (
+          <label key={k} style={{ flex: 1, margin: 0 }} title={`${tip}. 0 to 1, decimals allowed; empty = Fish Audio's default (0.7)`}>{label}
+            <NumberField min={0} max={1} step="0.05" empty="" placeholder="0.7 (default)" disabled={!!w} value={d[k] ?? ''} onCommit={(v) => update({ [k]: v })} />
+            {w && <span className="fhelp">From {nodeTitle(w)}.</span>}</label>); })}
+      </div>
       <div className="field"><label>Name of the generated media</label>
         <input value={d.mediaName || ''} maxLength={120} placeholder="e.g. Lesson 1 narration (empty = automatic name)" onChange={(e) => update({ mediaName: e.target.value })} title="Saved in Files → Media with this name. If it already exists, a number is added instead of overwriting it." /></div>
       <label className="check" title="Fish Audio measures when each word is spoken in the audio it generates. Same voice and price; the SRT is saved in Files → Transcripts and delivered through the transcript dot."><input type="checkbox" checked={d.srt === true} onChange={(e) => update({ srt: e.target.checked })} /> Also output a word-level SRT</label>

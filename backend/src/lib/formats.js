@@ -35,6 +35,7 @@ export const INPUT_FORMATS = {
 const MODEL = (tool) => ({ key: 'model', label: 'Model', kind: 'enum', source: `models:${tool}`, field: 'model', hint: 'Claude model that does the work' });
 const EFFORT = { key: 'effort', label: 'Effort', kind: 'enum', source: 'efforts', field: 'effort', hint: 'Reasoning effort' };
 export const TOOL_OPTIONS = {
+  agentnode: [{ key: 'task', label: 'Task', kind: 'text', field: 'task', hint: 'The job the Agent does (text). The Prompt nodes attached below it are its instructions, not the task' }, MODEL('agentnode'), EFFORT],
   scriptwriter: [MODEL('scriptwriter'), EFFORT],
   voicebox: [
     { key: 'script', label: 'Script', kind: 'text', field: 'script', hint: 'The text to speak: wire a Script Writer\'s Variable (give) here, or an Incoming Webhook field / MCP Tool parameter' },
@@ -44,12 +45,18 @@ export const TOOL_OPTIONS = {
   ],
   strsplit: [{ key: 'removeEmpty', label: 'Remove empty values', kind: 'boolean', field: 'removeEmpty', hint: 'true (default): pieces that are empty text are dropped from the list ("a..b" gives a, b). false: exactly like Python, empty pieces stay' }],
   strtransform: [{ key: 'matchCase', label: 'Match case', kind: 'boolean', field: 'matchCase', hint: 'true: keys only match text written in exactly the same case (default false: "sql" also matches "SQL")' }],
+  transmod: [
+    { key: 'modulation', label: 'Modulation Value', kind: 'number', integer: true, min: 1, max: 100000, field: 'modulation', hint: 'A whole number of 1 or more: how many neighbouring cues of the transcript become ONE cue (word-by-word SRT + 5 = 5 words per cue; normal SRT + 2 = two sentences per cue). 1 keeps the transcript as it is' },
+    { key: 'mergeLeftover', label: 'Merge the short last group', kind: 'boolean', field: 'mergeLeftover', hint: 'When the cue count is not a multiple of the Modulation Value, the last group is shorter. false (default): it stays its own short cue. true: it is folded into the group before it, so no cue is shorter than asked' },
+  ],
   fishprofile: [{ key: 'voiceName', label: 'Voice name', kind: 'text', field: 'voiceName', hint: 'Name of the voice on your Fish Audio account (empty = this node\'s title)' }],
   fishclone: [
     { key: 'script', label: 'Script', kind: 'text', field: 'script', hint: 'The text to speak: wire a Variable (a Script Writer\'s, or a Fish Scripting Agent\'s tagged script) here, or an Incoming Webhook field / MCP Tool parameter' },
     { key: 'voice', label: 'Voice ID', kind: 'enum', source: 'fish-voices', field: 'voice', hint: 'One of the voices on your Fish Audio account (listed by name; the voice ID is what is stored). A Fish Voice Profile\'s voice ID Variable can be wired here too' },
     { key: 'model', label: 'Model', kind: 'enum', source: 'fish-models', field: 'model', hint: 's3-pro ($15 per million UTF-8 bytes of text, needs API credit) or s3-pro-free (same model, $0, fair-use limits)' },
     { key: 'mediaName', label: 'Media name', kind: 'text', field: 'mediaName', hint: 'Name of the generated audio in Files → Media' },
+    { key: 'temperature', label: 'Temperature', kind: 'number', min: 0, max: 1, field: 'temperature', hint: 'How expressive the speech is, 0 to 1 (decimals allowed): higher = more varied, lower = more consistent. Empty = Fish Audio\'s default (0.7)' },
+    { key: 'topP', label: 'Top P', kind: 'number', min: 0, max: 1, field: 'topP', hint: 'Diversity of the speech (nucleus sampling), 0 to 1 (decimals allowed). Empty = Fish Audio\'s default (0.7). Change this or Temperature, rarely both' },
     { key: 'srt', label: 'Word-level SRT', kind: 'boolean', field: 'srt', hint: 'true: also make a word-level SRT (one cue per word, timings measured by Fish Audio on the generated audio) and deliver it through its transcript port to a Transcript node' },
   ],
   fishscript: [
@@ -62,7 +69,8 @@ export const TOOL_OPTIONS = {
   autocut: [MODEL('autocut'), EFFORT],
   webcontext: [{ key: 'url', label: 'Link', kind: 'text', field: 'url', hint: 'The web page to read' }, MODEL('webcontext'), EFFORT],
   glbmaker: [{ key: 'durationSec', label: 'Duration (s)', kind: 'number', min: 1, max: 60, field: 'durationSec', hint: 'Length of the animation in seconds' }, MODEL('glbmaker'), EFFORT],
-  templategen: [{ key: 'durationSec', label: 'Duration (s)', kind: 'number', min: 1, max: 60, field: 'durationSec', hint: 'Length of the example in seconds (ignored when Static)' },
+  templategen: [{ key: 'engine', label: 'Engine', kind: 'enum', source: 'template-engines', field: 'engine', hint: 'What the template is written in: "remotion" (default) or "hyperframes" (HTML, CSS and GSAP, written by the Hyperframe Agent after the Visual Design Agent)' },
+    { key: 'durationSec', label: 'Duration (s)', kind: 'number', min: 1, max: 60, field: 'durationSec', hint: 'Length of the example in seconds (ignored when Static)' },
     { key: 'static', label: 'Static', kind: 'boolean', field: 'static', hint: 'Make a static template: the base visual look only (no animation, no duration)' }],
 };
 // Start node: per AGENT, a Model and an Effort choice ("model:<agentId>" / "effort:<agentId>", ports "opt:model:<agentId>" ...). A trigger-started

@@ -1181,3 +1181,172 @@ aside button.add svg { flex: none; }
 .fixl-foot { align-items:center; flex-wrap:wrap; }
 .fixl-send { display:flex; flex-direction:column; gap:3px; } .fixl-send select { width:100%; }
 .fixl-form label.inline { display:flex; align-items:center; gap:8px; } .fixl-form label.inline select { flex:1 1 auto; min-width:0; text-overflow:ellipsis; }
+
+/* Hovering a wire: it lights up, gets bolder and clearer (keeps its own colour and dash style) */
+.react-flow__edge .react-flow__edge-path { transition:stroke-width .15s, filter .15s, opacity .15s; }
+.react-flow:not(.rr-picking) .react-flow__edge:not(.live-feed):not(.live-fire):hover .react-flow__edge-path { stroke-width:3.5px !important; opacity:1 !important; filter:brightness(1.35) saturate(1.2) drop-shadow(0 0 5px currentColor) drop-shadow(0 0 3px rgba(167,139,250,.85)); }
+.react-flow__edge:hover { z-index:1000 !important; }
+
+/* a wire picked out from the Rerouter's list (see Reroutes.jsx): lit up, bold, on top, even when it is animating */
+.react-flow__edge.rr-hot { z-index:1000 !important; }
+.react-flow__edge.rr-hot .react-flow__edge-path { stroke:#a78bfa !important; stroke-width:4px !important; opacity:1 !important; filter:brightness(1.5) drop-shadow(0 0 6px #a78bfa) drop-shadow(0 0 12px rgba(139,92,246,.8)); }
+
+/* Rerouter list: rows are dragged up and down to reorder */
+.rr-lane { cursor:grab; user-select:none; touch-action:none; position:relative; }
+.rr-lanes.dragging, .rr-lanes.dragging .rr-lane { cursor:grabbing; }
+.rr-lane.drag { z-index:5; background:#2a2f45; box-shadow:0 8px 22px #0009, 0 0 0 1px #a78bfa88; opacity:.95; pointer-events:none; }
+.rr-lane.drop-before::before, .rr-lane.drop-after::after { content:''; position:absolute; left:6px; right:6px; height:3px; border-radius:2px; background:#a78bfa; box-shadow:0 0 8px #a78bfa; }
+.rr-lane.drop-before::before { top:-4px; } .rr-lane.drop-after::after { bottom:-4px; }
+
+/* Add menu: bigger, coloured icon tiles (each node has its own colour) */
+.am-pop.drawer .am-ico { width:56px; height:56px; border-radius:16px; color:var(--c); background:linear-gradient(145deg, color-mix(in srgb, var(--c) 38%, transparent), color-mix(in srgb, var(--c) 12%, transparent)); border:1px solid color-mix(in srgb, var(--c) 55%, transparent); box-shadow:0 6px 18px color-mix(in srgb, var(--c) 28%, transparent), inset 0 1px 0 #ffffff1a; }
+.am-pop.drawer .am-ico svg { stroke-width:2.2; filter:drop-shadow(0 0 6px color-mix(in srgb, var(--c) 70%, transparent)); }
+.am-pop.drawer .am-item:hover .am-ico, .am-pop.drawer .am-item.active .am-ico { box-shadow:0 8px 24px color-mix(in srgb, var(--c) 45%, transparent), inset 0 1px 0 #ffffff26; }
+
+/* Add menu hover drama: lift, coloured glow, light sweep, tile pop-and-tilt, icon pulse */
+@keyframes am-sweep { from { transform:translateX(-120%) skewX(-18deg); } to { transform:translateX(260%) skewX(-18deg); } }
+@keyframes am-pulse { 0%,100% { filter:drop-shadow(0 0 5px color-mix(in srgb, var(--c) 60%, transparent)); } 50% { filter:drop-shadow(0 0 14px var(--c)); } }
+.am-pop.drawer .am-item { position:relative; overflow:hidden; transition:transform .22s cubic-bezier(.2,.9,.3,1.3), border-color .18s, background .18s, box-shadow .22s; }
+.am-pop.drawer .am-item::after { content:''; position:absolute; top:0; bottom:0; left:0; width:38%; pointer-events:none; opacity:0; background:linear-gradient(100deg, transparent, color-mix(in srgb, var(--c) 30%, #ffffff30), transparent); transform:translateX(-120%) skewX(-18deg); }
+.am-pop.drawer .am-item:hover, .am-pop.drawer .am-item.active { transform:translateX(5px) scale(1.012); box-shadow:0 10px 34px color-mix(in srgb, var(--c) 30%, transparent), inset 3px 0 0 var(--c); }
+.am-pop.drawer .am-item:hover::after, .am-pop.drawer .am-item.active::after { opacity:1; animation:am-sweep .75s ease-out 1; }
+.am-pop.drawer .am-ico { transition:transform .3s cubic-bezier(.2,.9,.3,1.6), box-shadow .22s; }
+.am-pop.drawer .am-item:hover .am-ico, .am-pop.drawer .am-item.active .am-ico { transform:scale(1.14) rotate(-7deg); }
+.am-pop.drawer .am-item:hover .am-ico svg, .am-pop.drawer .am-item.active .am-ico svg { animation:am-pulse 1.4s ease-in-out infinite; }
+.am-pop.drawer .am-item:hover .am-txt b, .am-pop.drawer .am-item.active .am-txt b { color:color-mix(in srgb, var(--c) 40%, #fff); }
+@media (prefers-reduced-motion:reduce) { .am-pop.drawer .am-item, .am-pop.drawer .am-ico { transition:none; } .am-pop.drawer .am-item::after, .am-pop.drawer .am-ico svg { animation:none !important; } }
+/* rows must never shrink in the list (overflow:hidden had let them collapse) */
+.am-pop.drawer .am-item { flex:none; min-height:fit-content; }
+.am-pop.drawer .am-ico { flex:none; }
+.am-pop.drawer .am-body { overflow-x:hidden; }
+
+/* =====================================================================================================
+   Right panel polish v2 (frontend only, scoped to <aside>): calmer notices, card sections with a clear header, row-style switches,
+   grouped fields, one look for every node's panel. Only CSS: no markup other than the Web Interface "id" card.
+   ===================================================================================================== */
+aside { --c-card:linear-gradient(180deg,#161c2c,#121724); }
+.aside-body > .panel { gap:14px; padding:16px 16px 36px; }
+
+/* header: kind as a quiet label, title large, the hint below it small and unboxed */
+aside .node-head { gap:4px; padding:0 2px 2px; }
+aside .node-head .muted { display:inline-flex; align-self:flex-start; padding:3px 9px; border-radius:999px; background:#7c5cff1c; border:1px solid #7c5cff40; color:#c9bbff; font-size:10px; letter-spacing:1px; }
+aside .node-head b { display:flex; align-items:center; gap:9px; font-size:20px; letter-spacing:-.3px; }
+aside .node-head b svg { flex:none; width:22px; height:22px; padding:5px; box-sizing:content-box; border-radius:10px; background:#7c5cff24; border:1px solid #7c5cff48; color:#cdbfff; }
+aside .hint.info { background:transparent; border:0; border-left:2px solid #2f6f8c; border-radius:0 8px 8px 0; padding:2px 0 2px 11px; font-size:11.5px; line-height:1.55; color:#7f95a6; }
+aside .hint.info b { color:#a9c3d3; font-weight:600; }
+aside .hint { border-radius:11px; }
+
+/* section cards */
+aside details, aside section.agent { background:var(--c-card); border-color:#252d44; border-radius:16px; overflow:hidden; box-shadow:0 1px 0 #ffffff08 inset, 0 6px 20px #0004; }
+aside details { padding:0 15px 15px; }
+aside details:not([open]) { padding-bottom:0; }
+aside details > summary { margin:0 -15px !important; padding:13px 15px; font-size:14.5px; letter-spacing:-.1px; transition:background .15s; }
+aside details > summary:hover { background:#ffffff06; }
+aside details[open] > summary { border-bottom:1px solid #222a40; background:#ffffff04; }
+aside details > summary + * { margin-top:14px; }
+aside details > :not(summary) + :not(summary) { margin-top:12px; }
+aside details.plain > summary { padding:11px 15px; }
+aside details.ctx-nodes { background:#0e1320; border-radius:12px; padding:0 13px 12px; } aside details.ctx-nodes > summary { margin:0 -13px !important; padding:10px 13px; }
+aside section.agent { padding:15px; }
+aside section.agent > header > i { width:36px; height:36px; border-radius:11px; }
+
+/* groups inside a panel */
+.grp { gap:12px; } .grp + .grp { padding-top:16px; }
+.grp-t { font-size:10.5px; letter-spacing:1.1px; }
+.field { gap:7px; } .field > label { font-size:12.5px; color:#cfd4e3; }
+.fhelp { font-size:11.5px; color:#707893; }
+aside label:not(.check):not(.skill-row):not(.inline):not(.drop):not(.field) { margin:6px 0 5px; }
+aside :where(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=color],[type=hidden]), select, textarea) { border-radius:11px; background-color:#0b0f19; border-color:#283049; transition:border-color .15s, box-shadow .15s, background-color .15s; }
+aside :where(input, select, textarea):focus { background-color:#0d1220; }
+
+/* buttons: a little more presence, one radius */
+aside button { border-radius:11px; transition:background .15s, border-color .15s, transform .08s, filter .15s; }
+aside button.primary { box-shadow:0 6px 18px #6e4cf040, inset 0 1px 0 #ffffff33; }
+aside button.mini, aside a.mini { border-radius:9px; }
+aside a.mini { display:inline-flex; align-items:center; gap:6px; min-height:26px; padding:0 11px; font-size:12px; font-weight:600; color:var(--c-text); text-decoration:none; background:#1b2133; border:1px solid #2f3856; cursor:pointer; white-space:nowrap; flex:none; }
+aside a.mini:hover { background:#232b44; border-color:#44507a; color:#fff; }
+aside a.mini.whx-open { color:#e9fffb; background:linear-gradient(180deg,#1c7a70,#14574f); border-color:#2dd4bf77; }
+aside a.mini.whx-open:hover { background:linear-gradient(180deg,#22897d,#186a60); border-color:#2dd4bf; }
+
+/* notices: a soft tint and a colour bar instead of a hard box */
+aside .whx-info, aside .whx-warn, aside .whx-bad { position:relative; padding:10px 12px 10px 15px; border-radius:11px; font-size:12.5px; line-height:1.55; overflow:hidden; }
+aside .whx-info::before, aside .whx-warn::before, aside .whx-bad::before { content:''; position:absolute; left:0; top:0; bottom:0; width:3px; background:currentColor; opacity:.7; }
+aside .whx-info { background:#0f1f2c; border-color:#1b3a4c; color:#8fc6e0; }
+aside .whx-warn { background:#241d0e; border-color:#4c3d17; color:#f0c75e; }
+aside .whx-bad { background:#2a1418; border-color:#58262f; color:#ff9a9a; }
+aside .whx-info b, aside .whx-warn b { color:inherit; filter:brightness(1.2); }
+aside .err { border-radius:11px; }
+
+/* Web Interface + other whx panels */
+aside .whx { gap:14px; }
+aside .whx-url { padding:8px; gap:9px; border-radius:13px; background:#0b0f19; border-color:#283049; }
+aside .whx-url code { background:transparent; padding:0; color:#b8c2e4; font-size:12px; }
+.whx-id { display:flex; flex-direction:column; gap:12px; padding:14px; border:1px solid #252d44; border-radius:14px; background:var(--c-card); }
+.whx-id > label { margin:0 !important; }
+.whx-id textarea { min-height:68px; }
+aside label.whx-sw { align-items:flex-start; gap:12px !important; padding:12px 13px !important; margin:0 !important; border:1px solid #252d44; border-radius:13px; background:#10151f; transition:border-color .15s, background .15s; }
+aside label.whx-sw:hover { border-color:#3a4568; background:#131928; }
+aside label.whx-sw > span { font-size:13px; line-height:1.4; color:#e8eaf0; }
+aside label.whx-sw > span .muted, aside label.whx-sw > span small { color:#7d86a0; font-size:11.5px; }
+aside .whx-tabs { padding:4px; border-radius:13px; background:#0a0d14; border:1px solid #232b40; gap:3px; }
+aside .whx-tabs button { min-height:32px; border-radius:10px; font-size:12.5px; padding:0 4px; }
+aside .whx-tabs button.on { background:linear-gradient(180deg,#273056,#1e2646); color:#fff; border-color:#44507f; box-shadow:0 2px 8px #0005; }
+aside .whx-pane { gap:12px; }
+aside .whx-card, aside .whx-fld { border-radius:14px; border-color:#252d44; background:#10151f; }
+aside .whx-card-h { padding:11px 10px 11px 13px; }
+aside .whx-h { margin-top:4px; }
+aside .whx-code-box { border-radius:13px; border-color:#252d44; }
+aside .whx-chips .chip, aside .chip { border-radius:999px; }
+
+/* status chips on run rows, list cards */
+aside ul.cards > li { border-radius:13px; }
+aside .chip.done { color:#6ee7b7; } aside .chip.failed { color:#fca5a5; } aside .chip.running { color:#93c5fd; }
+aside .skill-row { border-radius:12px; padding:10px 13px; }
+aside ::-webkit-scrollbar { width:8px; height:8px; } aside ::-webkit-scrollbar-thumb { background:#2a3350; border-radius:8px; } aside ::-webkit-scrollbar-thumb:hover { background:#38426a; }
+/* the link gets its own line: it was cut to "http://lo…" between the badge and two buttons */
+aside .whx-url:has(.whx-open) { flex-wrap:wrap; }
+aside .whx-url:has(.whx-open) > code { order:3; flex:1 0 100%; padding:7px 10px; border-radius:9px; background:#080b13; border:1px solid #1f2639; }
+aside .whx-url:has(.whx-open) > .whx-post { margin-right:auto; }
+
+/* ===== Right panel v3: less to read, more room, the important things always in reach ===== */
+.aside-body > .panel { gap:16px; padding:0 18px 40px; }
+.aside-body > .panel > :first-child { margin-top:16px; }
+/* the node's name stays on screen while its settings scroll */
+aside .panel > .node-head { position:sticky; top:0; z-index:6; margin:0 -18px; padding:14px 20px 12px; background:#0f131cf2; backdrop-filter:blur(10px); border-bottom:1px solid #1f2638; gap:6px; }
+aside .panel > .node-head b { font-size:18px; min-width:0; overflow-wrap:anywhere; }
+aside .panel > .node-head .muted { align-self:flex-start; }
+
+/* folded help: two quiet lines and a "more" tab; click to open */
+aside [data-fold] { position:relative; cursor:pointer; --fold-bg:#141a29; }
+aside [data-fold]:not([data-open]) { display:-webkit-box !important; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden; flex-shrink:0; }
+aside [data-fold]:not([data-open])::after { content:'more ▾'; position:absolute; right:0; bottom:0; padding:0 0 0 34px; font-size:11px; line-height:1.55; font-weight:700; color:#a996ff; background:linear-gradient(90deg,transparent,var(--fold-bg) 30px); }
+aside .fhelp[data-fold]:not([data-open])::after { line-height:1.45; }
+aside [data-fold]:hover { color:#aab4cc; }
+aside .hint.info[data-fold] { --fold-bg:#0f131c; }
+aside .whx-info[data-fold] { --fold-bg:#0f1f2c; padding-bottom:10px; }
+aside .whx-info[data-fold]:not([data-open]) { padding-bottom:0; border-bottom-width:10px; border-bottom-color:transparent; }
+aside .whx-info[data-fold]:not([data-open])::after { right:12px; }
+
+/* the Run / Generate button follows you to the bottom of its section */
+aside details, aside section.agent { overflow:clip; }
+aside details > .row:has(> button.primary) { position:sticky; bottom:0; z-index:5; margin-left:-15px !important; margin-right:-15px !important; padding:11px 15px; background:#131827f5; border-top:1px solid #232b41; backdrop-filter:blur(8px); }
+aside details > .row:has(> button.primary):last-child { margin-bottom:-15px; }
+aside button.primary.grow { min-height:42px; font-size:14px; letter-spacing:.1px; }
+
+/* more air, clearer hierarchy */
+aside details > summary { padding-top:15px; padding-bottom:15px; }
+aside details > summary + * { margin-top:16px; }
+aside details > :not(summary) + :not(summary) { margin-top:14px; }
+aside .field { gap:8px; }
+aside .field > label, aside label:not(.check):not(.skill-row):not(.inline):not(.drop):not(.field):not(.whx-sw) { color:#e1e5f0; font-weight:650; }
+aside .grp-t { color:#a9b1c9; }
+aside .fhelp { color:#7b839c; }
+aside { --ctl:40px; }
+
+/* the Agent's tool switches: name + tool id on one tidy line */
+aside .check .tool-n { display:flex; align-items:baseline; justify-content:space-between; gap:10px; flex:1; min-width:0; }
+aside .check .tool-n small { font:11px/1 ui-monospace,Menlo,monospace; color:#6f7894; padding:3px 7px; border-radius:6px; background:#ffffff0a; }
+/* number fields and the model picker get the room they need (placeholders and model names were cut) */
+aside .field input[type=number] { width:100%; }
+aside .row > .field { flex:1 1 0; min-width:0; }
+aside .row > select:first-child:not(:has(~ .grow)) { flex-grow:1.8; }

@@ -12,11 +12,11 @@ export default function TemplateSection({ project, node, update }) {
   useEffect(() => { if (mode === 'clip') api.clips().then((l) => setClips(l.filter((c) => !c.template))).catch(() => setClips([])); }, [mode]);
   const [saved, setSaved] = useState([]); // saved templates (Global): copied into this node
   useEffect(() => { api.clips().then((l) => setSaved(l.filter((c) => c.template))).catch(() => {}); }, []);
-  const loadSaved = async (id) => { if (!id) return; const c = saved.find((x) => x.id === id); try { const { code } = await api.clipScene(id); update({ mode: 'code', code, durationSec: c.durationSec, static: !!c.static, name: d.name?.trim() ? d.name : c.name }); toast('Template loaded', `${c.name} — copied into this node.`); } catch (e) { toast('Could not load', e.message, 'error'); } };
+  const loadSaved = async (id) => { if (!id) return; const c = saved.find((x) => x.id === id); try { const { code, lang = '' } = await api.clipScene(id); update({ mode: 'code', code, lang, durationSec: c.durationSec, static: !!c.static, name: d.name?.trim() ? d.name : c.name }); toast('Template loaded', `${c.name} — copied into this node.`); } catch (e) { toast('Could not load', e.message, 'error'); } };
   const [saving, setSaving] = useState(false);
   const saveGlobal = async () => {
     setSaving(true);
-    try { const c = await api.saveTemplate(project.id, d.name?.trim() || 'Template', d.code, d.durationSec || 5, !!d.static); toast('Saved to Global', `“${c.name}” · ${c.static ? 'static' : `${c.durationSec}s`} — pick it in any project: Template node → Saved clip.`); }
+    try { const c = await api.saveTemplate(project.id, d.name?.trim() || 'Template', d.code, d.durationSec || 5, !!d.static, d.lang); toast('Saved to Global', `“${c.name}” · ${c.static ? 'static' : `${c.durationSec}s`} — pick it in any project: Template node → Saved clip.`); }
     catch (e) { toast('Could not save', e.message, 'error'); } finally { setSaving(false); }
   };
   return (<>
@@ -38,9 +38,10 @@ export default function TemplateSection({ project, node, update }) {
       : !clips.length ? <div className="muted small">No SceneFlow clips yet. Open a node that has a scene and use “Save as SceneFlow clip”.</div>
       : <ul className="cards">{clips.map((c) => (<li key={c.id} className={`clickable ${d.clipId === c.id ? 'on' : ''}`} onClick={() => update({ clipId: c.id, clipName: c.name, durationSec: undefined })}>{/* the clip brings its own length: a length typed in code mode would override it */}
           <span>{d.clipId === c.id ? '●' : '○'}</span><b className="small grow">{c.name}</b><span className="muted small">{c.type} · {c.durationSec}s</span></li>))}</ul>)
-      : <label>Remotion code
-        <textarea className="tpl-code" rows={16} spellCheck={false} value={d.code || ''} placeholder={'import { AbsoluteFill, useCurrentFrame } from "remotion";\n\nexport default function Scene() {\n  …\n}'} onChange={(e) => update({ code: e.target.value })} />
-      </label>}
+      : <><label>Code language<select value={d.lang === 'html' ? 'html' : ''} onChange={(e) => update({ lang: e.target.value })}><option value="">Remotion (tsx)</option><option value="html">HyperFrames (HTML)</option></select></label>
+      <label>{d.lang === 'html' ? 'HyperFrames composition' : 'Remotion code'}
+        <textarea className="tpl-code" rows={16} spellCheck={false} value={d.code || ''} placeholder={d.lang === 'html' ? '<div id="root" data-composition-id="main" data-start="0" data-duration="5" data-width="1920" data-height="1080">\n  …\n</div>' : 'import { AbsoluteFill, useCurrentFrame } from "remotion";\n\nexport default function Scene() {\n  …\n}'} onChange={(e) => update({ code: e.target.value })} />
+      </label></>}
     {mode === 'code' && <>
       <label className={d.static ? 'off' : ''}>Length (seconds){d.static && <span className="muted small"> · not used: static</span>}<input type="number" min="1" max="120" step="0.5" disabled={!!d.static} value={d.durationSec ?? 5} onChange={(e) => update({ durationSec: e.target.value === '' ? '' : +e.target.value })} /></label>
       <button className="wide" disabled={saving || !d.code?.trim()} onClick={saveGlobal} title="Keeps this template in Global (a SceneFlow clip) so any project can use it">{saving ? 'Saving…' : <><Icon name="globe" /> Save to Global</>}</button>

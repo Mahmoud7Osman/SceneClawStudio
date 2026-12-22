@@ -8,7 +8,7 @@ import { qrMatrix } from '../../lib/qr.js';
 
 const rid = () => Math.random().toString(36).slice(2, 8);
 const OKIND = { text: 'Text', number: 'Number', boolean: 'Yes / No', list: 'List', map: 'Key / value', files: 'File', empty: 'Waiting', none: 'Not wired' };
-const KIND = { button: 'Button', textarea: 'Text', text: 'Text', choice: 'Choice', boolean: 'Switch', number: 'Number', file: 'File upload', none: 'Not wired' };
+const KIND = { button: 'Button', textarea: 'Text', text: 'Text', choice: 'Choice', boolean: 'Switch', number: 'Number', float: 'Decimal number', file: 'File upload', none: 'Not wired' };
 const ago = (t) => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`; };
 function CopyBtn({ text, label = 'Copy' }) {
   const [ok, setOk] = useState(false);
@@ -63,15 +63,17 @@ export default function WebAppSection({ project, node, update, save }) {
 
   return (<div className="whx">
     <div className="whx-url"><span className={`whx-post ${on ? '' : 'off'}`} style={on ? undefined : { background: '#4a5266', color: '#cbd0dd' }}>{on ? 'WEB · serving' : 'WEB · off'}</span>
-      <code className="grow ellipsis" title={link}>{doc ? link.replace(/reverse_proxy=.*/, 'reverse_proxy=…') : 'loading…'}</code>{doc && <CopyBtn text={link} label="Copy link" />}</div>
+      <code className="grow ellipsis" title={link}>{doc ? link.replace(/reverse_proxy=.*/, 'reverse_proxy=…') : 'loading…'}</code>{doc && <a className="mini whx-open" href={link} target="_blank" rel="noopener noreferrer" title="Open the page in a new tab"><Icon name="link" size={13} /> Open</a>}{doc && <CopyBtn text={link} label="Copy link" />}</div>
     {err && <div className="whx-bad">{err}</div>}
+    <div className="whx-id">
+      <label><span>App name <span className="muted">(shown on the page; empty = the project's name)</span></span><input value={d.appName || ''} placeholder={project.name} onChange={(e) => update({ appName: e.target.value })} /></label>
+      <label><span>Description <span className="muted">(shown under the name on the page)</span></span><textarea rows={2} value={d.description || ''} placeholder="e.g. Order a product video: pick the style, type the headline, then start the render." onChange={(e) => update({ description: e.target.value })} /></label>
+    </div>
     <Sw checked={on} onChange={(v) => update({ enabled: v })} title="Serve this web interface" sub="Off: the page and its API answer 503." />
     <Sw checked={d.improve !== false} onChange={(v) => update({ improve: v })} title="Suggest Changes and Auto Fix on the Home page" sub="Lets people with the link change the whole video (like the Video section’s whole-video tools) from the page. Off: the two buttons are hidden." />
     <div className="whx-tabs">{[['outputs', `Inputs${outputs.length ? ` · ${outputs.length}` : ''}`], ['inputs', `Outputs${inputs.length ? ` · ${inputs.length}` : ''}`], ['page', 'Open'], ['connect', 'Connect'], ['activity', 'Activity']].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
 
     {tab === 'inputs' && <div className="whx-pane">
-      <label><span>App name <span className="muted">(shown on the page; empty = the project's name)</span></span><input value={d.appName || ''} placeholder={project.name} onChange={(e) => update({ appName: e.target.value })} /></label>
-      <label><span>Description <span className="muted">(shown under the name on the page)</span></span><textarea rows={2} value={d.description || ''} placeholder="e.g. Order a product video: pick the style, type the headline, then start the render." onChange={(e) => update({ description: e.target.value })} /></label>
       <div className="whx-info">Each output is a port on the <b>right</b> of the node. <b>Wire it to a trigger</b> (Start → Preview / Bulk Preview / Render, a tool's Trigger) and it becomes a <b>button</b> on the page. <b>Wire it to a Prompt / Context input, a tool option or a Media / Assets input</b> and it becomes a <b>field</b>, typed by what it feeds.</div>
       {doc?.problems?.map((p, i) => <div className="whx-warn" key={i}>{p}</div>)}
       {inputs.length === 0 && <div className="muted small">No outputs yet.</div>}
@@ -79,7 +81,7 @@ export default function WebAppSection({ project, node, update, save }) {
         <div className="whx-fld" key={i.id}>
           <div className="whx-fld-h">
             <input className="grow" value={i.name || ''} placeholder="Name shown on the page" onChange={(e) => setI(i.id, { name: e.target.value })} />
-            <span className={`wa-kind ${kind}`} title={x?.what ? `Sends: ${x.what.join(', ')}` : x?.target ? `Feeds: ${x.target}` : x?.problem || ''}>{KIND[kind] || kind}</span>
+            <span className={`wa-kind ${kind}`} title={x?.what ? `Sends: ${x.what.join(', ')}` : x?.target ? `Feeds: ${x.target}` : x?.problem || ''}>{kind === 'number' && x?.float ? KIND.float : KIND[kind] || kind}</span>
             <button className="ghost mini" title="Remove this output" onClick={() => update({ inputs: inputs.filter((y) => y.id !== i.id) })}><Icon name="trash" /></button>
           </div>
           <input value={i.description || ''} placeholder="Description (shown under it on the page)" onChange={(e) => setI(i.id, { description: e.target.value })} />

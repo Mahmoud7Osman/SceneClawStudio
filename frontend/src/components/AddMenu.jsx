@@ -19,7 +19,30 @@ const SECTIONS = [
   { id: 'global', label: 'Global Nodes', icon: 'archive', color: '#a78bfa', hint: 'Everything you saved to Global: nodes, node groups, SceneClaw clips and templates. Manage them here (rename, delete, share, import)' },
 ];
 // which section each built-in node lives in (the rest stay where they are declared)
-const MOVE = { setvalue: 'logic', randomnumber: 'logic', arithmetic: 'logic', scriptwriter: 'agents', research: 'agents', webcontext: 'agents', templategen: 'agents', glbmaker: 'agents', autocut: 'agents', transcriptsplit: 'agents', mediainject: 'agents', startup: 'logic', delay: 'logic', variable: 'logic', compare: 'logic', shellcmd: 'logic', inwebhook: 'mcp', webapp: 'mcp', outwebhook: 'mcp', mcpserver: 'mcp', mcptool: 'mcp', fishprofile: 'fish', fishclone: 'fish', fishscript: 'fish', strtransform: 'logic', fishhealth: 'fish', listiter: 'logic', mapiter: 'logic', truevalue: 'logic', falsevalue: 'logic', repeat: 'logic', strsplit: 'logic' };
+// per-node colour + icon (falls back to the section's colour / the node's own icon): True is green, False red, and so on
+const TONE = {
+  truevalue: { c: '#22c55e', icon: 'check' }, falsevalue: { c: '#ef4444', icon: 'x' }, variable: { c: '#38bdf8', icon: 'box' }, setvalue: { c: '#fbbf24', icon: 'pen' },
+  randomnumber: { c: '#e879f9', icon: 'star' }, arithmetic: { c: '#facc15', icon: 'plus' }, compare: { c: '#60a5fa', icon: 'sliders' }, repeat: { c: '#fb923c', icon: 'refresh' },
+  listiter: { c: '#2dd4bf', icon: 'list' }, mapiter: { c: '#22d3ee', icon: 'grid' }, strtransform: { c: '#a78bfa', icon: 'type' }, strsplit: { c: '#f472b6', icon: 'scissors' },
+  // timeline
+  video: { c: '#7c5cff' }, manim: { c: '#3b82f6' }, three: { c: '#14b8a6' }, hyperframes: { c: '#f43f5e' }, transition: { c: '#f59e0b' },
+  // agents + toolbox
+  transmod: { c: '#a3e635' }, agentnode: { c: '#e879f9' }, scriptwriter: { c: '#f472b6' }, voicebox: { c: '#fb923c' }, research: { c: '#60a5fa' }, webcontext: { c: '#38bdf8' }, templategen: { c: '#a78bfa' },
+  glbmaker: { c: '#2dd4bf' }, autocut: { c: '#f87171' }, transcriptsplit: { c: '#fbbf24' }, mediainject: { c: '#34d399' }, transcribe: { c: '#818cf8' },
+  pptx: { c: '#fb7185' }, pptemplate: { c: '#c084fc' }, previewscreen: { c: '#22d3ee' }, framepuller: { c: '#4ade80' }, base64enc: { c: '#94a3b8' }, base64dec: { c: '#cbd5e1' },
+  chromakey: { c: '#22c55e' }, mediasplit: { c: '#f97316' }, mediamerge: { c: '#06b6d4' }, recorder: { c: '#ef4444' },
+  // fish audio
+  fishhealth: { c: '#4ade80' }, fishprofile: { c: '#06b6d4' }, fishclone: { c: '#8b5cf6' }, fishscript: { c: '#f472b6' },
+  // mcp / http
+  inwebhook: { c: '#38bdf8' }, outwebhook: { c: '#fb923c' }, webapp: { c: '#a78bfa' }, mcpserver: { c: '#2dd4bf' },
+  // sub-nodes
+  prompt: { c: '#fbbf24' }, context: { c: '#60a5fa' }, media: { c: '#f472b6' }, transcript: { c: '#818cf8' }, examples: { c: '#34d399' }, assets: { c: '#fb923c' }, brand: { c: '#e879f9' },
+  skill: { c: '#facc15' }, music: { c: '#a78bfa' }, sfx: { c: '#22d3ee' }, template: { c: '#2dd4bf' }, mcptool: { c: '#38bdf8' },
+  // annotation
+  text: { c: '#f1f5f9' }, rect: { c: '#60a5fa' }, circle: { c: '#f472b6' }, reroute: { c: '#fbbf24' }, pen: { c: '#ff5c7a' },
+  delay: { c: '#f59e0b', icon: 'timer' }, shellcmd: { c: '#4ade80', icon: 'terminal' }, startup: { c: '#34d399', icon: 'play' },
+};
+const MOVE = { setvalue: 'logic', randomnumber: 'logic', arithmetic: 'logic', scriptwriter: 'agents', research: 'agents', webcontext: 'agents', templategen: 'agents', glbmaker: 'agents', autocut: 'agents', transcriptsplit: 'agents', mediainject: 'agents', startup: 'logic', delay: 'logic', variable: 'logic', compare: 'logic', shellcmd: 'logic', inwebhook: 'mcp', webapp: 'mcp', outwebhook: 'mcp', mcpserver: 'mcp', mcptool: 'mcp', fishprofile: 'fish', fishclone: 'fish', fishscript: 'fish', agentnode: 'agents', strtransform: 'logic', fishhealth: 'fish', listiter: 'logic', mapiter: 'logic', truevalue: 'logic', falsevalue: 'logic', repeat: 'logic', strsplit: 'logic' };
 const ITEMS = [
   { s: 'annotation', type: 'text', icon: 'T', label: 'Text', hint: 'Click on the canvas and type', kw: 'annotation annotate paint draw note label text write' },
   { s: 'annotation', type: 'rect', icon: '▭', label: 'Rectangle', hint: 'Drag to draw a box', kw: 'annotation annotate paint draw rectangle box square shape' },
@@ -31,6 +54,7 @@ const ITEMS = [
   { s: 'timeline', type: 'three', icon: 'cube', label: 'ThreeD Video Node', hint: 'A video node whose picture is a real-time 3D scene (react-three-fiber, GLB models): same sub-nodes as a Video node', kw: '3d three d threed video node three.js r3f glb model scene camera webgl blender poly haven' },
   { s: 'timeline', type: 'hyperframes', icon: 'globe', label: 'Hyperframe Video Node', hint: 'A video node whose overlay is a HyperFrames composition (HTML, CSS, GSAP), written by the Hyperframe Agent: same sub-nodes as a Video node', kw: 'hyperframe hyperframes html css gsap motion graphics kinetic typography web overlay heygen video node' },
   { s: 'timeline', type: 'transition', icon: 'swap', label: 'Transition node', hint: 'Between two video nodes', kw: 'transition fade slide wipe flip cut' },
+  { s: 'toolbox', type: 'agentnode', icon: 'bot', label: 'Agent', hint: 'A general Claude agent: a Skill node = its instructions and everything it needs; Task, Model and Effort in → its answer out (a text Variable)', kw: 'agent claude llm ai assistant prompt instructions skill task model effort haiku sonnet opus system prompt' },
   { s: 'toolbox', type: 'scriptwriter', icon: 'pen', label: 'Script Writer Agent', hint: 'Prompt and Context in → narration script out (a Variable)', kw: 'script writer narration narrator write text claude voiceover' },
   { s: 'toolbox', type: 'voicebox', icon: 'volume', label: 'VoiceBox', hint: 'Script in → speech → Media node', kw: 'voice voicebox narration narrator speech tts audio script' },
   { s: 'toolbox', type: 'strsplit', icon: 'swap', label: 'String Splitter', hint: 'Splits a text into a List like Python\'s text.split("…"): the separator disappears, nothing is trimmed. Text + separator in, a List Variable out', kw: 'string splitter split separator delimiter list python cut divide tokens csv' },
@@ -56,6 +80,7 @@ const ITEMS = [
   { s: 'toolbox', type: 'chromakey', icon: 'palette', label: 'Chroma Key', hint: 'Green screen: tune once, many media in → Preview (live) and Render (burned transparent video) outputs per media', kw: 'chroma key green screen greenscreen keying remove background color similarity smoothness spill video effect filter' },
   { s: 'toolbox', type: 'mediasplit', icon: 'scissors', label: 'Media Splitter', hint: 'One media in + timings like (0-30) → one clip per split, each into a Media node', kw: 'media splitter split cut trim clip segments timings seconds ffmpeg' },
   { s: 'toolbox', type: 'mediamerge', icon: 'link', label: 'Media Merger', hint: 'Several Media nodes in → ONE merged media out, with a fixed gap (seconds) between each', kw: 'media merger merge join concatenate combine stitch append audio video clips together gap delay pause' },
+  { s: 'toolbox', type: 'transmod', icon: 'transcript', label: 'Transcript One-Way Modulator', hint: 'A transcript in + a whole-number Modulation Value → a coarser transcript with the same timing: every N cues merged into one (word-by-word + 5 = 5-word cues; sentences + 2 = two sentences per cue)', kw: 'transcript one-way modulator modulation modulate merge group combine words sentences cues srt word by word coarser sentence subtitle regroup' },
   { s: 'toolbox', type: 'mediainject', icon: 'timer', label: 'Media Injector Agent', hint: 'A Transcript (SRT) with <delay N> tags in → the same media with those pauses inserted + its shifted transcript; an agent can place the pauses for you', kw: 'media injector inject insert pause pauses delay delays silence gap breath break transcript srt timing ffmpeg agent' },
   { s: 'toolbox', type: 'transcriptsplit', icon: 'scissors', label: 'Transcript Splitter Agent', hint: 'An agent suggests chapters for a transcript (or select IN/OUT yourself) → one Transcript node per split, on the same file', kw: 'transcript splitter split chapters agent cut select in out mark segments' },
   { s: 'toolbox', type: 'outwebhook', icon: 'upload', label: 'Outgoing Webhook', hint: 'Sends an HTTP request when triggered (e.g. by Finish → Preview / Render), with project data like $$project$$ and the latest video', kw: 'outgoing webhook http api request post send notify slack n8n zapier make callback video' },
@@ -138,8 +163,8 @@ export default function AddMenu({ onAdd, onAnnotate, selectedLabel, nodes = [], 
   const dragProps = (t) => (t.s === 'annotation' ? {} : { draggable: true,
     onDragStart: (e) => { e.dataTransfer.setData(NODE_DRAG, t.type || t.label); e.dataTransfer.effectAllowed = 'copy'; setDrag({ run: (at) => (t.pick ? t.pick(at) : onAdd(t.type, at)) }); setTimeout(() => setDragging(true), 0); },
     onDragEnd: (e) => { setDrag(null); setDragging(false); if (e.dataTransfer?.dropEffect !== 'none') close(); } }); // a cancelled drag (Esc, or dropped outside the canvas) keeps the drawer open
-  const row = (t, i) => (<button key={t.type || t.label} {...dragProps(t)} title={t.s === 'annotation' ? undefined : 'Click to add, or drag onto the canvas'} className={`am-item ${i === active ? 'active' : ''}`} style={{ '--c': color(t.s) }} role="menuitem" onMouseEnter={() => setActive(i)} onClick={() => run(list[i])}>
-    <span className="am-ico"><Icon name={t.icon} size={16} /></span><span className="am-txt"><b>{t.label}</b><small>{t.hint}</small></span></button>);
+  const row = (t, i) => (<button key={t.type || t.label} {...dragProps(t)} title={t.s === 'annotation' ? undefined : 'Click to add, or drag onto the canvas'} className={`am-item ${i === active ? 'active' : ''}`} style={{ '--c': TONE[t.type]?.c || color(t.s) }} role="menuitem" onMouseEnter={() => setActive(i)} onClick={() => run(list[i])}>
+    <span className="am-ico"><Icon name={TONE[t.type]?.icon || t.icon} size={26} /></span><span className="am-txt"><b>{t.label}</b><small>{t.hint}</small></span></button>);
   const groups = [...new Set(globals.map((x) => x.group))];
 
   return (<div className="am" ref={ref}>

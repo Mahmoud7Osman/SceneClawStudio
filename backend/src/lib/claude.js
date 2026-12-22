@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { config } from '../config.js';
+import { turnLimit } from './agentlimits.js';
 
 // Runs `claude -p` in stream-json mode and turns its output into simple events:
 //   {type:'text', text} | {type:'tool', id, name, summary, input} | {type:'tool_result', id, ok, preview}
@@ -21,11 +22,12 @@ export function runClaude({ cwd, prompt, system, model, effort, allowedTools = [
     args.push('--strict-mcp-config', '--disable-slash-commands', '--setting-sources', 'project');
     if (mcpServers) args.push('--mcp-config', JSON.stringify({ mcpServers }));
     if (resume) args.push('--resume', resume);
-    if (maxTurns) args.push('--max-turns', String(maxTurns));
+    const turns = turnLimit(maxTurns); // Settings → Agents can raise or remove it
+    if (turns) args.push('--max-turns', String(turns));
     if (allowedTools.length) args.push('--allowedTools', allowedTools.join(','));
     if (permissionMode) args.push('--permission-mode', permissionMode);
     args.push('--add-dir', config.home);
-    if (process.env.SCENECLAW_LOG_PROMPTS !== '0') logPrompt({ cwd, prompt, system, model: effort ? `${model || 'default'}/${effort}` : model, allowedTools, mcpServers, resume, maxTurns });
+    if (process.env.SCENECLAW_LOG_PROMPTS !== '0') logPrompt({ cwd, prompt, system, model: effort ? `${model || 'default'}/${effort}` : model, allowedTools, mcpServers, resume, maxTurns: turns });
     const child = spawn(config.claudeBin, args, { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
     let buf = '', err = '', final = '', isError = false, sessionId = null;
     const handle = (line) => {
@@ -45,6 +47,7 @@ export function runClaude({ cwd, prompt, system, model, effort, allowedTools = [
         }
       } else if (m.type === 'result') {
         final = m.result || ''; isError = !!m.is_error;
+        if (m.subtype === 'error_max_turns') { isError = true; final = `turn limit reached (${turns} turns) before the agent finished. Raise or remove it in Settings → Agents.`; }
         const u = m.usage || {};
         onEvent({ type: 'usage', costUsd: m.total_cost_usd, durationMs: m.duration_ms, turns: m.num_turns, tokens: { input: u.input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, cacheRead: u.cache_read_input_tokens || 0, output: u.output_tokens || 0 } });
       }

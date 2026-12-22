@@ -84,7 +84,7 @@ export const api = {
   removeSkillSource: (id) => fetch(`/api/skill-sources/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(j),
   clipScene: (id) => fetch(`/api/clips/${encodeURIComponent(id)}/scene`).then(j),
   clips: () => fetch('/api/clips').then(j),
-  saveTemplate: (id, name, code, durationSec, isStatic) => fetch(`/api/projects/${id}/save-template`, body('POST', { name, code, durationSec, static: !!isStatic })).then(j),
+  saveTemplate: (id, name, code, durationSec, isStatic, lang) => fetch(`/api/projects/${id}/save-template`, body('POST', { name, code, durationSec, static: !!isStatic, lang })).then(j),
   // node presets (Global): a configured node saved without its media; shared as .json, or .zip with the files
   presets: () => fetch('/api/presets').then(j),
   savePreset: (id, data) => fetch(`/api/projects/${id}/presets`, body('POST', data)).then(j),

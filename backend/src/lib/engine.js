@@ -1,3 +1,4 @@
+import { hfSource } from './hyperframes/index.js';
 // Flow engine: everything that happens BETWEEN ToolBox nodes, on the server, so it works with the browser closed.
 //   data wires     tool "output" -> sub-node "input": a finished tool REPLACES the content of the wired sub-nodes (or makes a new one if none is wired);
 //                  the ToolBox nodes those sub-nodes are attached to then start by themselves (rules in AUTO below)
@@ -6,13 +7,13 @@
 //   busy           an input that changes while its tool runs queues exactly one restart
 // The editor keeps working on its own copy of project.json: every server-side change bumps `rev` and marks the nodes it touched
 // (`engineTouched`), and the editor's next save keeps the engine's version of those nodes (see saveClientProject).
-import { agentEngine } from './engines.js';
+import { agentEngine, templateAgents, nodeEngine } from './engines.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getProject, saveProject, projectDir } from './storage.js';
 import { dropStaleHfWrappers } from './hyperframes/index.js';
 import { writeJson, inDir } from './fsx.js';
-import { startRun, onRunEnd, listRuns } from './runs.js';
+import { startRun, onRunEnd, listRuns, cancelRun } from './runs.js';
 import { executors } from './executors/index.js';
 import { isTool, attachmentsOf, sourceMediaOf, outputTargets, ATTACH_LABEL, nodeTitle, isTriggerEdge, CK_PREVIEW, CK_RENDER } from './graph.js';
 import { listTools as listScripts } from './tools.js';
@@ -32,6 +33,8 @@ import { syncVariables } from './fieldtargets.js';
 import { syncLinks } from './links.js';
 import { mergeSources } from './executors/mediamerge.js';
 import { injectorTranscript } from './executors/mediainject.js';
+import { modTranscript } from './executors/transmod.js';
+import { checkModulation } from './transmod.js';
 import { takeStash } from './executors/base64.js';
 import { pullSource } from './executors/framepuller.js';
 import { transformInputs } from './executors/strtransform.js';
@@ -87,7 +90,7 @@ export function saveClientProject(pid, body) {
 }
 
 // ---- delivery of a tool result
-const REPLACE_KEYS = { media: ['file', 'in', 'out', 'filterFrom', 'label', 'alpha'], transcript: ['file'], context: ['text', 'urls', 'images', 'label'], assets: ['files'], template: ['code', 'durationSec', 'mode', 'use', 'static'] };
+const REPLACE_KEYS = { media: ['file', 'in', 'out', 'filterFrom', 'label', 'alpha'], transcript: ['file'], context: ['text', 'urls', 'images', 'label'], assets: ['files'], template: ['code', 'lang', 'durationSec', 'mode', 'use', 'static'] };
 export function deliver(pid, toolId, type, data, slot, msg, handle) { // slot: unused (kept so the callers keep their shape). Every node wired to the output port is replaced: a word-level and a plain transcript are never told apart by what the node held before
   let replaced = []; let screenHit = 0;
   mutate(pid, (p, touch) => {
@@ -231,6 +234,12 @@ const pickModel = (id, node) => { const t = getToolbox(id); const models = t?.mo
 const atts = (p, node) => attachmentsOf(p, node.id);
 const link = (s) => (String(s || '').match(/https?:\/\/\S+/) || [])[0];
 export const AUTO = {
+  // Transcript One-Way Modulator: a Transcript node in + a Modulation Value (a whole number >= 1) -> a coarser transcript
+  transmod: async (p, node) => {
+    const tf = modTranscript(p, node)?.data?.file; if (!tf) return { skip: 'no Transcript node (with a transcript file) is wired to its transcript input' };
+    try { checkModulation(node.data?.modulation); } catch (e) { return { skip: e.message }; }
+    return { kind: 'transmod', node: node.id };
+  },
   transcribe: async (p, node) => {
     const media = atts(p, node).find((a) => a.type === 'media' && a.data?.file); const file = media?.data.file || node.data.file; if (!file) return { skip: 'it has no media' };
     const tools = listScripts(); const tool = tools.find((t) => t.id === 'transcribe') || tools.find((t) => /transcri/i.test(t.description || '')); if (!tool) return { skip: 'no transcription tool is installed' };
@@ -273,7 +282,7 @@ export const AUTO = {
   },
   glbmaker: async (p, node) => (atts(p, node).some((a) => ['prompt', 'context', 'transcript', 'examples'].includes(a.type)) ? { kind: 'glbmaker', node: node.id, model: pickModel('glbmaker', node), effort: node.data.effort || undefined } : { skip: 'nothing is attached to it' }),
   templategen: async (p, node) => {
-    const agents = listAgents().filter((a) => a.enabled !== false && agentEngine(a) === 'remotion').sort((a, b) => (a.stage ?? 9) - (b.stage ?? 9));
+    const agents = templateAgents(listAgents(), nodeEngine(node));
     return { kind: 'templategen', node: node.id, models: Object.fromEntries(agents.map((a) => [a.id, node.data.models?.[a.id] || a.defaultModel])), efforts: Object.fromEntries(agents.map((a) => [a.id, node.data.efforts?.[a.id] ?? '']).filter(([, v]) => EFFORTS.includes(v))) };
   },
   // VoiceBox only speaks: the script comes from its Script input (a Variable fed by a Script Writer) or is typed in its panel
@@ -302,9 +311,10 @@ export const AUTO = {
     if (!text) return { skip: 'it has no script (wire a Variable holding it to its Script input, or type one in its panel)' };
     if (!voice) return { skip: 'it has no voice ID (wire the Variable a Fish Voice Profile outputs to its Voice ID input, or pick a voice in its panel)' };
     if (!validVoice(voice)) return { skip: 'its voice ID is not a Fish Audio voice ID' };
-    return { kind: 'fishclone', node: node.id, text, voice, model: d.model || '', format: d.format || '', fileName: (d.mediaName || '').trim(), srt: d.srt === true || d.srt === 'true' };
+    return { kind: 'fishclone', node: node.id, text, voice, model: d.model || '', format: d.format || '', fileName: (d.mediaName || '').trim(), srt: d.srt === true || d.srt === 'true', temperature: d.temperature, topP: d.topP };
   },
   // Fish Scripting Agent: Claude adds the Fish Audio tags ([break], <slow> ...) to the script on its Script input; delivered as a Variable
+  agentnode: async (p, node) => ((node.data?.task || '').trim() ? { kind: 'agentnode', node: node.id, model: pickModel('agentnode', node), effort: node.data.effort || undefined } : { skip: 'it has no task (wire a text Variable to its Task input, or type one in its panel)' }),
   fishscript: async (p, node) => ((node.data?.script || '').trim() ? { kind: 'fishscript', node: node.id, model: pickModel('fishscript', node), effort: node.data.effort || undefined } : { skip: 'it has no script (wire a Variable holding it to its Script input, or type one in its panel)' }),
   outwebhook: async (p, node, ctx = {}) => ((node.data?.url || '').trim() ? { kind: 'outwebhook', node: node.id, event: ctx.event || 'manual', source: ctx.source || '' } : { skip: 'it has no URL' }),
   compare: async (p, node) => ({ kind: 'compare', node: node.id }),
@@ -320,7 +330,7 @@ export const AUTO = {
   pptemplate: async (p, node) => (node.data?.file ? { kind: 'pptemplate', node: node.id, file: `assets/${node.data.file}` } : { skip: 'it has no presentation file' }),
 };
 // run kinds that mean "this tool finished its job" (for On Finish / On Fail)
-const FINISH_KINDS = { setvalue: ['setvalue'], randomnumber: ['randomnumber'], framepuller: ['framepuller'], base64enc: ['base64enc'], base64dec: ['base64dec'], voicebox: ['speech'], scriptwriter: ['narration'], transcribe: ['tool'], autocut: ['autocut', 'autocutcut'], research: ['research'], webcontext: ['webcontext'], glbmaker: ['glbmaker'], templategen: ['templategen'], pptx: ['pptx'], pptemplate: ['pptemplate'], outwebhook: ['outwebhook'], shellcmd: ['shellcmd'], delay: ['delay'], mediasplit: ['mediasplit'], mediamerge: ['mediamerge'], mediainject: ['mediainject'], transcriptsplit: ['transcriptsplit'], arithmetic: ['arithmetic'], chromakey: ['chromakey'], fishprofile: ['fishprofile'], fishclone: ['fishclone'], fishscript: ['fishscript'], strtransform: ['strtransform'], fishhealth: ['fishhealth'], listiter: ['iterate'], mapiter: ['iterate'], repeat: ['repeat'], strsplit: ['strsplit'] };
+const FINISH_KINDS = { transmod: ['transmod'], setvalue: ['setvalue'], randomnumber: ['randomnumber'], framepuller: ['framepuller'], base64enc: ['base64enc'], base64dec: ['base64dec'], voicebox: ['speech'], scriptwriter: ['narration'], transcribe: ['tool'], autocut: ['autocut', 'autocutcut'], research: ['research'], webcontext: ['webcontext'], glbmaker: ['glbmaker'], templategen: ['templategen'], pptx: ['pptx'], pptemplate: ['pptemplate'], outwebhook: ['outwebhook'], shellcmd: ['shellcmd'], delay: ['delay'], mediasplit: ['mediasplit'], mediamerge: ['mediamerge'], mediainject: ['mediainject'], transcriptsplit: ['transcriptsplit'], arithmetic: ['arithmetic'], chromakey: ['chromakey'], fishprofile: ['fishprofile'], fishclone: ['fishclone'], fishscript: ['fishscript'], agentnode: ['agentnode'], strtransform: ['strtransform'], fishhealth: ['fishhealth'], listiter: ['iterate'], mapiter: ['iterate'], repeat: ['repeat'], strsplit: ['strsplit'] };
 const FAIL_KINDS = FINISH_KINDS;
 
 // Startup Trigger: one startup chain at a time. A chain counts as running while a run it started (directly or through Delays / Comparisons) is live, or did something in the last 5 s (the gap between two runs of a loop).
@@ -357,12 +367,13 @@ export async function startTool(pid, toolId, lineage = [], why = 'Its input was 
   let p; try { p = getProject(pid); } catch { return; }
   const t = p.nodes.find((n) => n.id === toolId); if (!t || !AUTO[t.type]) return;
   const title = nodeTitle(t); const key = `${pid}/${toolId}`;
-  if (lineage.includes(toolId)) { note(pid, `${title} not restarted`, 'It already ran earlier in this chain (loop protection).'); return; }
-  if (running(pid, toolId)) { const old = pending.get(key); if (old) release(old.lineage); hold(lineage); pending.set(key, { lineage, ctx }); note(pid, `${title} is busy`, 'Its input changed while it was running: it will start again with the new input when it finishes.'); return; }
+  if (lineage.includes(toolId)) { note(pid, `${title} not restarted`, 'It already ran earlier in this chain (loop protection).'); return { skip: 'it already ran earlier in this chain' }; }
+  if (running(pid, toolId)) { const old = pending.get(key); if (old) release(old.lineage); hold(lineage); pending.set(key, { lineage, ctx }); note(pid, `${title} is busy`, 'Its input changed while it was running: it will start again with the new input when it finishes.'); return { queued: true }; }
     try {
-    const s = await AUTO[t.type](p, t, ctx); if (s.skip) { note(pid, `${title} not started`, `It was triggered, but ${s.skip}.`); return; }
-    launch(pid, s, lineage); if (t.type !== 'delay' && t.type !== 'compare' && t.type !== 'arithmetic' && t.type !== 'randomnumber' && t.type !== 'setvalue') note(pid, `${title} started`, why); // a Delay in a loop would flood the notices
-  } catch (e) { note(pid, `${title} could not start`, e.message, 'error'); logEvent('error', 'engine', `start ${toolId}: ${e.message}`, { project: pid }); }
+    const s = await AUTO[t.type](p, t, ctx); if (s.skip) { note(pid, `${title} not started`, `It was triggered, but ${s.skip}.`); return { skip: s.skip }; }
+    const meta = launch(pid, s, lineage); if (t.type !== 'delay' && t.type !== 'compare' && t.type !== 'arithmetic' && t.type !== 'randomnumber' && t.type !== 'setvalue') note(pid, `${title} started`, why); // a Delay in a loop would flood the notices
+    return { run: meta.id };
+  } catch (e) { note(pid, `${title} could not start`, e.message, 'error'); logEvent('error', 'engine', `start ${toolId}: ${e.message}`, { project: pid }); return { skip: e.message }; }
 }
 // which: 'preview' (Generate Preview: only the nodes that changed), 'bulk' (Bulk Preview = "Regenerate all previews": every node again, changed or not), 'render'
 export function fireStart(pid, which, lineage = []) {
@@ -372,6 +383,33 @@ export function fireStart(pid, which, lineage = []) {
   if (listRuns(pid, { kind, status: 'running' }).some((r) => kind !== 'pipeline' || !r.node)) { note(pid, `Start: ${which === 'bulk' ? 'bulk preview' : which} is already running`, 'The trigger was ignored.'); return; }
   launch(pid, kind === 'render' ? { kind: 'render' } : { kind: 'pipeline', scope: 'all', skipUnchanged: which !== 'bulk', render: 'none' }, lineage);
   note(pid, which === 'render' ? 'Render started' : which === 'bulk' ? 'Bulk preview started (every node is regenerated)' : 'Preview generation started', 'Started by a trigger from another node.');
+}
+// "Trigger" / "Stop" on one step of the Progress Graph (right-click menu). Triggering behaves like its trigger wire firing: the wires behind it follow as usual.
+export async function triggerNode(pid, nodeId, which) {
+  const p = getProject(pid); const n = p.nodes.find((x) => x.id === nodeId); if (!n) return { ok: false, error: 'That step does not exist (any more).' };
+  const why = 'Triggered from the Progress Graph.';
+  if (n.type === 'start' || n.type === 'finish') {
+    const w = n.type === 'finish' ? 'render' : ['preview', 'bulk', 'render'].includes(which) ? which : 'preview'; const kind = w === 'render' ? 'render' : 'pipeline';
+    if (listRuns(pid, { kind, status: 'running' }).some((r) => kind !== 'pipeline' || !r.node)) return { ok: false, error: 'It is already running.' };
+    fireStart(pid, w); return { ok: true, message: w === 'render' ? 'Render started' : w === 'bulk' ? 'Regenerating all previews' : 'Preview generation started' };
+  }
+  if (['video', 'scene', 'transition'].includes(n.type)) {
+    if (listRuns(pid, { kind: 'pipeline', status: 'running' }).some((r) => !r.node || r.node === nodeId)) return { ok: false, error: 'It is already being generated.' };
+    launch(pid, { kind: 'pipeline', scope: nodeId, skipUnchanged: false, render: 'none' }, []); note(pid, `${nodeTitle(n)}: regenerating`, why);
+    return { ok: true, message: 'Regenerating this scene' };
+  }
+  if (!AUTO[n.type]) return { ok: false, error: 'This step cannot be triggered.' };
+  const r = await startTool(pid, nodeId, [], why);
+  if (r?.queued) return { ok: true, message: 'It is busy: it will run again when it finishes' };
+  if (r?.run) return { ok: true, message: `${nodeTitle(n)} started` };
+  return { ok: false, error: r?.skip ? `Not started: ${r.skip}.` : 'It could not be started.' };
+}
+export function stopNode(pid, nodeId) {
+  const n = getProject(pid).nodes.find((x) => x.id === nodeId); if (!n) return { ok: false, error: 'That step does not exist (any more).' };
+  const runs = listRuns(pid, { status: 'running' }).filter((r) => r.node === nodeId || (n.type === 'start' && !r.node && (r.kind === 'pipeline' || r.kind === 'render')));
+  const old = pending.get(`${pid}/${nodeId}`); if (old) { pending.delete(`${pid}/${nodeId}`); release(old.lineage); } // no queued restart either
+  const count = runs.filter((r) => cancelRun(r.id)).length;
+  return count ? { ok: true, message: 'Stopping…' } : { ok: false, error: 'It is not running.' };
 }
 // follow the trigger wires leaving `sourceId` through `handle` ('finish' | 'fail' | 'receive')
 export function fire(pid, sourceId, handle, lineage = []) {
@@ -425,6 +463,7 @@ async function onEnd(meta) {
     if (meta.kind === 'strsplit' && tool.type === 'strsplit' && !meta.intact && typeof meta.list === 'string') deliverVariable(pid, tool.id, meta.list, { type: 'list', title: 'Split list', own: { result: meta.list, count: meta.count, intact: !!meta.intact }, quiet: true });
     if (meta.kind === 'strtransform' && tool.type === 'strtransform' && typeof meta.transformed === 'string') deliverVariable(pid, tool.id, meta.transformed, { title: 'Transformed text', own: { result: meta.transformed }, quiet: true });
     if (meta.kind === 'fishprofile' && meta.voiceId) deliverVariable(pid, tool.id, meta.voiceId, { title: 'Fish voice ID', own: { voiceId: meta.voiceId, voiceTitle: meta.voiceTitle || voiceNameOf(tool), samplesKey: meta.samplesKey } });
+    if (meta.kind === 'agentnode' && meta.output && tool.type === 'agentnode') { const t = readOut(pid, meta.output); if (t) deliverVariable(pid, tool.id, t, { title: `${tool.data?.title || 'Agent'} output`, own: { result: t } }); }
     if (meta.kind === 'fishscript' && meta.output && tool.type === 'fishscript') { const t = readOut(pid, meta.output); if (t) deliverVariable(pid, tool.id, t, { title: 'Fish script', own: { result: t } }); }
     if (meta.kind === 'fishclone' && meta.audio) add('media', { file: under(meta.audio, 'videos') }, 'Connect it to a Video node to use the narration as its media.');
     if (meta.kind === 'fishclone' && meta.srt) add('transcript', { file: under(meta.srt, 'transcripts') }, 'Word-level SRT of the narration: connect it to a Video, VoiceBox, Research or Autocut Agent node.', undefined, 'transcript'); // the Clone's own Transcript dot, under the Audio dot
@@ -438,6 +477,7 @@ async function onEnd(meta) {
     if (meta.kind === 'tool' && (tool.type === 'transcribe' || tool.type === 'autocut') && meta.output) { if (!(tool.type === 'transcribe' && meta.words)) add('transcript', { file: under(meta.output, 'transcripts') }, 'Connect it to a Video, VoiceBox or Research node.'); } // word-level on: the plain .srt stays saved in transcripts/ only (no node)
     if (meta.kind === 'tool' && tool.type === 'transcribe' && meta.words) add('transcript', { file: under(meta.words, 'transcripts') }, 'Word-level transcript: connect it to a Video, VoiceBox, Research or Autocut Agent node.');
     if (meta.kind === 'mediamerge' && meta.merged?.file) add('media', { file: meta.merged.file, in: undefined, out: undefined }, `Merged ${meta.merged.count} media into one (${meta.merged.duration}s). Connect it to a Video node.`);
+    if (meta.kind === 'transmod' && meta.modulated?.transcript) add('transcript', { file: meta.modulated.transcript }, `Modulated transcript: ${meta.modulated.from} cues in, ${meta.modulated.to} out (every ${meta.modulated.modulation}), same timing.`);
     if (meta.kind === 'mediainject' && meta.injected?.media) { add('media', { file: meta.injected.media, in: undefined, out: undefined }, `${meta.injected.pauses} pause${meta.injected.pauses === 1 ? '' : 's'} (+${meta.injected.added}s) inserted. Connect it to a Video node.`); add('transcript', { file: meta.injected.transcript }, 'The transcript of the new media: every cue after a pause has moved by its length.'); }
     if (meta.kind === 'autocutcut' && meta.cut?.media) { add('media', { file: meta.cut.media, in: undefined, out: undefined }, `Cut media (${meta.cut.seconds}s, ${meta.cut.removedSeconds}s removed). Connect it to a Video node.`); add('transcript', { file: meta.cut.transcript }, 'The word-level transcript of the cut media (every word after a cut has moved earlier).'); }
     if (meta.kind === 'chromakey' && meta.outputs?.length) deliverChroma(pid, tool.id, meta.outputs, 'preview');
@@ -450,12 +490,13 @@ async function onEnd(meta) {
     if (meta.kind === 'webcontext' && meta.output) { const t = readOut(pid, meta.output); if (t) add('context', { text: t, urls: '', images: [], label: 'Context from web' }, 'Connect it to any node as background context.'); }
     if (meta.kind === 'pptemplate' && meta.slides) deliverDeck(pid, tool.id, meta);
     if (meta.kind === 'templategen') {
-      let f = sceneFile(pid, tool.id); // the run's own copy (outputs/templates/<id>-<run>.tsx) when it has one: the live scene may already belong to a newer run
+      const lang = meta.lang === 'html' ? 'html' : '';
+      let f = lang ? hfSource(projectDir(pid), tool.id) : sceneFile(pid, tool.id); // the run's own copy (outputs/templates/<id>-<run>.tsx|html) when it has one: the live scene may already belong to a newer run
       if (meta.templateFile) { try { const own = inDir(projectDir(pid), meta.templateFile); if (fs.existsSync(own)) f = own; } catch { /* bad path: old file */ } }
       const code = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '';
       if (code) {
         const sec = +tool.data.durationSec > 0 ? +tool.data.durationSec : 5; const st = !!tool.data.static;
-        deliver(pid, tool.id, 'template', { code, durationSec: sec, mode: 'code', use: 'example', static: st }, undefined, `A ${st ? 'static' : `${sec}s example`} Template node was added beside the generator: select it to preview, then attach it to a Video node.`);
+        deliver(pid, tool.id, 'template', { code, lang, durationSec: sec, mode: 'code', use: 'example', static: st }, undefined, `A ${st ? 'static' : `${sec}s example`} Template node was added beside the generator: select it to preview, then attach it to a Video node.`);
       } else note(pid, 'Template Generator', 'The agents finished but wrote no scene.', 'error');
     }
   }

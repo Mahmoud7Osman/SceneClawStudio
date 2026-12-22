@@ -32,6 +32,7 @@ function what(m, project) {
     case 'iterate': return `Iterating${m.progressLabel ? ` (item ${m.progressLabel})` : ''}`;
     case 'fishclone': return 'Fish Audio speech generation';
     case 'fishprofile': return 'Fish Audio voice cloning';
+    case 'agentnode': return `${m.label ? m.label.replace(/^agent · /, '') : 'Agent'} (working)`;
     case 'fishscript': return 'Fish Scripting Agent (adding tags)';
     case 'tool': return TOOL_TEXT[m.tool] || `Tool ${m.tool || ''}`.trim();
     case 'render': return `Rendering in progress, Quality: ${quality(m)}${m.width ? ` (${m.width}x${m.height}${m.fps ? ` @${m.fps}fps` : ''})` : ''}${pct(m)}`;
@@ -56,6 +57,7 @@ function what(m, project) {
     case 'mediasplit': return 'Media Splitter (marking IN/OUT)';
     case 'transcriptsplit': return 'Transcript Splitter (marking IN/OUT)';
     case 'mediainject': return 'Media Injector (inserting pauses)';
+    case 'transmod': return 'Transcript One-Way Modulator (merging cues)';
     case 'framepuller': return 'Single-Frame Puller (rendering one frame)';
     case 'base64enc': return 'Base64 Encoder';
     case 'base64dec': return 'Base64 Decoder';

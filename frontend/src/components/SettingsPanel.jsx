@@ -59,7 +59,7 @@ export default function SettingsPanel({ project, updateSettings, onClose }) {
         <main className="sw-main">
           <header className="sw-pagehead"><span className="sw-pageico"><Icon name={cur.icon} size={22} /></span><div><h2>{cur.label}</h2><div className="muted">{cur.desc}</div></div></header>
           <div className="sw-content" key={cur.id}>
-            {sub === 'agents' && <><PlanningMode project={project} updateSettings={updateSettings} /><AgentsEditor onDirty={(d) => { dirty.current = d; }} /></>}
+            {sub === 'agents' && <><PlanningMode project={project} updateSettings={updateSettings} /><TurnLimits /><AgentsEditor onDirty={(d) => { dirty.current = d; }} /></>}
                     {sub === 'skills' && <SkillPacks />}
             {sub === 'remote' && <RemoteRendering />}
             {sub === 'voice' && <VoiceSettings project={project} updateSettings={updateSettings} />}
@@ -77,6 +77,23 @@ function PlanningMode({ project, updateSettings }) {
   return (<div className="form">
     <label className="check"><input type="checkbox" checked={on} onChange={(e) => updateSettings({ vda: { ...(project.settings?.vda || {}), maxPrecision: e.target.checked } })} /> <b>Max Visual Perfectness Planning Mode</b></label>
     <div className="muted small">Off by default. The Visual Design Agent then plans every visual and motion exactly: where each element sits in the frame, its shape, colour, text and size, timecodes to a tenth of a second, motion paths, speed and easing in plain words, transitions, camera and sound beats. The plan is much longer and slower and costs more tokens, but the Remotion agent has far less to guess. It applies to the next Generate of each node (this project).</div>
+  </div>);
+}
+
+// ---- Agent turn limits (whole app, not per project) -------------------------------------------------------
+function TurnLimits() {
+  const [lim, setLim] = useState(null); const [text, setText] = useState(''); const [err, setErr] = useState('');
+  const call = (opts) => fetch('/api/agent-limits', opts).then((r) => { if (!r.ok) throw new Error(r.status === 404 ? 'Restart the backend to use this setting.' : `HTTP ${r.status}`); return r.json(); })
+    .then((j) => { setLim(j); setText(j.turns ? String(j.turns) : ''); setErr(''); }).catch((e) => setErr(e.message));
+  useEffect(() => { call(); }, []);
+  const save = (patch) => call({ method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(patch) });
+  const commit = () => { if (lim && text !== (lim.turns ? String(lim.turns) : '')) save({ turns: text === '' ? null : Number(text) }); };
+  return (<div className="form">
+    <label className="check"><input type="checkbox" checked={!!lim?.off} disabled={!lim} onChange={(e) => save({ off: e.target.checked })} /> <b>Remove agent turn limits</b></label>
+    <label>Raise the limit to (turns)
+      <input type="number" min="1" max="1000" step="1" value={text} disabled={!lim || lim.off} placeholder="each agent's own limit" onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} /></label>
+    <div className="muted small">A turn is one reply from Claude plus the tools it uses. The limit stops an agent stuck in a loop; a long video may need more. A number here only raises an agent's own limit, never lowers it. Without a limit, a stuck agent keeps spending until you cancel the run. Applies to every project, from the next agent run.</div>
+    {err && <div className="err">{err}</div>}
   </div>);
 }
 

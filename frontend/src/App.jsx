@@ -1,4 +1,5 @@
 import { FloatEditCtx } from './lib/floatLive.js';
+import { usePanelHelp } from './lib/panelHelp.js';
 import { createPortal } from 'react-dom';
 import Icon from './components/Icon.jsx';
 import React, { useCallback, useEffect, useMemo, useRef, useState, Suspense, lazy } from 'react';
@@ -265,7 +266,7 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
     const p = latest.current; if (!p || c.source === c.target) return false;
     const src = p.nodes.find((n) => n.id === c.source); const dst = p.nodes.find((n) => n.id === c.target); if (!src || !dst) return false;
     if (String(c.targetHandle || '').startsWith('show:')) return dst.type === 'webapp' && (dst.data?.outputs || []).some((o) => `show:${o.id}` === c.targetHandle) && ((src.type === 'variable' && c.sourceHandle === 'value') || (c.sourceHandle === 'give' && SHOW_FEEDERS.includes(src.type))) && !p.edges.some((e) => e.target === dst.id && e.targetHandle === c.targetHandle); // a Web Interface OUTPUT: a Variable, or a Prompt / Context / Transcript / Media / Assets / Examples / Skill / Background Track node, is shown on the page (one feed per output)
-    if (c.targetHandle === 'trigger-condition' && src.type === 'variable' && c.sourceHandle === 'value') return dst.type === 'repeat' && src.data?.type === 'boolean' && !p.edges.some((e) => e.source === c.source && e.target === c.target && e.targetHandle === 'trigger-condition'); // a boolean Variable is a Repeat's condition too (it holds while the Variable is true)
+    if (c.targetHandle === 'trigger-condition' && src.type === 'variable' && c.sourceHandle === 'value') return dst.type === 'repeat' && src.data?.type === 'boolean' && !p.edges.some((e) => e.target === c.target && e.targetHandle === 'trigger-condition'); // a boolean Variable is a Repeat's condition too (it holds while the Variable is true); a value is taken from ONE wire only
     if (src.type === 'finish') { // the Finish node's Preview / Render ports -> a tool's Trigger, or Start's Preview / Render trigger
       if (c.sourceHandle !== 'preview' && c.sourceHandle !== 'render') return false;
       if (dst.type === 'framepuller' && c.targetHandle === 'input') return c.sourceHandle === 'preview' && !p.edges.some((e) => e.target === dst.id && e.targetHandle === 'input'); // the Single-Frame Puller's input: the full preview (one feed)
@@ -302,13 +303,14 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
           return others.every((n) => cmpType(n) === cmpType(src));
         }
         const info = inputInfo(dst, c.targetHandle); if (!info) return false;
-        const lock = lockOf(p.nodes, p.edges, src); return !lock || lock.key === info.key; // already locked to another kind of input: no
+        const lock = lockOf(p.nodes, p.edges, src); return !lock || lock.key === info.key || (String(lock.source).startsWith('models:') && String(info.source).startsWith('models:')); // already locked to another kind of input: no (every agent's / tool's Model port is the same kind)
       }
       if (isTriggerSource(c)) { // On Finish / On Fail / webhook On Finish -> a tool's Trigger, or Start's Preview / Render trigger
         if (c.sourceHandle === 'next' && !['listiter', 'mapiter'].includes(src.type)) return false; // Next: only the List / Map Iterator has it
         if (c.sourceHandle === 'intact' && src.type !== 'strsplit') return false; // On Intact: only the String Splitter has it
         if ((c.sourceHandle === 'do' || c.sourceHandle === 'evaluate') && src.type !== 'repeat') return false; // Do / Evaluate condition: only Repeat has them
         if (c.targetHandle === 'trigger-condition' && !(dst.type === 'repeat' && src.type === 'compare' && (c.sourceHandle === 'true' || c.sourceHandle === 'false')) ) return false; // Repeat's Condition input takes a Comparison Operator's True (loop while it holds) or False (loop while it does not) output
+        if (c.targetHandle === 'trigger-condition' && p.edges.some((e) => e.target === c.target && e.targetHandle === 'trigger-condition' && e.sourceHandle === 'value')) return false; // a Variable already is the condition
         if (c.targetHandle === 'trigger-condition' && p.edges.some((e) => e.source === c.source && e.target === c.target && e.targetHandle === 'trigger-condition' && e.sourceHandle !== c.sourceHandle)) return false; // not True and False of the same comparison: that would always hold
         if (src.type === 'compare' ? !['true', 'false'].includes(c.sourceHandle) : ['true', 'false'].includes(c.sourceHandle) || (src.type === 'startup' && c.sourceHandle === 'fail')) return false;
         if (src.type === 'inwebhook' || src.type === 'webapp' ? c.sourceHandle !== 'receive' : c.sourceHandle === 'receive' || !hasFinishOut(src)) return false;
@@ -342,7 +344,7 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
     }
     if (c.sourceHandle === 'give' && dst.type === 'previewscreen') return c.targetHandle === 'input' && !!previewSourceOf(src) && !p.edges.some((e) => e.target === dst.id && e.targetHandle === 'input'); // a Media node, or an Assets node holding a showable file: one feed
     if (c.sourceHandle === 'give') { // a sub-node's value -> an input port of an Outgoing Webhook (one feed per input; the type decides what can feed it)
-      const list = dst.type === 'mediamerge' || dst.type === 'fishprofile' ? (dst.data?.inputs || []).map((i) => ({ ...i, type: 'file', only: ['media'] })) : dst.type === 'fishscript' ? [{ id: 'prompt', type: 'text', only: ['prompt', 'context'] }] : dst.type === 'outwebhook' ? dst.data?.inputs : dst.type === 'shellcmd' ? [{ id: 'cmd', type: 'text' }] : dst.type === 'base64enc' ? [{ id: 'src', type: 'file', only: ['media', 'assets', 'transcript', 'context'] }] : dst.type === 'mediainject' ? [{ id: 'transcript', type: 'file', only: ['transcript'] }] : dst.type === 'mediasplit' ? dst.data?.splits?.map((s) => ({ ...s, type: 'text' })) : null; // Media Splitter splits are text inputs
+      const list = dst.type === 'mediamerge' || dst.type === 'fishprofile' ? (dst.data?.inputs || []).map((i) => ({ ...i, type: 'file', only: ['media'] })) : dst.type === 'fishscript' ? [{ id: 'prompt', type: 'text', only: ['prompt', 'context'] }] : dst.type === 'outwebhook' ? dst.data?.inputs : dst.type === 'shellcmd' ? [{ id: 'cmd', type: 'text' }] : dst.type === 'base64enc' ? [{ id: 'src', type: 'file', only: ['media', 'assets', 'transcript', 'context'] }] : dst.type === 'mediainject' || dst.type === 'transmod' ? [{ id: 'transcript', type: 'file', only: ['transcript'] }] : dst.type === 'mediasplit' ? dst.data?.splits?.map((s) => ({ ...s, type: 'text' })) : null; // Media Splitter splits are text inputs
       const inp = list && String(c.targetHandle).startsWith('in:') ? list.find((i) => `in:${i.id}` === c.targetHandle) : null;
       return !!inp && (inp.only || (inp.type === 'file' ? ['media', 'transcript', 'assets'] : ['prompt', 'context', 'transcript'])).includes(src.type) && !p.edges.some((e) => e.target === dst.id && e.targetHandle === c.targetHandle);
     }
@@ -361,6 +363,7 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
   }, []);
 
   if (loadErr) return <div className="center"><div className="err">Could not load project: {loadErr}</div></div>;
+  const panelHelpRef = usePanelHelp(`${tab}:${project?.nodes.find((n) => n.selected)?.id || ''}`); // before the early return: hooks must always run
   if (!project) return <div className="center"><div className="spinner late" /></div>; // spinner only appears if loading is slow (no flash on tab switch)
   const selected = project.nodes.find((n) => n.selected);
   const running = runs.some((r) => r.status === 'running' && r.kind !== 'delay'); // a waiting Delay is not "busy"
@@ -654,7 +657,7 @@ function Editor({ projectId, onMissing, onProject, toolSlot, reopened }) {
       <nav className="tabs">
         {[['video', `Video${running ? ' ●' : ''}`], ['node', selected ? `Node · ${nodeTitle(selected)}` : 'Node']].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
       </nav>
-      <div className="aside-body">
+      <div className="aside-body" ref={panelHelpRef}>
         {tab === 'video' && <VideoPanel {...{ project, runs, save, selectNode, previewKey, updateSettings, appendNodes, setFloating }} onExport={(run) => setRenderDlg({ mode: 'export', run })} openRun={openRun} openRunId={runId} />}
         {tab === 'node' && <NodePanel key={selected?.id || 'none'} {...{ project, node: selected, update, runs, previews, save, previewKey, selectNode, addAttachment, deleteNode, addSlideChain, addTemplateNode, setFloating, switchNode }} openRun={openRun} openRunId={runId} />}
       </div>

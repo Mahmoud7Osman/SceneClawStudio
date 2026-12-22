@@ -65,7 +65,7 @@ export default function RunDrawer({ project, runId, onHide, height, setHeight })
         {events.map((e) => {
           const tag = e.sub ? <span className="chip sub">{e.sub}</span> : null;
           if (e.type === 'phase') return <div key={e.seq} className="ev phase-ev">{tag}▸ {PHASES[e.phase] || e.phase}</div>;
-          if (e.type === 'prompt') { const open = !!shownPrompts[e.seq]; return <div key={e.seq} className="ev">{tag}<a onClick={() => setShownPrompts((p) => ({ ...p, [e.seq]: !p[e.seq] }))}>{open ? 'Hide' : 'Show'} prompt</a>{open && <pre className="output">{e.text}</pre>}</div>; }
+          if (e.type === 'prompt') { const open = shownPrompts[e.seq] ?? !!e.open; return <div key={e.seq} className="ev">{tag}<a onClick={() => setShownPrompts((p) => ({ ...p, [e.seq]: !p[e.seq] }))}>{open ? 'Hide' : 'Show'} prompt</a>{open && <pre className="output">{e.text}</pre>}</div>; }
           if (e.type === 'text') return e.final ? null : <div key={e.seq} className="ev text">{tag}{e.text}</div>;
           if (e.type === 'tool') { const r = results[e.id]; return <div key={e.seq} className={`ev tool ${r && !r.ok ? 'bad' : ''}`}>{tag}<code>{e.name}</code> {e.summary}{r ? (r.ok ? <> <Icon name="check" /></> : <> <Icon name="x" /></>) : ' …'}</div>; }
           if (e.type === 'file') return <div key={e.seq} className="ev file"><Icon name="file" /> {e.action}: {SCENE.test(e.path) ? <a onClick={() => openScene(e.path)} title="Show the scene's current code">{e.path}</a>

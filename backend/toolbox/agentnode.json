@@ -1,0 +1,15 @@
+{
+  "id": "agentnode",
+  "name": "Agent",
+  "version": "1",
+  "description": "A general Agent node. The Skill node(s) attached below it are its instructions (they become its system prompt); its Task input (a text Variable) is the job it does; its Model and Effort inputs pick how. The answer is delivered into a text Variable.",
+  "models": [
+    { "id": "haiku", "label": "Haiku (fast)" },
+    { "id": "sonnet", "label": "Sonnet" },
+    { "id": "opus", "label": "Opus" }
+  ],
+  "defaultModel": "sonnet",
+  "allowedTools": ["Read"],
+  "maxTurns": 8,
+  "systemPrompt": "You are an agent inside a node graph. Your skill below says how you behave; the user message is the task. Do the task and reply with ONLY the result, nothing before or after it, unless your instructions ask for a different format."
+}

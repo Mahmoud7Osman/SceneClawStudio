@@ -39,9 +39,9 @@ export function fishClient(key) { // key: use this one (the Health Check's key i
 // Speech WITH word timings: POST /v1/tts/stream/with-timestamp (server-sent events). Every event carries a piece of the audio (base64) and the
 // words aligned so far in that chunk ({text,start,end}, seconds; the list grows event by event). A long script is spoken in several chunks (chunk_seq):
 // the times restart at 0 in each chunk, chunk_audio_offset_sec says where the chunk begins in the whole audio. -> { audio: Buffer, words: [{word,start,end}] }
-export async function fishSpeakTimed({ text, voice, model, format, signal }) {
+export async function fishSpeakTimed({ text, voice, model, format, temperature, topP, signal }) {
   const apiKey = fishApiKey(); if (!apiKey) throw new Error('No Fish Audio API key yet: paste it in the node\'s side panel (Fish Audio account → fish.audio/app/api-keys), or set FISH_API_KEY.');
-  const res = await fetch('https://api.fish.audio/v1/tts/stream/with-timestamp', { method: 'POST', signal, headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', model }, body: JSON.stringify({ text, reference_id: voice, format }) });
+  const res = await fetch('https://api.fish.audio/v1/tts/stream/with-timestamp', { method: 'POST', signal, headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', model }, body: JSON.stringify({ text, reference_id: voice, format, ...(temperature != null ? { temperature } : {}), ...(topP != null ? { top_p: topP } : {}) }) });
   if (!res.ok) { const text = await res.text(); let msg = ''; try { const j = JSON.parse(text); msg = j.message || j.error || ''; } catch { /* not JSON */ } const err = new Error(msg || `HTTP ${res.status}`); err.statusCode = res.status; try { err.body = JSON.parse(text); err.reason = err.body?.code; } catch { /* not JSON */ } throw err; }
   const audio = []; const chunks = new Map(); // chunk_seq -> { offset, segments } (the latest alignment of that chunk is the complete one)
   const take = (data) => {

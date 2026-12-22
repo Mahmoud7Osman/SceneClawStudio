@@ -26,7 +26,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { getProject } from './storage.js';
 import { targetsOf, specOf } from './fieldtargets.js';
-import { fire, note } from './engine.js';
+import { fire, note, triggerNode, stopNode } from './engine.js';
 import { listAgents } from './agents.js';
 import { EFFORTS } from './claude.js';
 import { listRuns } from './runs.js';
@@ -76,7 +76,7 @@ export async function inputsOf(project, node) {
     if (spec.kind === 'text') out.push({ ...item, kind: 'textarea' });
     else if (spec.kind === 'option') {
       if (spec.valueKind === 'boolean') out.push({ ...item, kind: 'boolean' });
-      else if (spec.valueKind === 'number') out.push({ ...item, kind: 'number', ...(spec.schema.minimum != null ? { min: spec.schema.minimum } : {}), ...(spec.schema.maximum != null ? { max: spec.schema.maximum } : {}) });
+      else if (spec.valueKind === 'number') out.push({ ...item, kind: 'number', ...(spec.schema.type === 'integer' ? { step: 1 } : { float: true }), ...(spec.schema.minimum != null ? { min: spec.schema.minimum } : {}), ...(spec.schema.maximum != null ? { max: spec.schema.maximum } : {}) });
       else if (spec.valueKind === 'enum' && spec.allowed?.length) out.push({ ...item, kind: 'choice', options: spec.allowed });
       else out.push({ ...item, kind: 'text' });
     } else if (spec.kind === 'pick') out.push({ ...item, kind: 'choice', options: spec.allowed, multiple: !!spec.list });
@@ -313,6 +313,14 @@ export function mountWebapp(app, { auth, receive, json }) {
       const out = since && g.stamp === since ? { ok: true, same: true, stamp: g.stamp } : have && have === g.layoutKey ? { ...g, nodes: undefined, edges: undefined, geo: undefined, slim: true } : g;
       const json = JSON.stringify({ ...out, now: Date.now() });
       if (json.length > 8192 && /\bgzip\b/.test(q.headers['accept-encoding'] || '')) { res.set({ 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' }); res.type('application/json').send(zlib.gzipSync(json)); } else res.type('application/json').send(json);
+    }));
+    app.post(`${base}/api/graph/node/:step/:action`, auth, gate, json, wrap(async (q, res) => { // the graph's right-click menu: only steps that are in THIS interface's picture
+      const g = graphOf(q.params.project, q.params.node); const step = g.nodes.find((n) => n.id === q.params.step);
+      if (!step || step.passive) return res.status(404).json({ ok: false, error: 'That step is not part of this workflow (any more).' });
+      if (!['trigger', 'stop'].includes(q.params.action)) return res.status(404).json({ ok: false, error: 'Unknown action.' });
+      const r = q.params.action === 'stop' ? stopNode(q.params.project, step.id) : await triggerNode(q.params.project, step.id, String(q.body?.which || ''));
+      if (r.ok) addLog(q.params.project, q.params.node, { ok: true, status: 200, summary: `${q.params.action === 'stop' ? 'Stopped' : 'Triggered'} “${step.title}” from the Progress Graph`, what: [] });
+      res.status(r.ok ? 200 : 409).json(r);
     }));
     const fh = (method, sub) => wrap(async (q, res) => { const r = fixesApi(q.params.project, q.webapp.node, method, typeof sub === 'function' ? sub(q) : sub); res.set('Cache-Control', 'no-store'); res.status(r.status).json(r.body); });
     app.get(`${base}/api/fixes`, auth, gate, fh('GET', ''));

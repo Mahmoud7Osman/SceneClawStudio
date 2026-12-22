@@ -80,15 +80,16 @@ export function saveClip(projectId, nodeId, name) {
 }
 
 // Save a Template node's code (pasted, generated, or from a clip) to Global as a SceneClaw clip. Project files it uses are copied like in saveClip.
-export function saveTemplateClip(projectId, name, code, durationSec, isStatic = false) {
+export function saveTemplateClip(projectId, name, code, durationSec, isStatic = false, lang = '') {
+  const hf = lang === 'html';
   if (!String(code || '').trim()) throw Object.assign(new Error('This template has no code to save.'), { status: 400 });
   const title = String(name || '').trim().slice(0, 80) || 'Template';
   const id = `${slug(title).slice(0, 40)}-${crypto.randomBytes(2).toString('hex')}`;
   const dir = cdir(id); ensureDir(path.join(dir, 'assets'));
   const pdir = projectDir(projectId); const copied = []; const missing = [];
-  const out = copyClipAssets(String(code), pdir, dir, id, copied, missing);
-  fs.writeFileSync(path.join(dir, 'scene.tsx'), out);
-  const clip = { id, name: title, type: 'video', template: true, ...(isStatic ? { static: true } : {}), durationSec: isStatic ? 2 : Math.round((+durationSec > 0 ? +durationSec : 5) * 100) / 100, createdAt: Date.now(), source: { project: projectId, template: true }, assets: copied, missing };
+  const out = (hf ? copyHfAssets : copyClipAssets)(String(code), pdir, dir, id, copied, missing);
+  fs.writeFileSync(path.join(dir, hf ? 'scene.html' : 'scene.tsx'), out);
+  const clip = { id, name: title, type: 'video', template: true, ...(isStatic ? { static: true } : {}), durationSec: isStatic ? 2 : Math.round((+durationSec > 0 ? +durationSec : 5) * 100) / 100, createdAt: Date.now(), source: { project: projectId, template: true }, assets: copied, missing, ...(hf ? { engine: 'hyperframes' } : {}) };
   writeJson(path.join(dir, 'clip.json'), clip);
   return clip;
 }

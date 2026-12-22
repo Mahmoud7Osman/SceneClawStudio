@@ -32,7 +32,7 @@ export default async function framefixExecutor({ projectId, meta, params, emit, 
   const tpl = params.template ? project.nodes.find((n) => n.id === params.template && n.type === 'template') : null;
   if (params.template && (!tpl || node.type !== 'templategen')) throw new Error('Template node or its Template Generator not found.');
   const tplT = tpl && templateCode(tpl.data || {}); const tplCode = tplT?.code;
-  if (tplT?.lang === 'html') throw new Error('This template is a Hyperframe clip (HTML): frame fix revises Remotion templates only. Fix the clip on its Hyperframe Video node, then save it as a clip again.');
+  if (tplT?.lang === 'html') throw new Error('This template is a HyperFrames composition (HTML): frame fix revises Remotion templates only. Use “Suggest changes” on it instead.');
   if (tpl && !tplCode?.trim()) throw new Error('The template has no code to fix.');
   if (node.data?.clipId) throw new Error('This node is a SceneClaw clip: clips never invoke agents.');
   const seconds = +params.seconds;

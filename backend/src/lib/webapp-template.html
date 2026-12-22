@@ -465,6 +465,17 @@ textarea.in { min-height: 130px; resize: vertical; line-height: 1.5; }
 .tp-l { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 3px; } .tp-l li { display: flex; align-items: center; gap: 7px; font-size: 12px; } .tp-l .more { color: var(--muted); }
 .tp-m { color: var(--muted); font-size: 11.5px; }
 /* ---- top-to-bottom layout (lib/progresslayout.js): every wire drawn, counts of bundled wires, fit to view ---- */
+.pg-menu { position: fixed; z-index: 60; min-width: 220px; max-width: 300px; padding: 6px; border-radius: 13px; border: 1px solid var(--line-2); background: var(--panel); box-shadow: 0 16px 40px rgba(0,0,0,.45); }
+.pg-menu[hidden], .pg-toast[hidden] { display: none; }
+.pg-menu .pm-h { padding: 6px 10px 7px; font-size: 11.5px; font-weight: 700; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.pg-menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: 550 13px/1.2 inherit; font-family: inherit; text-align: left; cursor: pointer; }
+.pg-menu button i { width: 16px; text-align: center; font-style: normal; color: var(--muted); }
+.pg-menu button:hover:not(:disabled), .pg-menu button:focus-visible { background: color-mix(in srgb, var(--accent) 20%, transparent); outline: none; }
+.pg-menu button:disabled { opacity: .4; cursor: default; }
+.pg-menu button.bad, .pg-menu button.bad i { color: var(--bad); }
+.pg-menu hr { border: 0; border-top: 1px solid var(--line); margin: 5px 4px; }
+.pg-toast { position: fixed; z-index: 61; left: 50%; bottom: 22px; transform: translateX(-50%); max-width: min(520px, 92vw); padding: 10px 16px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--panel); color: var(--text); font-size: 13px; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+.pg-toast.bad { border-color: var(--bad); color: var(--bad); }
 .pg-scroll { max-height: 78vh; scroll-behavior: auto; }
 .pg-svg { width: 100%; max-width: var(--w); min-width: calc(var(--w) * .72); }
 .pg-scroll.fit .pg-svg { width: auto; min-width: 0; max-width: 100%; height: min(72vh, var(--h)); }
@@ -756,6 +767,7 @@ body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-event
           <div class="pg-scroll" id="pgScroll"><div class="pg-empty" id="pgBody">Loading…</div></div>
           <div class="pg-note" id="pgNote"></div>
           <div class="pg-tip" id="pgTip" hidden role="tooltip"></div>
+          <div class="pg-menu" id="pgMenu" hidden role="menu"></div><div class="pg-toast" id="pgToast" hidden role="status"></div>
           <div class="pg-legend" id="pgLegend" hidden>
             <span><svg viewBox="0 0 24 14"><rect x="1" y="2" width="22" height="10" rx="3" fill="none" stroke="var(--line-2)" stroke-width="1.6"/></svg>Waiting</span>
             <span><svg viewBox="0 0 24 14"><rect x="1" y="2" width="22" height="10" rx="3" fill="none" stroke="var(--accent)" stroke-width="2.2"/></svg>Running</span>
@@ -849,6 +861,7 @@ addEventListener('hashchange', () => show(location.hash.slice(1)));
 /* The picture comes from the server once (api/graph: nodes, wires and where everything is drawn, lib/progresslayout.js); after that only the state
    of the latest pass is sent, and only when it changed: the page asks with the stamp of what it shows and waits (wait=1) until there is news. */
 let pgRun = 0, pgAC = null, pgStamp = '', pgStatic = null, pgBuilt = '', pgPrev = null, pgEl = { n: {}, e: {} }, pgUserAt = 0;
+let pgPin = null; // a path kept lit from the right-click menu
 let pgSkew = 0, pgInfo = {}, pgG = null, pgHov = null; // pgG: the latest state (with the picture's nodes and wires); pgHov: what the pointer is over
 function graphStart() { graphStop(); const my = ++pgRun; graphLoop(my); }
 function graphStop() { E.get('navGraphLive').hidden = true; pgRun++; try { pgAC?.abort(); } catch (e) { /* gone */ } pgAC = null; }
@@ -896,7 +909,7 @@ const pgMoney = (c) => (c > 0 ? '$' + (c < 0.01 ? c.toFixed(3) : c.toFixed(2)) :
 const pgNow = () => Date.now() + pgSkew;
 // a polyline with rounded corners
 const pgPath = (p, r = 9) => { let d = `M${p[0][0]} ${p[0][1]}`; for (let i = 1; i < p.length - 1; i++) { const [ax, ay] = p[i - 1], [bx, by] = p[i], [cx, cy] = p[i + 1]; const l1 = Math.hypot(bx - ax, by - ay), l2 = Math.hypot(cx - bx, cy - by); const rr = Math.min(r, l1 / 2, l2 / 2); d += ` L${+(bx + (ax - bx) / l1 * rr).toFixed(1)} ${+(by + (ay - by) / l1 * rr).toFixed(1)} Q${bx} ${by} ${+(bx + (cx - bx) / l2 * rr).toFixed(1)} ${+(by + (cy - by) / l2 * rr).toFixed(1)}`; } return d + ` L${p[p.length - 1][0]} ${p[p.length - 1][1]}`; };
-function pgRestore() { const t = E.get('pgTip'); const svg = document.querySelector('.pg-svg'); if (pgHov && svg && pgInfo[pgHov.key]) { t.innerHTML = pgTipHtml(pgInfo[pgHov.key]); pgLight(svg, pgHov.nid, pgHov.eid); } else { pgHov = null; pgHide(); } }
+function pgRestore() { if (pgPin) { const s = document.querySelector('.pg-svg'); if (s && pgInfo['n:' + pgPin]) { pgLight(s, pgPin, null); return; } pgPin = null; } const t = E.get('pgTip'); const svg = document.querySelector('.pg-svg'); if (pgHov && svg && pgInfo[pgHov.key]) { t.innerHTML = pgTipHtml(pgInfo[pgHov.key]); pgLight(svg, pgHov.nid, pgHov.eid); } else { pgHov = null; pgHide(); } }
 function pgStatusText(n, st) {
   if (n.shape === 'entry') return 'Starts here'; if (n.shape === 'data') return 'Value';
   const d = st.startedAt && st.endedAt ? pgDur(st.endedAt - st.startedAt) : '';
@@ -1031,10 +1044,66 @@ E.get('pgHelp').onclick = () => { const l = E.get('pgLegend'); l.hidden = !l.hid
   host.addEventListener('mousemove', (ev) => {
     const svg = host.querySelector('.pg-svg'); if (!svg) return; const nd = ev.target.closest?.('.pg-n'); const wr = !nd && (ev.target.closest?.('.pg-hit') || ev.target.closest?.('.pg-cnt'));
     const key = nd ? 'n:' + nd.dataset.n : wr ? 'e:' + wr.dataset.we : '';
+    if (pgPin || !E.get('pgMenu').hidden) return;
     if (key !== cur) { cur = key; if (!key) { pgHov = null; pgHide(); return; } const info = pgInfo[key]; if (!info) return; pgHov = { key, nid: nd ? nd.dataset.n : null, eid: wr ? wr.dataset.we : null }; tip.innerHTML = pgTipHtml(info); tip.hidden = false; pgLight(svg, pgHov.nid, pgHov.eid); }
     if (key) place(ev);
   });
-  host.addEventListener('mouseleave', () => { cur = ''; pgHov = null; pgHide(); });
+  host.addEventListener('mouseleave', () => { cur = ''; if (pgPin || !E.get('pgMenu').hidden) return; pgHov = null; pgHide(); });
+})();
+
+/* ---- right-click on a step (or on the empty picture): trigger, stop, and a few view helpers ---- */
+let pgToastT = 0;
+function pgToast(text, bad) { const t = E.get('pgToast'); t.textContent = text; t.className = 'pg-toast' + (bad ? ' bad' : ''); t.hidden = false; clearTimeout(pgToastT); pgToastT = setTimeout(() => { t.hidden = true; }, bad ? 7000 : 3500); }
+const pgMenuClose = () => { E.get('pgMenu').hidden = true; };
+function pgUnpin() { if (!pgPin) return; pgPin = null; pgHov = null; pgHide(); }
+async function pgAct(id, action, which) {
+  try {
+    const r = await call('api/graph/node/' + encodeURIComponent(id) + '/' + action, { method: 'POST', body: JSON.stringify({ which }) });
+    pgToast(r.body?.ok ? r.body.message : (r.body?.error || 'That did not work (HTTP ' + r.status + ').'), !r.body?.ok);
+  } catch (e) { pgToast(e.message, true); }
+}
+async function pgCopy(text) {
+  try { await navigator.clipboard.writeText(text); } catch (e) { const a = document.createElement('textarea'); a.value = text; document.body.appendChild(a); a.select(); document.execCommand('copy'); a.remove(); }
+  pgToast('Copied');
+}
+function pgMenuItems(n, info) {
+  if (!n) return [
+    { l: pgFitOn() ? 'Actual size' : 'Fit to view', f: () => E.get('pgFit').click() },
+    { l: E.get('pgLegend').hidden ? 'Show legend' : 'Hide legend', f: () => E.get('pgHelp').click() },
+    pgPin && { l: 'Clear highlight', f: pgUnpin },
+  ];
+  const run = info?.state === 'running';
+  const go = n.passive ? [] : n.type === 'start' ? [{ l: 'Trigger: generate preview', i: '▶', f: () => pgAct(n.id, 'trigger', 'preview') }, { l: 'Trigger: regenerate all previews', i: '↻', f: () => pgAct(n.id, 'trigger', 'bulk') }, { l: 'Trigger: render video', i: '●', f: () => pgAct(n.id, 'trigger', 'render') }]
+    : [{ l: n.type === 'finish' ? 'Trigger: render video' : 'Trigger', i: '▶', off: run && n.type !== 'start' && ['video', 'scene', 'transition', 'finish'].includes(n.type), f: () => pgAct(n.id, 'trigger') }];
+  return [...go, !n.passive && { l: 'Stop', i: '■', off: !run, bad: run, f: () => pgAct(n.id, 'stop') }, go.length && '-',
+    { l: 'Show details', i: 'ⓘ', f: (ev) => { pgPin = n.id; const t = E.get('pgTip'); t.innerHTML = pgTipHtml(info); t.hidden = false; pgLight(document.querySelector('.pg-svg'), n.id, null); const r = E.get('pgCard').getBoundingClientRect(); t.style.left = Math.max(6, Math.min(ev.x - r.left, r.width - t.offsetWidth - 8)) + 'px'; t.style.top = Math.max(6, Math.min(ev.y - r.top, r.height - t.offsetHeight - 6)) + 'px'; } },
+    pgPin === n.id ? { l: 'Clear highlight', i: '○', f: pgUnpin } : { l: 'Highlight its path', i: '◎', f: () => { pgPin = n.id; pgHide(); pgLight(document.querySelector('.pg-svg'), n.id, null); } },
+    { l: 'Copy name', i: '⧉', f: () => pgCopy(n.title) },
+    info?.state === 'failed' && info.detail && { l: 'Copy error message', i: '⚠', f: () => pgCopy(info.detail) },
+  ];
+}
+(() => {
+  const host = E.get('pgScroll'), menu = E.get('pgMenu');
+  host.addEventListener('contextmenu', (ev) => {
+    if (!host.querySelector('.pg-svg') || !pgG) return;
+    ev.preventDefault();
+    const nd = ev.target.closest?.('.pg-n'); const n = nd ? pgG.nodes.find((x) => x.id === nd.dataset.n) : null; const info = n ? pgInfo['n:' + n.id] : null;
+    const items = pgMenuItems(n, info).filter(Boolean); if (!items.length) return;
+    const at = { x: ev.clientX, y: ev.clientY };
+    pgHide(); if (n) pgLight(host.querySelector('.pg-svg'), n.id, null);
+    menu.innerHTML = (n ? `<div class="pm-h">${esc(n.title)}</div>` : '') + items.map((it, k) => (it === '-' ? '<hr>' : `<button type="button" role="menuitem" data-k="${k}" class="${it.bad ? 'bad' : ''}"${it.off ? ' disabled' : ''}><i>${it.i || ''}</i>${esc(it.l)}</button>`)).join('');
+    menu.hidden = false;
+    menu.style.left = Math.max(8, Math.min(at.x, innerWidth - menu.offsetWidth - 8)) + 'px'; menu.style.top = Math.max(8, Math.min(at.y, innerHeight - menu.offsetHeight - 8)) + 'px';
+    menu.onclick = (e) => { const b = e.target.closest('button[data-k]'); if (!b || b.disabled) return; e.stopPropagation(); pgMenuClose(); if (!pgPin) pgHide(); items[+b.dataset.k].f(at); };
+    menu.querySelector('button:not([disabled])')?.focus();
+  });
+  const away = () => { if (menu.hidden) return; pgMenuClose(); if (!pgPin) pgHide(); };
+  document.addEventListener('pointerdown', (e) => { if (menu.contains(e.target)) return; away(); if (e.button === 0) pgUnpin(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { away(); pgUnpin(); return; }
+    if (!menu.hidden && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); const b = [...menu.querySelectorAll('button:not([disabled])')]; b[(b.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : b.length - 1)) % b.length]?.focus(); }
+  });
+  window.addEventListener('scroll', away, true); window.addEventListener('resize', away); window.addEventListener('blur', away);
 })();
 
 /* ================= the Inputs page: every input in its own section ================= */
@@ -1115,7 +1184,7 @@ function controlFor(i) {
   if (i.fromFile && (i.kind === 'textarea' || i.kind === 'text' || i.kind === 'number')) fromFileControl(i, box);
   else if (i.kind === 'textarea' || i.kind === 'text' || i.kind === 'number') {
     const el = document.createElement(i.kind === 'textarea' ? 'textarea' : 'input'); el.className = 'in'; el.id = id;
-    if (i.kind === 'number') { el.type = 'number'; el.step = 'any'; if (i.min != null) el.min = i.min; if (i.max != null) el.max = i.max; } else if (i.kind === 'text') el.type = 'text';
+    if (i.kind === 'number') { el.type = 'number'; el.step = i.step || 'any'; if (i.float) { el.inputMode = 'decimal'; el.placeholder = i.min != null && i.max != null ? `decimal, ${i.min} to ${i.max} (e.g. ${+((i.min + i.max) / 2).toFixed(2)})` : 'decimal number'; } if (i.min != null) el.min = i.min; if (i.max != null) el.max = i.max; } else if (i.kind === 'text') el.type = 'text';
     if (init !== undefined && init !== null) { el.value = init; if (values[i.id] === undefined && i.default !== undefined) values[i.id] = i.kind === 'number' ? Number(init) : init; }
     el.oninput = () => { values[i.id] = i.kind === 'number' ? (el.value === '' ? undefined : Number(el.value)) : el.value; };
     box.appendChild(el);

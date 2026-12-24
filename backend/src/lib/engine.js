@@ -33,6 +33,9 @@ import { syncVariables } from './fieldtargets.js';
 import { syncLinks } from './links.js';
 import { mergeSources } from './executors/mediamerge.js';
 import { injectorTranscript } from './executors/mediainject.js';
+import { syncInputs } from './executors/actionsync.js';
+import { wpmInputs } from './executors/wpm.js';
+import { narrationNode } from './executors/vdesktop.js';
 import { modTranscript } from './executors/transmod.js';
 import { checkModulation } from './transmod.js';
 import { takeStash } from './executors/base64.js';
@@ -119,16 +122,16 @@ export function deliver(pid, toolId, type, data, slot, msg, handle) { // slot: u
 // A value for the Variable(s) wired to a tool's output port (Script Writer: the script, text; Arithmetic Operator: the result, number).
 // mutate() then pushes it through their give ports (e.g. into a VoiceBox's Script input) before On Finish fires.
 // Nothing wired: one Variable of the tool's own, made once and wired to the output. `own` = data to keep on the tool itself.
-export function deliverVariable(pid, toolId, value, { type = 'text', title = 'Value', own = {}, quiet = false, extra = {} } = {}) {
+export function deliverVariable(pid, toolId, value, { type = 'text', title = 'Value', own = {}, quiet = false, extra = {}, handle = 'output', at } = {}) { // handle: a tool's own extra output port; at: where a new Variable goes, relative to the tool
   let made = false; let n = 0;
   mutate(pid, (p, touch) => {
     const tool = p.nodes.find((x) => x.id === toolId); if (!tool) return;
     tool.data = { ...tool.data, ...own }; touch(tool.id);
-    let hits = outputTargets(p.nodes, p.edges, toolId, 'variable');
+    let hits = handle === 'output' ? outputTargets(p.nodes, p.edges, toolId, 'variable') : p.nodes.filter((x) => x.type === 'variable' && p.edges.some((g) => g.source === toolId && g.sourceHandle === handle && g.target === x.id));
     if (!hits.length) {
       let v = p.nodes.find((x) => x.type === 'variable' && x.data?.madeBy === toolId);
-      if (!v) { v = { id: `${toolId}-var-${Date.now().toString(36)}`, type: 'variable', position: { x: tool.position.x + 400, y: tool.position.y }, data: { title, type, value: '', madeBy: toolId } }; p.nodes.push(v); made = true; }
-      if (!p.edges.some((e) => e.target === v.id && e.targetHandle === 'input')) p.edges.push({ id: `e-${toolId}-out-${v.id}`, source: toolId, sourceHandle: 'output', target: v.id, targetHandle: 'input' });
+      if (!v) { v = { id: `${toolId}-var-${Date.now().toString(36)}`, type: 'variable', position: { x: tool.position.x + (at?.x ?? 400), y: tool.position.y + (at?.y ?? 0) }, data: { title, type, value: '', madeBy: toolId } }; p.nodes.push(v); made = true; }
+      if (!p.edges.some((e) => e.target === v.id && e.targetHandle === 'input')) p.edges.push({ id: `e-${toolId}-${handle === 'output' ? 'out' : handle}-${v.id}`, source: toolId, sourceHandle: handle, target: v.id, targetHandle: 'input' });
       hits = [v];
     }
     for (const v of hits) { v.data = { ...v.data, ...extra, type, value: type === 'number' ? String(value) : value }; touch(v.id); n++; }
@@ -315,6 +318,12 @@ export const AUTO = {
   },
   // Fish Scripting Agent: Claude adds the Fish Audio tags ([break], <slow> ...) to the script on its Script input; delivered as a Variable
   agentnode: async (p, node) => ((node.data?.task || '').trim() ? { kind: 'agentnode', node: node.id, model: pickModel('agentnode', node), effort: node.data.effort || undefined } : { skip: 'it has no task (wire a text Variable to its Task input, or type one in its panel)' }),
+  // Screencast Scripting Agent: a fact-checked voiceover that can be performed on screen. Virtual Desktop Agent: records itself following the speech's
+  // transcript (or doing its Prompt's task). Action Sync: lines the recording up with the speech. WPM Calculator: how fast a voice speaks.
+  screencast: async (p, node) => ((node.data?.script || '').trim() || atts(p, node).some((a) => (a.type === 'prompt' || a.type === 'context') && String(a.data?.text || '').trim()) ? { kind: 'screencast', node: node.id, model: pickModel('screencast', node), effort: node.data?.effort || undefined } : { skip: 'it has no script and no Prompt node (saying what to show)' }),
+  wpm: async (p, node) => { const i = wpmInputs(p, node); return !i.media?.data?.file ? { skip: 'no Media node (with a file) is wired to its media input' } : !i.transcript?.data?.file ? { skip: 'no Transcript node (with a file) is wired to its transcript input' } : { kind: 'wpm', node: node.id }; },
+  vdesktop: async (p, node) => { const t = narrationNode(p, node); if (t && !t.data?.file) return { skip: 'the Transcript node on its transcript input has no file yet' }; return t || atts(p, node).some((a) => (a.type === 'prompt' || a.type === 'context') && String(a.data?.text || '').trim()) ? { kind: 'vdesktop', node: node.id, model: pickModel('vdesktop', node), effort: node.data?.effort || undefined } : { skip: 'no narration Transcript is wired to it and no Prompt node (saying what to do on screen) is attached' }; },
+  actionsync: async (p, node) => { const i = syncInputs(p, node); return !i.recording?.data?.file ? { skip: 'no Media node (with the recording) is wired to its recording input' } : !i.speech?.data?.file ? { skip: 'no Media node (with the speech) is wired to its speech input' } : !(node.data?.actions || '').trim() ? { skip: 'no action list is wired to its Actions input' } : { kind: 'actionsync', node: node.id }; },
   fishscript: async (p, node) => ((node.data?.script || '').trim() ? { kind: 'fishscript', node: node.id, model: pickModel('fishscript', node), effort: node.data.effort || undefined } : { skip: 'it has no script (wire a Variable holding it to its Script input, or type one in its panel)' }),
   outwebhook: async (p, node, ctx = {}) => ((node.data?.url || '').trim() ? { kind: 'outwebhook', node: node.id, event: ctx.event || 'manual', source: ctx.source || '' } : { skip: 'it has no URL' }),
   compare: async (p, node) => ({ kind: 'compare', node: node.id }),
@@ -330,7 +339,7 @@ export const AUTO = {
   pptemplate: async (p, node) => (node.data?.file ? { kind: 'pptemplate', node: node.id, file: `assets/${node.data.file}` } : { skip: 'it has no presentation file' }),
 };
 // run kinds that mean "this tool finished its job" (for On Finish / On Fail)
-const FINISH_KINDS = { transmod: ['transmod'], setvalue: ['setvalue'], randomnumber: ['randomnumber'], framepuller: ['framepuller'], base64enc: ['base64enc'], base64dec: ['base64dec'], voicebox: ['speech'], scriptwriter: ['narration'], transcribe: ['tool'], autocut: ['autocut', 'autocutcut'], research: ['research'], webcontext: ['webcontext'], glbmaker: ['glbmaker'], templategen: ['templategen'], pptx: ['pptx'], pptemplate: ['pptemplate'], outwebhook: ['outwebhook'], shellcmd: ['shellcmd'], delay: ['delay'], mediasplit: ['mediasplit'], mediamerge: ['mediamerge'], mediainject: ['mediainject'], transcriptsplit: ['transcriptsplit'], arithmetic: ['arithmetic'], chromakey: ['chromakey'], fishprofile: ['fishprofile'], fishclone: ['fishclone'], fishscript: ['fishscript'], agentnode: ['agentnode'], strtransform: ['strtransform'], fishhealth: ['fishhealth'], listiter: ['iterate'], mapiter: ['iterate'], repeat: ['repeat'], strsplit: ['strsplit'] };
+const FINISH_KINDS = { transmod: ['transmod'], setvalue: ['setvalue'], randomnumber: ['randomnumber'], framepuller: ['framepuller'], base64enc: ['base64enc'], base64dec: ['base64dec'], voicebox: ['speech'], scriptwriter: ['narration'], transcribe: ['tool'], autocut: ['autocut', 'autocutcut'], research: ['research'], webcontext: ['webcontext'], glbmaker: ['glbmaker'], templategen: ['templategen'], pptx: ['pptx'], pptemplate: ['pptemplate'], outwebhook: ['outwebhook'], shellcmd: ['shellcmd'], delay: ['delay'], mediasplit: ['mediasplit'], mediamerge: ['mediamerge'], mediainject: ['mediainject'], transcriptsplit: ['transcriptsplit'], arithmetic: ['arithmetic'], chromakey: ['chromakey'], fishprofile: ['fishprofile'], fishclone: ['fishclone'], fishscript: ['fishscript'], agentnode: ['agentnode'], vdesktop: ['vdesktop'], screencast: ['screencast'], wpm: ['wpm'], actionsync: ['actionsync'], strtransform: ['strtransform'], fishhealth: ['fishhealth'], listiter: ['iterate'], mapiter: ['iterate'], repeat: ['repeat'], strsplit: ['strsplit'] };
 const FAIL_KINDS = FINISH_KINDS;
 
 // Startup Trigger: one startup chain at a time. A chain counts as running while a run it started (directly or through Delays / Comparisons) is live, or did something in the last 5 s (the gap between two runs of a loop).
@@ -467,6 +476,15 @@ async function onEnd(meta) {
     if (meta.kind === 'fishscript' && meta.output && tool.type === 'fishscript') { const t = readOut(pid, meta.output); if (t) deliverVariable(pid, tool.id, t, { title: 'Fish script', own: { result: t } }); }
     if (meta.kind === 'fishclone' && meta.audio) add('media', { file: under(meta.audio, 'videos') }, 'Connect it to a Video node to use the narration as its media.');
     if (meta.kind === 'fishclone' && meta.srt) add('transcript', { file: under(meta.srt, 'transcripts') }, 'Word-level SRT of the narration: connect it to a Video, VoiceBox, Research or Autocut Agent node.', undefined, 'transcript'); // the Clone's own Transcript dot, under the Audio dot
+    if (meta.kind === 'vdesktop' && tool.type === 'vdesktop' && meta.media) { // the recording -> Media; what was done and when -> a text Variable on its own port
+      add('media', { file: under(meta.media, 'videos'), in: undefined, out: undefined }, 'The recording: connect it to a Video node, or to Action Sync with a speech.');
+      const t = meta.actionLog && readOut(pid, meta.actionLog); if (t) deliverVariable(pid, tool.id, t, { title: 'Actions', handle: 'actions', at: { x: 300, y: 190 }, own: { result: t, video: meta.media } });
+    }
+    if (meta.kind === 'screencast' && tool.type === 'screencast' && meta.scriptFile) { // the checked script -> the Variable on 'output'; the fact check stays on the node
+      const t = readOut(pid, meta.scriptFile); if (t) deliverVariable(pid, tool.id, t, { title: 'Screencast script', own: { result: t, report: (meta.reportFile && readOut(pid, meta.reportFile)) || '', claims: meta.claims, changed: meta.changed, removed: meta.removed } });
+    }
+    if (meta.kind === 'wpm' && tool.type === 'wpm' && meta.wpm) deliverVariable(pid, tool.id, meta.wpm, { type: 'number', title: 'Words per minute', own: { result: meta.wpm, words: meta.words, seconds: meta.seconds } });
+    if (meta.kind === 'actionsync' && meta.synced?.media) { add('media', { file: under(meta.synced.media, 'videos'), in: undefined, out: undefined }, 'The synced video: connect it to a Video node.'); add('transcript', { file: under(meta.synced.transcript, 'transcripts') }, 'The words of the synced video, with their new times.', undefined, 'transcript'); } // Action Sync's own Transcript dot
     if (meta.kind === 'framepuller' && meta.frame?.file) add('media', { file: meta.frame.file, in: undefined, out: undefined }, `Frame ${meta.frame.frame ?? ''} at ${meta.frame.percent}% (${meta.frame.scope === 'video' ? 'whole video' : meta.frame.scope}). Connect it where you need it.`);
     if (meta.kind === 'base64enc' && meta.encoded) deliverVariable(pid, tool.id, takeStash(meta.id), { title: 'Base64 JSON', quiet: false });
     if (meta.kind === 'base64dec' && meta.decoded) { const d = meta.decoded; if (d.type === 'context') add('context', { text: takeStash(meta.id) }, 'Decoded text.'); else if (d.type === 'assets') add('assets', { files: [d.file] }, 'Decoded file.'); else add(d.type, { file: d.file, ...(d.type === 'media' ? { in: undefined, out: undefined } : {}) }, 'Decoded file.'); }

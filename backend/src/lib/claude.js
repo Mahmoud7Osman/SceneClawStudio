@@ -9,14 +9,21 @@ import { turnLimit } from './agentlimits.js';
 // Token hygiene: `--tools` removes every tool definition that is not needed (they cost ~17K tokens per call; --allowedTools only
 // auto-approves). The isolation flags keep the user's own MCP servers, skills and memory out of agent runs.
 //   mcpServers: { name: {type:'http', url, headers} } passed explicitly (user-level MCP config is ignored)   resume: session id to continue
+//   addDirs: folders readable besides cwd (default: the whole data folder). Pass [] to confine an agent to cwd and its allow rules (it browses the web)
+// In the Docker image the app's user may use sudo (Dockerfile): an agent that has a shell is told how
+const rootNote = (tools) => (process.env.SCENECLAW_NODE_PASSWORD && tools.includes('Bash')
+  ? '## This machine\nA SceneClaw container. You are the user `node`, who may use sudo: the password is in $SCENECLAW_NODE_PASSWORD, so `echo "$SCENECLAW_NODE_PASSWORD" | sudo -S <command>`. Install system packages this way (`apt-get update` first), and only when the task needs them.' : '');
+// Browser sign-ins kept inside the data home (Docker, lib/vdesktop/profile.js) are not for agents to read
+const keptOut = () => { const d = process.env.SCENECLAW_VDESKTOP_DATA; return d ? ['Read', 'Edit'].map((t) => `${t}(//${d.replace(/^\/+/, '')}/**)`).join(',') : ''; };
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 export const pickEffort = (v) => (EFFORTS.includes(v) ? v : undefined);
-export function runClaude({ cwd, prompt, system, model, effort, allowedTools = [], mcpServers, resume, maxTurns, permissionMode, onEvent, onSession, signal }) {
+export function runClaude({ cwd, prompt, system, model, effort, allowedTools = [], mcpServers, resume, maxTurns, permissionMode, onEvent, onSession, signal, addDirs = [config.home] }) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new Error('cancelled')); // a listener added to an already-aborted signal never fires: do not start at all
     const args = ['-p', '--output-format', 'stream-json', '--verbose'];
     if (model) args.push('--model', model);
     if (EFFORTS.includes(effort)) args.push('--effort', effort);
+    system = [system, rootNote(allowedTools)].filter(Boolean).join('\n\n');
     if (system) args.push('--append-system-prompt', system);
     args.push('--tools', [...new Set(allowedTools.filter((t) => !t.startsWith('mcp__')).map((t) => t.replace(/\(.*$/, '')))].join(','));
     args.push('--strict-mcp-config', '--disable-slash-commands', '--setting-sources', 'project');
@@ -25,8 +32,9 @@ export function runClaude({ cwd, prompt, system, model, effort, allowedTools = [
     const turns = turnLimit(maxTurns); // Settings → Agents can raise or remove it
     if (turns) args.push('--max-turns', String(turns));
     if (allowedTools.length) args.push('--allowedTools', allowedTools.join(','));
+    if (keptOut()) args.push('--disallowedTools', keptOut());
     if (permissionMode) args.push('--permission-mode', permissionMode);
-    args.push('--add-dir', config.home);
+    for (const dir of addDirs) args.push('--add-dir', dir);
     if (process.env.SCENECLAW_LOG_PROMPTS !== '0') logPrompt({ cwd, prompt, system, model: effort ? `${model || 'default'}/${effort}` : model, allowedTools, mcpServers, resume, maxTurns: turns });
     const child = spawn(config.claudeBin, args, { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
     let buf = '', err = '', final = '', isError = false, sessionId = null;

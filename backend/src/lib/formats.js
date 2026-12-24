@@ -36,6 +36,18 @@ const MODEL = (tool) => ({ key: 'model', label: 'Model', kind: 'enum', source: `
 const EFFORT = { key: 'effort', label: 'Effort', kind: 'enum', source: 'efforts', field: 'effort', hint: 'Reasoning effort' };
 export const TOOL_OPTIONS = {
   agentnode: [{ key: 'task', label: 'Task', kind: 'text', field: 'task', hint: 'The job the Agent does (text). The Prompt nodes attached below it are its instructions, not the task' }, MODEL('agentnode'), EFFORT],
+  vdesktop: [
+    { key: 'mediaName', label: 'Media name', kind: 'text', field: 'mediaName', hint: 'Name of the recorded video in Files → Media (empty = the title the agent gives it)' },
+    MODEL('vdesktop'), EFFORT,
+  ],
+  screencast: [
+    { key: 'script', label: 'Script', kind: 'text', field: 'script', hint: 'A draft script to fact-check and turn into a screencast voiceover (optional: instructions on a Prompt node are enough)' },
+    MODEL('screencast'), EFFORT,
+  ],
+  actionsync: [
+    { key: 'actions', label: 'Actions', kind: 'text', field: 'actions', hint: 'The timed action list: wire the Variable the Virtual Desktop Agent outputs on “actions”' },
+    { key: 'mediaName', label: 'Media name', kind: 'text', field: 'mediaName', hint: 'Name of the synced video in Files → Media (empty = <recording>-synced)' },
+  ],
   scriptwriter: [MODEL('scriptwriter'), EFFORT],
   voicebox: [
     { key: 'script', label: 'Script', kind: 'text', field: 'script', hint: 'The text to speak: wire a Script Writer\'s Variable (give) here, or an Incoming Webhook field / MCP Tool parameter' },

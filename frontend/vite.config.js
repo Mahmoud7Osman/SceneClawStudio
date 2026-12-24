@@ -10,7 +10,7 @@ const core = (p) => path.resolve(here, '../core/node_modules', p);
 const target = `http://127.0.0.1:${process.env.PORT || 9899}`;
 const host = process.env.VITE_HOST || '127.0.0.1';
 const port = Number(process.env.FRONTEND_PORT || 9898);
-const proxy = { '/api': { target, xfwd: true }, '/media': { target, xfwd: true } }; // xfwd: the backend sees the real client and refuses non-local ones
+const proxy = { '/api': { target, xfwd: true }, '/media': { target, xfwd: true }, '/vnc': { target, xfwd: true, ws: true } }; // xfwd: the backend sees the real client and refuses non-local ones; /vnc: the virtual desktop viewer
 // Extra host names the editor page answers to (besides localhost and IP addresses), e.g. ALLOWED_HOSTS=studio.example.com. Webhook / MCP paths accept any name
 // (hook-proxy.js does the Host check itself, so Vite's own is off).
 const allowedList = (process.env.ALLOWED_HOSTS || '').split(',').map((x) => x.trim()).filter(Boolean);

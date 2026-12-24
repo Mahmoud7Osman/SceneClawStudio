@@ -31,6 +31,10 @@ function what(m, project) {
     case 'repeat': return `Repeating${m.progressLabel ? ` (${m.progressLabel})` : ''}`;
     case 'iterate': return `Iterating${m.progressLabel ? ` (item ${m.progressLabel})` : ''}`;
     case 'fishclone': return 'Fish Audio speech generation';
+    case 'vdesktop': return 'Virtual Desktop Agent (recording)';
+    case 'screencast': return 'Screencast Scripting Agent (checking facts and writing)';
+    case 'wpm': return 'WPM Calculator';
+    case 'actionsync': return 'Action Sync (lining up actions and speech)';
     case 'fishprofile': return 'Fish Audio voice cloning';
     case 'agentnode': return `${m.label ? m.label.replace(/^agent · /, '') : 'Agent'} (working)`;
     case 'fishscript': return 'Fish Scripting Agent (adding tags)';

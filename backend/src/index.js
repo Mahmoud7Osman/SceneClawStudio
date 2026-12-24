@@ -34,29 +34,37 @@ const gatewayIp = () => {
 };
 const GATEWAY = gatewayIp();
 const isLocalClient = (a) => /^(127\.\d+\.\d+\.\d+|::1|::ffff:127\.\d+\.\d+\.\d+)$/.test(a) || (!!GATEWAY && (a === GATEWAY || a === `::ffff:${GATEWAY}`));
-app.use((q, res, next) => {
-  if (ALL) return next();
+const refusal = (q) => { // why this request is not let in, or null
+  if (ALL) return null;
   const origin = q.headers.origin;
-  if (!LOCAL.test(q.headers.host || '') || (origin && !LOCAL.test(origin.replace(/^https?:\/\//, '')))) return res.status(403).json({ error: 'forbidden origin' });
+  if (!LOCAL.test(q.headers.host || '') || (origin && !LOCAL.test(origin.replace(/^https?:\/\//, '')))) return 'forbidden origin';
   // Requests relayed by the frontend's proxy carry the real client in X-Forwarded-For: only a client on this machine may pass
   // (in Docker this keeps the bridge network / LAN out even when port 9898 is published on 0.0.0.0).
   const fwd = String(q.headers['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean);
-  if (fwd.some((a) => !isLocalClient(a))) return res.status(403).json({ error: 'forbidden client' });
-  next();
-});
+  return fwd.some((a) => !isLocalClient(a)) ? 'forbidden client' : null;
+};
+app.use((q, res, next) => { const no = refusal(q); return no ? res.status(403).json({ error: no }) : next(); });
 app.use(cors({ origin: ALL ? true : [/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/] }));
 if (GATEWAY && !ALL) console.log(`Container: clients from the Docker gateway ${GATEWAY} count as this computer.`);
 if (ALL) console.log('WARNING: SCENECLAW_ALLOW_ALL_ORIGINS is on: the editor API accepts any origin and any client, with no login.');
 
-// Route plugins: every file in routes/ exports `mount` (path) and a default router factory.
-// A new feature = a new file there; nothing else changes.
+// Route plugins: every file in routes/ exports `mount` (path) and a default router factory; one that answers WebSockets under its path also
+// exports `upgrade(req, socket, head)`. A new feature = a new file there; nothing else changes.
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'routes');
+const upgrades = [];
 for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.js'))) {
   const mod = await import(`./routes/${f}`);
   app.use(mod.mount || '/', mod.default());
+  if (mod.upgrade) upgrades.push([mod.mount, mod.upgrade]);
   console.log(`route plugin: ${f} -> ${mod.mount}`);
 }
 
 app.use((err, q, res, _n) => { logEvent('error', 'server', `${q.method} ${q.originalUrl}: ${err.stack || err.message}`); res.status(err.status || 500).json({ error: err.message }); });
-app.listen(config.port, config.host, () => console.log(`SceneClaw backend http://${config.host}:${config.port}  home=${config.home}`));
+const server = app.listen(config.port, config.host, () => console.log(`SceneClaw backend http://${config.host}:${config.port}  home=${config.home}`));
+server.on('upgrade', (req, socket, head) => { // Express middleware does not see these: the same guard is applied here
+  socket.on('error', () => {});
+  const handler = upgrades.find(([mount]) => String(req.url || '').startsWith(`${mount}/`))?.[1];
+  if (!handler || refusal(req)) return void socket.end(`HTTP/1.1 ${handler ? '403 Forbidden' : '404 Not Found'}\r\nConnection: close\r\n\r\n`);
+  try { handler(req, socket, head); } catch (e) { logEvent('error', 'server', `upgrade ${req.url}: ${e.stack || e.message}`); socket.destroy(); }
+});
 applyRemoteConfig(); // "Accept remote rendering" (Settings): listens on 9988 when it is on

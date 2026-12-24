@@ -56,6 +56,7 @@ const P = {
   play: <path d="M5 3l8 5-8 5z" />,
   stop: <rect x="3.6" y="3.6" width="8.8" height="8.8" rx="1.2" />,
   record: <circle cx="8" cy="8" r="4.4" />,
+  monitor: <><rect x="1.8" y="2.8" width="12.4" height="8.4" rx="1.4" /><path d="M8 11.4v2.2M5.2 13.8h5.6" /></>,
   pause: <path d="M5.4 3.4v9.2M10.6 3.4v9.2" />,
   upload: <path d="M8 11V2.8M4.6 6L8 2.6 11.4 6M3 13.4h10" />,
   download: <path d="M8 2.6v8.2M4.6 7.6L8 11l3.4-3.4M3 13.4h10" />,

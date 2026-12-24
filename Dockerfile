@@ -1,6 +1,17 @@
 # syntax=docker/dockerfile:1
 # SceneClaw Studio: one container with the backend (:9899), the production-built frontend (:9898),
-# Remotion (+ headless Chrome), ffmpeg, the Claude Code CLI, Manim and transcription (Cohere Transcribe 2 Nano, on the CPU).
+# Remotion (+ headless Chrome), ffmpeg, the Claude Code CLI, Manim, transcription (Cohere Transcribe 2 Nano, on the CPU) and the virtual desktop of the
+# Virtual Desktop Agent (Xvfb + openbox + Chromium: it needs no display, GPU or privileged mode from the host).
+# That Chromium runs without its own sandbox here (SCENECLAW_VDESKTOP_NO_SANDBOX=1): the container is the boundary, and Docker's default seccomp
+# profile does not let the sandbox start anyway.
+# What else that desktop has: --build-arg VIRTUAL_DESKTOP_FEATURES="qterminal obs vnc feh plank" (the default; any subset, or "" for the browser alone)
+#   qterminal  a terminal, which you AND the recording agent can open on it
+#   obs        OBS Studio, likewise (~0.1 GB)
+#   vnc        x11vnc + noVNC: “Open Desktop” on the Virtual Desktop Agent shows the screen in your browser, through port 9898 (/vnc/)
+#   feh        the wallpaper (an Assets picture wired to the node's “wallpaper” input, or a gradient)
+#   plank      a dock, with the picom compositor (shadows, round corners)
+# The app's user `node` is a sudoer, so you (in the terminal) and Claude can `sudo apt-get install` things. Password: sceneclaw
+# (--build-arg NODE_PASSWORD=…; it is visible in `docker history`, so it is no secret from someone who has the image).
 # Two optional parts are OFF by default (turn them on with --build-arg):
 #   CUDA for transcription on an NVIDIA GPU (PyTorch's CUDA build, ~4 GB more): --build-arg WITH_CUDA=1
 #   Blender (GLB Maker, ~0.6 GB):                                                --build-arg WITH_BLENDER=1
@@ -66,6 +77,9 @@ ARG WITH_CUDA=0
 ARG WITH_MANIM=1
 # Build-time switch for Blender (GLB Maker, runs headless as `blender -b`; ~0.6 GB). OFF by default: set to 1 to include it.
 ARG WITH_BLENDER=0
+# Build-time switch for the Virtual Desktop Agent's screen (Xvfb, openbox, xdotool, Chromium; ~0.6 GB). Set to 0 to skip it.
+ARG WITH_VDESKTOP=1
+# (VIRTUAL_DESKTOP_FEATURES and NODE_PASSWORD are declared far down, after the dependencies, so changing them rebuilds none of those.)
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -78,6 +92,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 #  poppler-utils          pdftoppm: PDF pages -> PNG (Presentation Parser -> Video Nodes slide pictures)
 #  libreoffice-impress    PowerPoint -> PDF (WITH_PPTX=1, about 0.5 GB; without it, upload a PDF export next to the .pptx)
 #  blender                GLB Maker (WITH_BLENDER=1): the agent's script runs as `blender -b`, no GPU or display needed
+#  xvfb/openbox/xdotool/xmodmap/chromium  Virtual Desktop Agent (WITH_VDESKTOP=1): a private screen, a browser and the mouse / keyboard that drive it
 #  python3 + cairo/pango  the transcription tool and Manim (WITH_MANIM=1); the compilers are only installed to build pycairo, then removed
 #  tini/curl/git/tar/...  init, healthcheck, claude CLI needs git, skill packs are downloaded as tarballs
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -91,6 +106,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
  && if [ "$WITH_PPTX" = "1" ]; then apt-get install -y --no-install-recommends libreoffice-impress; fi \
  && apt-get install -y --no-install-recommends python3 python3-venv python3-pip \
  && if [ "$WITH_BLENDER" = "1" ]; then apt-get install -y --no-install-recommends blender; fi \
+ && if [ "$WITH_VDESKTOP" = "1" ]; then apt-get install -y --no-install-recommends xvfb openbox xdotool x11-xserver-utils chromium adwaita-icon-theme && mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix; fi \
  && rm -rf /var/lib/apt/lists/*
 
 # ---- NVIDIA GPU plumbing (only used when the container is started with --gpus) ---------------------------------------
@@ -176,6 +192,42 @@ RUN cd frontend && npm ci --include=dev && npm cache clean --force   # vite is a
 # 3d-asset-server (github.com/arielshad/3d-asset-server, pinned commit): the 3D model search/download MCP server of the ThreeD agent. Server part only, built once here.
 COPY --chown=node:node scripts/install-asset-server.sh /tmp/install-asset-server.sh
 RUN bash /tmp/install-asset-server.sh /opt/3d-asset-server && rm -f /tmp/install-asset-server.sh && npm cache clean --force
+
+USER root
+# ---- what the virtual desktop offers besides the browser (VIRTUAL_DESKTOP_FEATURES; only with WITH_VDESKTOP=1) -------------
+# qterminal and obs are apps on that screen; feh draws the wallpaper; plank is the dock (with picom and a session bus for it).
+# vnc = x11vnc plus noVNC's web files only: Debian's novnc package would pull in Python, numpy and a second Node for a bridge that is not needed
+# here (x11vnc speaks WebSocket itself, and the backend passes the browser's connection on to it).
+ARG VIRTUAL_DESKTOP_FEATURES="qterminal obs vnc feh plank"
+RUN set -e; \
+    if [ "$WITH_VDESKTOP" = "1" ]; then \
+      pkgs=""; vnc=""; \
+      for f in $(printf '%s' "$VIRTUAL_DESKTOP_FEATURES" | tr ',' ' '); do \
+        case "$f" in \
+          qterminal) pkgs="$pkgs qterminal";; \
+          obs) pkgs="$pkgs obs-studio xauth";; \
+          vnc) pkgs="$pkgs x11vnc"; vnc=1;; \
+          feh) pkgs="$pkgs feh";; \
+          plank) pkgs="$pkgs plank picom dbus-daemon";; \
+          *) echo "VIRTUAL_DESKTOP_FEATURES: unknown feature '$f' (known: qterminal obs vnc feh plank)" >&2; exit 1;; \
+        esac; \
+      done; \
+      if [ -n "$pkgs" ]; then apt-get update; apt-get install -y --no-install-recommends $pkgs; fi; \
+      if [ -n "$vnc" ]; then mkdir /tmp/novnc; cd /tmp/novnc; apt-get download novnc; dpkg-deb -x novnc_*.deb x; cp -a x/usr/share/novnc /usr/share/novnc; cd /; rm -rf /tmp/novnc; fi; \
+      rm -rf /var/lib/apt/lists/*; \
+    fi
+
+# ---- the app's user may become root (`sudo`, with a password): for installing packages from the terminal, by you or by Claude ------
+ARG NODE_PASSWORD=sceneclaw
+RUN apt-get update && apt-get install -y --no-install-recommends sudo && rm -rf /var/lib/apt/lists/* \
+ && usermod -aG sudo node && echo "node:$NODE_PASSWORD" | chpasswd
+USER node
+
+# the Virtual Desktop Agent's browser: no Chromium sandbox inside the container (kept down here: changing it rebuilds no dependency).
+# DATA = browser sign-ins and your desktop's files, on the /data volume; NODE_PASSWORD = what agents with a shell are told to use with sudo.
+ENV SCENECLAW_VDESKTOP_NO_SANDBOX=1 \
+    SCENECLAW_VDESKTOP_DATA=/data/.desktop \
+    SCENECLAW_NODE_PASSWORD="$NODE_PASSWORD"
 
 # ---- application code -------------------------------------------------------------------------------------------------
 COPY --chown=node:node . .

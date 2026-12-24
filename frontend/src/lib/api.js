@@ -76,6 +76,10 @@ export const api = {
   fishSaveKey: (apiKey) => fetch('/api/fish/config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ apiKey }) }).then(j),
   fishTest: () => fetch('/api/fish/test', { method: 'POST' }).then(j),
   fishVoices: () => fetch('/api/fish/voices').then(j),
+  vdesktopProfile: (pid) => fetch(`/api/projects/${pid}/vdesktop/profile`).then(j),
+  vdesktopSignIn: (pid, url) => fetch(`/api/projects/${pid}/vdesktop/signin`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) }).then(j),
+  vdesktopForget: (pid) => fetch(`/api/projects/${pid}/vdesktop/profile`, { method: 'DELETE' }).then(j),
+  vdesktopClose: (pid) => fetch(`/api/projects/${pid}/vdesktop/desktop/close`, { method: 'POST' }).then(j),
   fishVoiceLibrary: (o = {}) => fetch('/api/fish/voices?' + new URLSearchParams({ library: '1', ...Object.fromEntries(Object.entries(o).filter(([, v]) => v !== '' && v != null).map(([k, v]) => [k, String(v)])) })).then(j), // every PUBLIC voice: { language, title, sort, page }
   fishDeleteVoice: (id) => fetch('/api/fish/voices/' + encodeURIComponent(id), { method: 'DELETE' }).then(j),
   skillSources: () => fetch('/api/skill-sources').then(j),

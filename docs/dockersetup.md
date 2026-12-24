@@ -229,6 +229,34 @@ Then open `http://<your-computer-IP>:9898` on the other device.
 docker run -it --name sceneclaw --env-file .env --add-host=host.docker.internal:host-gateway -p 127.0.0.1:9898:9898 -p 9988:9988 -v sceneclaw-data:/data -v sceneclaw-glb:/glb-pack mahmoud9osman/sceneclaw:latest
 ```
 
+### The virtual desktop
+
+**The Virtual Desktop Agent** works with the commands above. The image gives its screen a browser, a **terminal** (QTerminal), **OBS Studio**, a dock (Plank) with a modern window theme, and a viewer. Its browser runs without Chromium's own sandbox in Docker (the container is the boundary).
+
+**Wallpaper:** add an **Assets** node, pick a picture in it (png, jpg, gif, webp or bmp) and wire its **give** dot to the recorder's **wallpaper** input. The recorder's windows then leave a margin, so the picture shows in the video. Without one, the background is a soft gradient and windows fill the screen above the dock.
+
+**Watch the agent work:** wire the recorder's **live preview** port to a **Preview Screen** node. It shows the agent's screen while it records, a few frames a second, and takes no clicks or keys; **Watch large** opens it in its own tab.
+
+**See it and use it:** press **Open Desktop** on a Virtual Desktop Agent. A new tab shows the screen, through the same port 9898 (`/vnc/`); nothing else needs publishing.
+
+- Normally it is **your own desktop** (one per project). Open the browser, the terminal and OBS from the dock, or by right-clicking the background; `Ctrl+Alt+T` opens a terminal. **Close desktop** on the node shuts it down, and so do two hours without anyone looking.
+- While a recording runs, it shows **that screen**, view only. Switch "View only" off in the viewer's side bar to take over; what you then do is filmed.
+- **Sign in** (for sites that need an account) opens the page on your own desktop. Sign in there; recordings of that project then use that sign-in.
+
+The recording agent may use the terminal and OBS too, when the narration or the task is about them.
+
+`claude` typed in the terminal uses the same sign-in as the app (kept in `/data/.claude`), so you log in only once.
+
+**Root:** the user inside the container, `node`, may use `sudo`. The password is `sceneclaw`. Claude's agents that have a shell know this, so both of you can install programs:
+
+```bash
+sudo apt-get update && sudo apt-get install -y htop
+```
+
+**What is kept:** browser sign-ins, your desktop's files and app settings (terminal, OBS) are on the `/data` volume, in `/data/.desktop`, so they survive an [update](#update). Programs you installed with `apt-get` live in the container: a new container starts without them.
+
+> **Know what this allows.** Whoever can open the editor gets a terminal that can become root inside the container. The recording agent reads web pages, and a page written to trick it could get it to run commands there, where your projects, your Claude login and your browser sign-ins (`/data`) are. Keep the port on `127.0.0.1`. To leave the terminal out, build the image with `--build-arg VIRTUAL_DESKTOP_FEATURES="obs vnc feh plank"`.
+
 ---
 
 ## Build the image yourself
@@ -262,6 +290,14 @@ To make the image smaller still, leave out what you don't need:
 |---|---|---|
 | `--build-arg WITH_PPTX=0` | PowerPoint import | ~0.5 GB |
 | `--build-arg WITH_MANIM=0` | Manim nodes | ~0.3 GB |
+| `--build-arg WITH_VDESKTOP=0` | Virtual Desktop Agent (screen recording) | ~0.75 GB |
+
+The [virtual desktop](#the-virtual-desktop) has two settings of its own:
+
+| Add to `docker build` | What it does |
+|---|---|
+| `--build-arg VIRTUAL_DESKTOP_FEATURES="qterminal obs vnc feh plank"` | What the desktop has besides the browser (this is the default; give any of them, or `""`). `qterminal` = a terminal, `obs` = [OBS Studio](https://obsproject.com), `vnc` = the **Open Desktop** viewer, `feh` = the wallpaper, `plank` = the dock (with shadows and round corners). |
+| `--build-arg NODE_PASSWORD=…` | The `sudo` password, instead of `sceneclaw`. Anyone who has the image can read it (`docker history`). |
 
 ---
 

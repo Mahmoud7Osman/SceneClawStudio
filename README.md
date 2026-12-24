@@ -71,6 +71,10 @@ Optional settings (a Claude key, a Fish Audio key, a Voicebox address, a transcr
 - **Transcribe** speech to text, word by word, in many languages (Cohere Transcribe 2).
 - **Autocut** finds "uh", "um" and false starts. You approve each cut.
 - **Script Writer**, **Research** and **VoiceBox** (text to speech) for narration.
+- **Screencast Scripting Agent**: turns your draft or your instructions into a voiceover that can be performed on screen. It checks every claim online first and lists its sources.
+- **Virtual Desktop Agent** (Linux): records a browser on its own hidden screen while doing what that voiceover says, word for word, including typing into fields. **Open Desktop** shows that screen in your browser, to watch or to use it yourself. The desktop has a modern theme and a dock, takes your own wallpaper from an Assets node, and in Docker also has a terminal and OBS.
+- **Action Sync**: lines the recording up with the voice (Fish Audio, VoiceBox or your own), so each action happens as it is said. The voice is left exactly as it is; only the recording is cut or held to fit it. Good for how-to videos.
+- **WPM Calculator**: measures how many words a minute a voice speaks, from a recording of it and its transcript.
 - **Fish Audio** (cloud voices, needs your own Fish Audio API key): a Voice Profile (clone a voice from samples), a Voice Clone (speak a script with your voice or a public one), a Scripting Agent (adds pause and delivery tags to a script) and a Health Check that tests your key and credit.
 - **Green screen**, media splitting and merging, PowerPoint import, camera and microphone recording, and a 3D model maker.
 

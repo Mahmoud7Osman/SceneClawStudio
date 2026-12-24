@@ -92,6 +92,30 @@ python3 -m venv ~/sceneclaw-studio/manim-venv && ~/sceneclaw-studio/manim-venv/b
 
 **3D model maker** needs [Blender](https://www.blender.org/download/) 4.2 or newer.
 
+**Virtual Desktop Agent** (screen recordings; Linux only) needs a virtual screen, a window manager, an input tool and Chromium:
+
+```bash
+sudo apt install xvfb openbox xdotool x11-xserver-utils chromium   # Debian, Ubuntu
+sudo dnf install xorg-x11-server-Xvfb openbox xdotool xmodmap chromium   # Fedora
+```
+
+To see and use that screen in your browser (**Open Desktop** on the node), also install `x11vnc` and `novnc` (both are in Debian, Ubuntu and Fedora). With `qterminal` or `obs-studio` installed, your desktop's dock and right-click menu offer them. `claude` typed in that terminal is already signed in: it uses your own sign-in and settings (`~/.claude`, or `CLAUDE_CONFIG_DIR` if you set it).
+
+**Watch the agent work:** wire the recorder's **live preview** port to a **Preview Screen** node. It shows the agent's screen while it records, a few frames a second, and takes no clicks or keys; **Watch large** opens it in its own tab.
+
+For a wallpaper, install `feh`; for the dock, shadows and round corners, `plank` and `picom` (Debian, Ubuntu: also `dbus-daemon`). For the wallpaper, wire an **Assets** node holding a picture to the recorder's **wallpaper** input. All of these settings live in the virtual screen's own temporary folder: your own desktop is not changed. The recording agent gets the same apps as your desktop. On your own computer that terminal is your own shell: what the agent types there runs as you. (In the [Docker image](dockersetup.md#the-virtual-desktop) it runs inside the container.)
+
+A narrated screencast takes four steps:
+
+1. **Screencast Scripting Agent**: give it a draft script (its Script input) and/or a Prompt saying what to show. It writes a voiceover that can be performed on screen, one step per sentence. Every claim is checked online first: it searches, reads the pages, and a claim whose page it did not read is not accepted. The node lists each claim with its source.
+2. **Voice**: wire the script to **Fish Voice Clone** (its transcript output is word-level), **VoiceBox**, or record yourself. For a voice other than Fish, run **Transcribe** with word level on over the speech.
+3. **Virtual Desktop Agent**: wire that word-level Transcript to its **transcript** input. It does what the narration says, in order, typing what is said to be typed, and outputs the **recording** and the list of **actions**, each with the words it goes with. A Prompt node can add instructions. It can search and read the web, and read and write files in a throw-away folder of its own (attached Assets are copied there); it sees no other file of yours through its file tools. The browser's file dialog can still navigate your disk.
+4. **Action Sync**: wire the recording, the speech, the transcript and the actions. It cuts and holds the recording to fit the speech; the speech itself is never edited.
+
+Without a transcript, the Virtual Desktop Agent does the task of its Prompt node and records it silently.
+
+The browser starts with an empty, temporary profile, so it is signed in nowhere. For a site that needs a login, switch on **Record in a signed-in browser** on the node and press **Sign in**: a window opens on your screen (on a machine without one, the virtual desktop opens in a new tab), you sign in yourself and close it. The agent never sees your password; the profile is kept in `~/.local/share/sceneclaw/browser-profiles/`, outside your projects. Some sites show a CAPTCHA to automated browsers: the node then stops and says so.
+
 **Transcription** needs Python 3.11 or newer with these packages:
 
 ```bash

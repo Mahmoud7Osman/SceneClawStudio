@@ -32,6 +32,24 @@ function MediaScreen({ src, kind, inT, outT, alpha }) {
   </div>);
 }
 
+// The Virtual Desktop Agent's screen while it records (its "live preview" port). Only pictures arrive: there is nothing here to click through to.
+function Stream({ src }) {
+  const img = useRef(); const [attempt, setAttempt] = useState(0);
+  useEffect(() => { const el = img.current; let timer; el.onerror = () => { timer = setTimeout(() => setAttempt((n) => n + 1), 1500); }; el.src = `${src}?t=${attempt}`; // not up yet: try again
+    return () => { clearTimeout(timer); el.onerror = null; el.removeAttribute('src'); }; }, [src, attempt]); // removing src ends the connection
+  return <img ref={img} className="tv-stream" alt="" draggable={false} />;
+}
+function LiveScreen({ projectId, node, recording }) {
+  const src = `/api/projects/${encodeURIComponent(projectId)}/vdesktop/live/${encodeURIComponent(node)}`;
+  return (<div className="tv-media">
+    <div className="tv-screen">
+      <div className="tv-wait muted small">{recording ? 'The desktop is starting…' : 'Not recording. The agent’s screen appears here while it runs.'}</div>
+      {recording && <Stream src={src} />}
+    </div>
+    {recording && <div className="tv-ctl nodrag"><a className="small" href={src} target="_blank" rel="noreferrer">Watch large</a><span className="muted small">view only</span></div>}
+  </div>);
+}
+
 export default function PreviewScreenNode({ id, data, selected }) {
   const { projectId, previewKey } = useContext(PreviewCtx); const m = data._src; const rem = !m;
   return (
@@ -39,8 +57,9 @@ export default function PreviewScreenNode({ id, data, selected }) {
       <div className="tv-bezel">
         <div className="tv-title">{data.title || 'Preview Screen'} <span className="muted small">{rem ? '· live preview' : `· ${m.label}`}</span></div>
         {rem ? (projectId ? <div className="tv-live nodrag nowheel"><LivePreview projectId={projectId} refreshKey={previewKey} bare /></div> : <div className="muted small">No project</div>)
+          : m.kind === 'live' ? <LiveScreen projectId={projectId} node={m.node} recording={!!data._recording} />
           : <MediaScreen src={mediaUrl(projectId, m.ref)} kind={m.kind} inT={m.in} outT={m.out} alpha={m.alpha} />}
-        <div className="tv-foot"><span className="tv-led" /><span className="muted small">{rem ? 'wire a Media / Assets “give”, a tool output (e.g. Single-Frame Puller) or a Video node into the input to show it here instead' : 'unplug the input to see the live preview'}</span></div>
+        <div className="tv-foot"><span className="tv-led" /><span className="muted small">{rem ? 'wire a Media / Assets “give”, a tool output (e.g. Single-Frame Puller), a Virtual Desktop Agent’s “live preview” or a Video node into the input to show it here instead' : m.kind === 'live' ? 'watching the agent’s screen · nothing you do here reaches it' : 'unplug the input to see the live preview'}</span></div>
       </div>
       <div className="tv-stand" />
       <Handle type="target" position={Position.Left} id="input" className="port-handle in" style={{ top: '50%' }} title="Input: a Media / Assets “give”, a ToolBox node's output port (image, video, audio it made) or a Video node's right-hand connection (its timeline media)" /><span className="port-label in" style={{ top: '50%' }}>input</span>
